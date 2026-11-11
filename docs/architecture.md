@@ -38,6 +38,7 @@ the decision log in sketchpad.md.
 | `ECS` | proposed first-class Entity-Component Systems | [proposals/entity-component-systems.md](proposals/entity-component-systems.md) |
 | `THR` | proposed threads, atomics and lock-free semantics | [proposals/threading.md](proposals/threading.md) |
 | `GPU` | proposed GPU access, Reflect-G and device interpretation | [proposals/gpu.md](proposals/gpu.md) |
+| `RSC` | proposed ReflectScript, sandboxed scripting and optional browser hosting | [proposals/reflectscript.md](proposals/reflectscript.md) |
 | `RND` | proposed platform-agnostic rendering, GUI and terminal UI | [proposals/rendering.md](proposals/rendering.md) |
 | `WID`, `SIMD` | proposed 128-bit arithmetic and explicit SIMD | [proposals/wide-arithmetic-and-simd.md](proposals/wide-arithmetic-and-simd.md) |
 | `SHP` | proposed reified structural shapes | [proposals/shapes.md](proposals/shapes.md) |
