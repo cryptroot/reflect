@@ -57,6 +57,15 @@ final class Interpreter {
         if (!target.hasSlot()) {
             return target;
         }
+        // A value type has no methods of its own before v0.4, so a call on a box runs the method of reflect.core.Object
+        // that it names, and an interface call stops VM0 (Q108).
+        if (receiver instanceof Box box) {
+            if (target.type().isInterface()) {
+                throw new Stop("VM0 does not run interface calls on boxes yet, such as " + target.signature() + " on a "
+                        + box.type().name());
+            }
+            return target;
+        }
         RuntimeType type = vm.typeOf(receiver);
         RuntimeMethod found = target.type().isInterface() ? type.implementation(vm, target)
                 : type.implementation(target);
@@ -657,8 +666,10 @@ final class Interpreter {
     }
 
     // The type that instanceof or castclass names, linked at its first execution (VM-16): a class, an interface or an
-    // array type, or its nullable form, which a TypeSpec holds (NUL-01, Q99, Q106). Value types, whose boxes arrive in
-    // v0.0.7, and the other types of TypeSpec rows wait for their stages.
+    // array type, or its nullable form, which a TypeSpec holds (NUL-01, Q99, Q106), and for instanceof a value type of
+    // a box, a primitive, whose boxes have its struct as their run-time type, or an enum (Q108). castclass of a value
+    // type is a link error, since unbox is the cast to a value type (TYP-03, Q101); type tests of structs and of the
+    // other types of TypeSpec rows wait for their stages.
     private static Tested tested(Vm vm, RuntimeMethod method, int pc, Instruction instruction) {
         Object[] links = method.links();
         if (links[pc] == null) {
@@ -669,10 +680,17 @@ final class Interpreter {
             if (spec instanceof TypeSig.NullableRef wrapped) {
                 spec = wrapped.type();
             }
-            RuntimeType type = spec instanceof TypeSig.ArrayOf array ? vm.array(vm.element(module, array.element()))
+            String mnemonic = Opcode.mnemonic(instruction.opcode());
+            RuntimeType type = spec instanceof TypeSig.Primitive primitive ? vm.struct(primitive.code(), mnemonic + " "
+                    + Spelling.type(primitive, module.name(), false))
+                    : spec instanceof TypeSig.ArrayOf array ? vm.array(vm.element(module, array.element()))
                     : spec instanceof TypeSig.Named named ? vm.type(module, named.type()) : vm.type(module, handle);
-            if (type.isValueType()) {
-                throw new Stop(where(method, pc) + ": VM0 does not run value types yet, such as " + type.name());
+            if (type.isValueType() && instruction.opcode() == Opcode.CASTCLASS) {
+                throw new Fault(Fault.TYPE_LOAD_ERROR, "castclass names " + type.name() + ", which is a value type, to"
+                        + " which unbox casts (TYP-03, Q108)");
+            }
+            if (type.isValueType() && type.backing() == 0 && Vm.primitive(type) == 0) {
+                throw new Stop(where(method, pc) + ": VM0 does not run type tests of structs yet, such as " + type.name());
             }
             links[pc] = new Tested(type, nullable);
         }
@@ -680,9 +698,10 @@ final class Interpreter {
     }
 
     // Whether a value that is not null is an instance of the type: its run-time type is the type or a subtype
-    // of it (TYP-02).
+    // of it (TYP-02). A box is an instance of its value type, of the interfaces that the value type implements and
+    // of reflect.core.Object, though no value type is a subtype of it (Q108).
     private static boolean instance(Vm vm, Object value, RuntimeType type, RuntimeMethod method, int pc) {
-        return type(vm, value, method, pc).isSubtypeOf(type);
+        return type(vm, value, method, pc).isSubtypeOf(type) || value instanceof Box && Vm.isObject(type);
     }
 
     // The run-time type of a reference that is not null. Until main receives a reflect.core.String[] (Q111), its
@@ -775,14 +794,15 @@ final class Interpreter {
     }
 
     // The receiver of an instruction that names a member of the owner. null is a NullPointerException
-    // (BC-14, Q100); a value that is no instance of the owner is code that a verifier would reject (Q101).
+    // (BC-14, Q100); a value that is no instance of the owner is code that a verifier would reject (Q101). A box
+    // is the receiver of the methods of reflect.core.Object (Q108).
     private static Object receiver(Vm vm, @Nullable Object value, RuntimeType owner, String what, RuntimeMethod method,
             int pc) {
         if (value == null) {
             throw new Fault(Fault.NULL_POINTER_EXCEPTION, what + ": the receiver is null");
         }
         RuntimeType type = vm.typeOf(value);
-        if (type == null || !type.isSubtypeOf(owner)) {
+        if (type == null || !type.isSubtypeOf(owner) && !(value instanceof Box && Vm.isObject(owner))) {
             throw new Stop(where(method, pc) + ": the code is invalid: the receiver of " + what + " is not a "
                     + owner.name());
         }

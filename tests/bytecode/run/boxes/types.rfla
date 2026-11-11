@@ -1,0 +1,97 @@
+// expect-output: int: 1 1 1 1 0 0 0 0
+// expect-output: types.Level: 0 0 1 1 0 1 0 1
+// expect-output: long: 0 0 1 1 1 0 0 0
+// expect-output: text: 0 0 1 1 0 0 1 0
+// expect-output: null: 0 0 0 0 0 0 0 0
+// expect-output: reflect.core.Int32
+// expect-output: types.Level
+.module types 0.0.0
+.main types.App
+.requires reflect.core
+.requires reflect.io
+
+// A box is an instance of its value type, of the interfaces that its value type implements and of reflect.core.Object,
+// though no value type is a subtype of it (DAT-01, TYP-02, Q108): instanceof int is true for a box of int, which a box
+// of its struct is, and false for a box of an enum of int, whose type is the enum (TYP-03). castclass passes a box to
+// reflect.core.Object and to an interface of its value type.
+.class public interface types.Named {
+}
+
+.class public enum types.Level : int implements types.Named {
+}
+
+.class public final types.App {
+    .method public static void main(reflect.core.String[] args) {
+        ldstr    "int"
+        ldc.i4   7
+        box      int
+        call     static void types.App::test(reflect.core.String, reflect.core.Object?)
+        ldstr    "types.Level"
+        ldc.i4   7
+        box      valuetype types.Level
+        call     static void types.App::test(reflect.core.String, reflect.core.Object?)
+        ldstr    "long"
+        ldc.i8   7
+        box      long
+        call     static void types.App::test(reflect.core.String, reflect.core.Object?)
+        ldstr    "text"
+        ldstr    "x"
+        call     static void types.App::test(reflect.core.String, reflect.core.Object?)
+        ldstr    "null"
+        ldnull
+        call     static void types.App::test(reflect.core.String, reflect.core.Object?)
+        ldc.i4   7
+        box      int
+        castclass reflect.core.Object
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldc.i4   7
+        box      valuetype types.Level
+        castclass types.Named
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+
+    // Prints the label, then 1 or 0 for instanceof of int, [reflect.core]reflect.core.Int32, reflect.core.Object,
+    // reflect.core.Object?, long, types.Level, reflect.core.String and types.Named.
+    .method static void test(reflect.core.String label, reflect.core.Object? value) {
+        ldarg    label
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldstr    ":"
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldarg    value
+        instanceof int
+        call     static void types.App::bit(int)
+        ldarg    value
+        instanceof [reflect.core]reflect.core.Int32
+        call     static void types.App::bit(int)
+        ldarg    value
+        instanceof reflect.core.Object
+        call     static void types.App::bit(int)
+        ldarg    value
+        instanceof reflect.core.Object?
+        call     static void types.App::bit(int)
+        ldarg    value
+        instanceof long
+        call     static void types.App::bit(int)
+        ldarg    value
+        instanceof valuetype types.Level
+        call     static void types.App::bit(int)
+        ldarg    value
+        instanceof reflect.core.String
+        call     static void types.App::bit(int)
+        ldarg    value
+        instanceof types.Named
+        call     static void types.App::bit(int)
+        call     static void reflect.io.Console::println()
+        ret
+    }
+
+    .method static void bit(int value) {
+        ldstr    " "
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldarg    value
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ret
+    }
+}

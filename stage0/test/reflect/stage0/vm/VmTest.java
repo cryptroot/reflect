@@ -425,11 +425,33 @@ public final class VmTest {
                 run(program("        ldnull\n        castclass reflect.core.Object<int>\n        pop\n        ret\n", "")));
         assertEquals(new Run(2, null, "", "vm0: VM0 does not run the type reflect.core.Object<reflect.core.Int32>? yet\n"),
                 run(program("        ldnull\n        instanceof reflect.core.Object<int>?\n        pop\n        ret\n", "")));
-        assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 1: VM0 does not run value types yet, such as"
-                + " m.P\n"), run(program("        ldnull\n        instanceof m.P\n        pop\n        ret\n", "")
+        assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 1: VM0 does not run type tests of structs yet,"
+                + " such as m.P\n"), run(program("        ldnull\n        instanceof m.P\n        pop\n        ret\n", "")
                 + ".class public struct m.P {\n}\n"));
         assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 1: VM0 does not run the arguments of main yet\n"),
                 run(program("        ldarg 0\n        instanceof reflect.core.Object\n        pop\n        ret\n", "")));
+    }
+
+    @Test
+    public static void castclassOfAValueTypeIsALinkError() throws Exception {
+        // unbox is the cast to a value type (TYP-03), so castclass of one is a link error (Q108); until v0.0.8 a fault.
+        String castclass = TYPE_LOAD_ERROR + ": castclass names %s, which is a value type, to which unbox casts (TYP-03,"
+                + " Q108)\n";
+        String types = ".class public enum m.E : int {\n}\n.class public struct m.S {\n}\n";
+        for (String type : List.of("int", "[reflect.core]reflect.core.Int32", "valuetype m.E", "m.S")) {
+            String name = type.equals("int") || type.startsWith("[") ? "reflect.core.Int32" : type.replace("valuetype ", "");
+            assertEquals(new Run(1, TYPE_LOAD_ERROR, "", castclass.formatted(name)), run(program("        ldnull\n"
+                    + "        castclass " + type + "\n        pop\n        ret\n", "") + types));
+        }
+        // A failed cast of a box names its value type, and an interface call on a box stops VM0 until v0.4 (Q108).
+        assertEquals(new Run(1, CLASS_CAST_EXCEPTION, "", CLASS_CAST_EXCEPTION + ": m.E cannot be cast to"
+                + " reflect.core.String\n"), run(program("        ldc.i4 7\n        box valuetype m.E\n"
+                + "        castclass reflect.core.String\n        pop\n        ret\n", "") + types));
+        String named = ".class public interface m.I {\n    .method public virtual void f() {\n        ret\n    }\n}\n"
+                + ".class public enum m.F : int implements m.I {\n}\n";
+        assertEquals(new Run(2, null, "", "vm0: VM0 does not run interface calls on boxes yet, such as void m.I::f() on a"
+                + " m.F\n"), run(program("        ldc.i4 7\n        box valuetype m.F\n        callvirt void m.I::f()\n"
+                + "        ret\n", "") + named));
     }
 
     @Test

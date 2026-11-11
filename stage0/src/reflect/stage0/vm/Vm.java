@@ -247,6 +247,11 @@ public final class Vm {
         return 0;
     }
 
+    /** Whether the type is reflect.core.Object, of which a box is an instance, though no value type is a subtype (Q108). */
+    static boolean isObject(RuntimeType type) {
+        return type.module().name().equals(CORE) && type.name().equals(CORE + ".Object");
+    }
+
     /**
      * The run-time type of the arrays of an element type (VM-03, Q106): one per element type, its nullability
      * included, which extends reflect.core.Array.

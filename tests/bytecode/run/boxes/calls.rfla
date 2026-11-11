@@ -1,0 +1,40 @@
+// expect-output: reflect.core.Int32
+// expect-output: reflect.core.Float64
+// expect-output: reflect.core.Boolean
+// expect-output: calls.Level
+// expect-output: reflect.core.Int64
+.module calls 0.0.0
+.main calls.App
+.requires reflect.core
+.requires reflect.io
+
+// A call on a box runs the method of reflect.core.Object that it names, since a value type has no methods of its own
+// before v0.4, so toString() gives the qualified name of the value type (Q103, Q108). String.valueOf calls it, and so
+// println prints that name for a box.
+.class public enum calls.Level : ubyte {
+}
+
+.class public final calls.App {
+    .method public static void main(reflect.core.String[] args) {
+        ldc.i4   42
+        box      int
+        callvirt reflect.core.String reflect.core.Object::toString()
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldc.r8   0.5
+        box      double
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldc.i4   1
+        box      boolean
+        call     static reflect.core.String reflect.core.String::valueOf(reflect.core.Object?)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldc.i4   3
+        box      valuetype calls.Level
+        callvirt reflect.core.String reflect.core.Object::toString()
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldc.i8   1
+        box      long
+        call     reflect.core.String reflect.core.Object::toString()
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}
