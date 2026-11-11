@@ -372,8 +372,8 @@ public final class AssembleTypesTest {
                 "4:32: RFA0101: expected the Constant of a reflect.core.Float64, found true");
         unassemblable(field + "reflect.core.String x = 1\n}",
                 "4:45: RFA0101: expected the Constant of a reflect.core.String, found 1");
-        unassemblable(field + "reflect.core.Object x = 1\n}", "4:43: RFA0301: field a.A::x: a Constant holds a primitive"
-                + " or a reflect.core.String until later stages, not reflect.core.Object (Q98)");
+        unassemblable(field + "reflect.core.Object x = 1\n}", "4:43: RFA0301: field a.A::x: a Constant holds a primitive,"
+                + " a reflect.core.String or an enum until later stages, not reflect.core.Object (Q98, Q109)");
         unassemblable(field + "int x\n}", "4:25: RFA0301: field a.A::x is const, so it has a Constant row (Q98)");
         unassemblable(M + ".class a.A {\n.field static int x = 1\n}",
                 "3:21: RFA0301: field a.A::x has a Constant row, but is not const (Q98)");

@@ -5,9 +5,9 @@ import reflect.stage0.lib.Nullable;
 /**
  * Encodes, decodes and checks the values of Constant rows (BC-11, Q98), and states their rules once, for the
  * writer and the reader: a field has a Constant row exactly when it is const, and the row holds a value that
- * fits the field's type, in the encoding of §3.1. Until later stages that type is a primitive or
- * reflect.core.String; an enum waits for v0.0.7, since a reader does not know the backing type of an enum of
- * another module.
+ * fits the field's type, in the encoding of §3.1. That type is a primitive, reflect.core.String or an enum, whose
+ * blob states the code of its backing type, since a reader does not know the backing type of an enum of another
+ * module (Q109); class references and read-only arrays come with later stages.
  */
 final class Constants {
     private static final String CORE = "reflect.core";
@@ -44,8 +44,11 @@ final class Constants {
         if (problem != null) {
             return problem;
         }
+        if (type instanceof TypeSig.Named named && named.valueType()) {
+            return enumProblem(named, value);
+        }
         boolean text = string(type, module);
-        if (text != value instanceof Constant.Text) {
+        if (text ? !(value instanceof Constant.Text) : !(value instanceof Constant.Bits)) {
             return "the Constant of a " + Signatures.name(type) + " is " + (text ? "a string" : "a number") + " (Q98)";
         }
         return text || fits(((TypeSig.Primitive) type).code(), ((Constant.Bits) value).bits()) ? null
@@ -57,20 +60,19 @@ final class Constants {
         var out = new ByteSink();
         if (value instanceof Constant.Text text) {
             out.uleb(literals.literal(text.text()));
-            return out.toByteArray();
-        }
-        long bits = ((Constant.Bits) value).bits();
-        // A boolean, 0 or 1, is one byte in ULEB128, as §3.1 gives it.
-        switch (((TypeSig.Primitive) type).code()) {
-            case SigCode.I8, SigCode.I16, SigCode.I32, SigCode.I64 -> out.sleb(bits);
-            case SigCode.F32 -> out.u32((int) bits);
-            case SigCode.F64 -> out.u64(bits);
-            default -> out.uleb64(bits);
+        } else if (value instanceof Constant.EnumValue enumValue) {
+            out.u8(enumValue.backing());
+            number(out, enumValue.backing(), enumValue.bits());
+        } else {
+            number(out, ((TypeSig.Primitive) type).code(), ((Constant.Bits) value).bits());
         }
         return out.toByteArray();
     }
 
-    /** Decodes the value of a field of the type from its blob, which it fills; a string reads its literal. */
+    /**
+     * Decodes the value of a field of the type from its blob, which it fills; a string reads its literal, and the
+     * value of an enum the code of its backing type first (Q109).
+     */
     static Constant decode(ByteSource in, TypeSig type, HeapReader literals, String module) throws ModuleFormatException {
         int at = in.position();
         String problem = typeProblem(type, module);
@@ -80,13 +82,15 @@ final class Constants {
         Constant value;
         if (string(type, module)) {
             value = new Constant.Text(literals.literal(in.uleb(), at));
+        } else if (type instanceof TypeSig.Primitive primitive) {
+            value = new Constant.Bits(number(in, primitive.code()));
         } else {
-            value = new Constant.Bits(switch (((TypeSig.Primitive) type).code()) {
-                case SigCode.I8, SigCode.I16, SigCode.I32, SigCode.I64 -> in.sleb64();
-                case SigCode.F32 -> in.u32() & 0xFFFFFFFFL;
-                case SigCode.F64 -> in.u64();
-                default -> in.uleb64();
-            });
+            int backing = in.u8();
+            problem = backingProblem(backing);
+            if (problem != null) {
+                throw new ModuleFormatException(at, problem);
+            }
+            value = new Constant.EnumValue(backing, number(in, backing));
         }
         if (!in.atEnd()) {
             throw new ModuleFormatException(in.position(), "the Constant ends before its blob does (Q98)");
@@ -94,12 +98,59 @@ final class Constants {
         return value;
     }
 
-    // Why no Constant holds a value of the type yet, or null: until later stages a Constant holds a primitive or
-    // a reflect.core.String (Q98).
+    // A number in the encoding of its primitive (§3.1): a signed integer as SLEB128, a float and a double as their
+    // bits, and an unsigned integer, a char and a boolean, 0 or 1, as ULEB128, which gives a boolean one byte.
+    private static void number(ByteSink out, int code, long bits) {
+        switch (code) {
+            case SigCode.I8, SigCode.I16, SigCode.I32, SigCode.I64 -> out.sleb(bits);
+            case SigCode.F32 -> out.u32((int) bits);
+            case SigCode.F64 -> out.u64(bits);
+            default -> out.uleb64(bits);
+        }
+    }
+
+    private static long number(ByteSource in, int code) throws ModuleFormatException {
+        return switch (code) {
+            case SigCode.I8, SigCode.I16, SigCode.I32, SigCode.I64 -> in.sleb64();
+            case SigCode.F32 -> in.u32() & 0xFFFFFFFFL;
+            case SigCode.F64 -> in.u64();
+            default -> in.uleb64();
+        };
+    }
+
+    // Why no Constant holds a value of the type yet, or null: a Constant holds a primitive, a reflect.core.String or
+    // an enum (Q98, Q109). A reader knows the kind of a type of the module only, so a value type of another module
+    // counts as an enum, which a VM checks when it links the field (Q109).
     private static @Nullable String typeProblem(TypeSig type, String module) {
         boolean primitive = type instanceof TypeSig.Primitive p && p.code() >= SigCode.BOOLEAN && p.code() <= SigCode.F64;
-        return primitive || string(type, module) ? null : "a Constant holds a primitive or a reflect.core.String until"
-                + " later stages, not " + Signatures.name(type) + " (Q98)";
+        boolean enumeration = type instanceof TypeSig.Named named && named.valueType()
+                && (named.type() instanceof TypeRef || named.type() instanceof TypeDef def && def.kind() == Flags.KIND_ENUM);
+        return primitive || enumeration || string(type, module) ? null : "a Constant holds a primitive, a"
+                + " reflect.core.String or an enum until later stages, not " + Signatures.name(type) + " (Q98, Q109)";
+    }
+
+    // The first rule that the value of an enum breaks, or null (Q109): a value with a backing type, I8 to U64, which
+    // is that of the enum when the module defines it, and whose range holds the value.
+    private static @Nullable String enumProblem(TypeSig.Named type, Constant value) {
+        if (!(value instanceof Constant.EnumValue enumValue)) {
+            return "the Constant of a " + Signatures.name(type) + " is a value of its backing type (Q109)";
+        }
+        String problem = backingProblem(enumValue.backing());
+        if (problem != null) {
+            return problem;
+        }
+        String backing = Signatures.primitiveName(enumValue.backing());
+        if (type.type() instanceof TypeDef definition && definition.backing() != enumValue.backing()) {
+            return "the Constant states the backing type " + backing + ", but that of " + definition.qualifiedName()
+                    + " is " + Signatures.primitiveName(definition.backing()) + " (Q109)";
+        }
+        return fits(enumValue.backing(), enumValue.bits()) ? null : "the Constant does not fit " + backing + " (Q109)";
+    }
+
+    // Why the Constant of an enum cannot state the code as its backing type, or null (DAT-05, Q109).
+    private static @Nullable String backingProblem(int code) {
+        return ModuleWriter.integral(code) ? null : "the backing type of the Constant of an enum is one of I8, U8, I16,"
+                + " U16, I32, U32, I64 and U64, not " + ModuleFormatException.hex(code) + " (Q109)";
     }
 
     // Whether the type is the class reflect.core.String of the module reflect.core, by name.

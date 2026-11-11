@@ -92,9 +92,10 @@ emit and the VM (ARC-11). Conventions: [architecture.md](architecture.md) §0.
   a reader rejects it:
   1. LEB128 values are minimal and fit their field: no value has a redundant last byte, `<i8>` and
      the `Constant` value of a `long` or a `ulong` fit 64 bits, the `Constant` value of a smaller
-     integer or a `char` fits its type, and every other LEB128 value fits 32 bits. Since a branch
-     offset spans other branches, a body can have more than one layout of minimal values; it takes
-     the smallest, in which each branch is as short as in any other.
+     integer or a `char` fits its type, that of an enum the backing type that it states (Q109), and
+     every other LEB128 value fits 32 bits. Since a branch offset spans other branches, a body can
+     have more than one layout of minimal values; it takes the smallest, in which each branch is as
+     short as in any other.
   2. Padding, `reserved` and every flag that the format does not define are zero.
   3. A section is present only when it has content, and the directory lists the sections by ID
      with no ID twice (BC-02). IDENTS, LITERALS, BLOBS and TABLES are always present, CODE when a
@@ -119,8 +120,8 @@ emit and the VM (ARC-11). Conventions: [architecture.md](architecture.md) §0.
 ## 3. Metadata tables
 
 - **BC-11 [Proposed; names, member signatures, `TypeSpec` and `Constant` rows Decided, Q83, Q85, Q98,
-  Q99]** Tables, their IDs and their main columns, sorted by the key in parentheses; a table without a
-  key keeps its rows in runs by owner (§3.1):
+  Q99, Q109]** Tables, their IDs and their main columns, sorted by the key in parentheses; a table
+  without a key keeps its rows in runs by owner (§3.1):
 
   | ID | Table | Columns |
   |---|---|---|
@@ -283,10 +284,14 @@ u32, in the order given:
 - A field has a `Constant` row exactly when it is `CONST` (Q98). The value blob holds the value in the
   encoding of the field's type: `BOOLEAN` as one byte, 0 or 1; signed integers as SLEB128; unsigned
   integers and `CHAR` as ULEB128; `F32` and `F64` as their IEEE 754 bit patterns;
-  `reflect.core.String` as a ULEB128 offset into LITERALS; an enum as its backing type. An integer
-  or a `char` lies in the range of its type. Until v0.0.7 a `Constant` holds a primitive or a
-  `reflect.core.String`, since a reader does not know the backing type of an enum of another module;
-  class references and read-only arrays come with the stage that first needs them.
+  `reflect.core.String` as a ULEB128 offset into LITERALS; an enum as the signature code of its
+  backing type, `I8` to `U64`, in one byte, then the value in the encoding of that type, as CIL's
+  `Constant` table states the type of an enum's value (Q109). An integer or a `char` lies in the
+  range of its type, and the value of an enum in that of its code. A reader so decodes the value of
+  an enum of another module, whose backing type it does not know: for an enum of the module the code
+  is its backing type, and a VM checks that the type of another module is an enum with that backing
+  type when `ldconst` links (Q109). A `Constant` holds a primitive, a `reflect.core.String` or an
+  enum; class references and read-only arrays come with the stage that first needs them.
 
 Flags and kinds of the columns follow. A flag that the table does not list is zero (BC-20).
 `TypeDef`, `Field` and `Method` flags hold at most one visibility flag; with none, the member is

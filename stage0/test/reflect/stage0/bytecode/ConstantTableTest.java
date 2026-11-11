@@ -1,5 +1,7 @@
 package reflect.stage0.bytecode;
 
+import java.util.function.Function;
+
 import reflect.stage0.test.Test;
 
 import static reflect.stage0.bytecode.TestModules.blobBytes;
@@ -20,6 +22,11 @@ public final class ConstantTableTest {
     private static final TypeRef OBJECT = new TypeRef(CORE, "reflect.core", "Object");
     private static final TypeRef STRING = new TypeRef(CORE, "reflect.core", "String");
     private static final TypeSig INT = new TypeSig.Primitive(SigCode.I32);
+    private static final ModuleRef OTHER = new ModuleRef("other", 0);
+    private static final TypeRef F = new TypeRef(OTHER, "other", "F");
+    private static final TypeRef G = new TypeRef(OTHER, "other", "G");
+    // The type valuetype a.E of the enum a.E of enumModule.
+    private static final Function<TypeDef, TypeSig> OWN = e -> new TypeSig.Named(true, e);
 
     @Test
     public static void constantsHoldTheValuesOfTheirTypes() throws Exception {
@@ -54,24 +61,25 @@ public final class ConstantTableTest {
         var notConst = new FieldDef(Flags.FIELD_STATIC, "x", INT);
         notConst.setConstant(new Constant.Bits(1));
         unwritable(with(notConst), "field a.K::x has a Constant row, but is not const (Q98)");
-        String types = "a Constant holds a primitive or a reflect.core.String until later stages, not ";
+        String types = "a Constant holds a primitive, a reflect.core.String or an enum until later stages, not ";
         unwritable(with(field("x", new TypeSig.Named(false, OBJECT), new Constant.Bits(0))),
-                "field a.K::x: " + types + "reflect.core.Object (Q98)");
+                "field a.K::x: " + types + "reflect.core.Object (Q98, Q109)");
         unwritable(with(field("x", new TypeSig.NullableRef(new TypeSig.Named(false, STRING)), new Constant.Text("x"))),
-                "field a.K::x: " + types + "reflect.core.String? (Q98)");
+                "field a.K::x: " + types + "reflect.core.String? (Q98, Q109)");
         unwritable(with(field("x", new TypeSig.ArrayOf(INT), new Constant.Bits(0))),
-                "field a.K::x: " + types + "reflect.core.Int32[] (Q98)");
+                "field a.K::x: " + types + "reflect.core.Int32[] (Q98, Q109)");
+        // A value type of another module may be an enum, which a VM checks (Q109).
         unwritable(with(field("x", new TypeSig.Named(true, STRING), new Constant.Text("x"))),
-                "field a.K::x: " + types + "reflect.core.String (Q98)");
+                "field a.K::x: the Constant of a reflect.core.String is a value of its backing type (Q109)");
         var other = new ModuleRef("other", 0);
         ModuleDef elsewhere = with(field("x", new TypeSig.Named(false, new TypeRef(other, "reflect.core", "String")),
                 new Constant.Text("x")));
         elsewhere.requires().add(other);
-        unwritable(elsewhere, "field a.K::x: " + types + "reflect.core.String (Q98)");
+        unwritable(elsewhere, "field a.K::x: " + types + "reflect.core.String (Q98, Q109)");
         var ownString = new TypeDef("reflect.core", "String", Flags.KIND_CLASS, 0, 0, null);
         ModuleDef own = with(field("x", new TypeSig.Named(false, ownString), new Constant.Text("x")));
         own.types().add(ownString);
-        unwritable(own, "field a.K::x: " + types + "reflect.core.String (Q98)");
+        unwritable(own, "field a.K::x: " + types + "reflect.core.String (Q98, Q109)");
         unwritable(with(field("x", INT, new Constant.Text("1"))),
                 "field a.K::x: the Constant of a reflect.core.Int32 is a number (Q98)");
         unwritable(with(field("x", new TypeSig.Named(false, STRING), new Constant.Bits(1))),
@@ -111,8 +119,117 @@ public final class ConstantTableTest {
                 "the Constant ends before its blob does (Q98)");
         // The type of text, reflect.core.String, TypeRef row 2, becomes reflect.core.Object, row 1.
         int text = blobOffset(file, TableId.FIELD, 13, 2);
-        rejected(patchByte(file, text + 2, 0x81), blobOffset(file, constant, 13, 1), "a Constant holds a primitive or a"
-                + " reflect.core.String until later stages, not reflect.core.Object (Q98)");
+        rejected(patchByte(file, text + 2, 0x81), blobOffset(file, constant, 13, 1), "a Constant holds a primitive, a"
+                + " reflect.core.String or an enum until later stages, not reflect.core.Object (Q98, Q109)");
+    }
+
+    @Test
+    public static void theConstantOfAnEnumStatesItsBackingType() throws Exception {
+        byte[] file = roundTrip(enums());
+        var read = new java.util.ArrayList<FieldDef>();
+        for (TypeDef type : ModuleReader.read(file).types()) {
+            for (FieldDef field : type.fields()) {
+                read.add(field);
+            }
+        }
+        var written = new java.util.ArrayList<FieldDef>();
+        for (TypeDef type : enums().types()) {
+            for (FieldDef field : type.fields()) {
+                written.add(field);
+            }
+        }
+        var rows = new StringBuilder();
+        for (int row = 1; row <= 4; row++) {
+            FieldDef field = read.get(column(file, TableId.CONSTANT, row, 0) - 1);
+            assertEquals(written.get(row - 1).constant(), field.constant());
+            rows.append(field.name()).append(' ').append(Leb128Test.hex(blobBytes(file, TableId.CONSTANT, row, 1)))
+                    .append("; ");
+        }
+        // The code of the backing type, then the value in the encoding of that type (Q109).
+        assertEquals("A 05 01; e 05 80 80 7E; f 0B FF FF FF FF FF FF FF FF FF 01; g 04 FF 01; ", rows.toString());
+    }
+
+    @Test
+    public static void theWriterRejectsInvalidConstantsOfEnums() {
+        String backing = "the backing type of the Constant of an enum is one of I8, U8, I16, U16, I32, U32, I64 and U64,"
+                + " not ";
+        unwritableEnum(OWN, new Constant.EnumValue(SigCode.CHAR, 1), backing + "0x7 (Q109)");
+        unwritableEnum(OWN, new Constant.EnumValue(SigCode.F32, 1), backing + "0xC (Q109)");
+        unwritableEnum(OWN, new Constant.EnumValue(SigCode.I32, 1), "the Constant states the backing type"
+                + " reflect.core.Int32, but that of a.E is reflect.core.Int16 (Q109)");
+        unwritableEnum(OWN, new Constant.EnumValue(SigCode.I16, 32_768), "the Constant does not fit reflect.core.Int16"
+                + " (Q109)");
+        // The backing type of an enum of another module is the one that its Constant states, whose range holds the value.
+        unwritableEnum(e -> new TypeSig.Named(true, F), new Constant.EnumValue(SigCode.U8, 256), "the Constant does not"
+                + " fit reflect.core.UInt8 (Q109)");
+        unwritableEnum(e -> new TypeSig.Named(true, F), new Constant.EnumValue(SigCode.BOOLEAN, 1), backing + "0x2 (Q109)");
+        unwritableEnum(OWN, new Constant.Bits(1), "the Constant of a a.E is a value of its backing type (Q109)");
+        unwritableEnum(e -> INT, new Constant.EnumValue(SigCode.I32, 1), "the Constant of a reflect.core.Int32 is a number"
+                + " (Q98)");
+        unwritableEnum(e -> new TypeSig.Named(false, STRING), new Constant.EnumValue(SigCode.I32, 1), "the Constant of a"
+                + " reflect.core.String is a string (Q98)");
+        // A struct of the module holds no Constant.
+        ModuleDef struct = enumModule();
+        var s = new TypeDef("a", "S", Flags.KIND_STRUCT, 0, 0, null);
+        struct.types().add(s);
+        struct.types().get(1).fields().add(field("x", new TypeSig.Named(true, s), new Constant.EnumValue(SigCode.I32, 1)));
+        unwritable(struct, "field a.K::x: a Constant holds a primitive, a reflect.core.String or an enum until later"
+                + " stages, not a.S (Q98, Q109)");
+    }
+
+    @Test
+    public static void theReaderRejectsInvalidConstantsOfEnums() throws Exception {
+        byte[] file = ModuleWriter.write(enums());
+        int constant = TableId.CONSTANT;
+        int e = blobOffset(file, constant, 2, 1);
+        rejected(patchByte(file, e, SigCode.CHAR), e, "the backing type of the Constant of an enum is one of I8, U8, I16,"
+                + " U16, I32, U32, I64 and U64, not 0x7 (Q109)");
+        // The reader checks the code before the value, whose 3 bytes a float would outrun.
+        rejected(patchByte(file, e, SigCode.F32), e, "the backing type of the Constant of an enum is one of I8, U8, I16,"
+                + " U16, I32, U32, I64 and U64, not 0xC (Q109)");
+        // The value -32768 also fits an int.
+        rejected(patchByte(file, e, SigCode.I32), e, "field a.K::e: the Constant states the backing type"
+                + " reflect.core.Int32, but that of a.E is reflect.core.Int16 (Q109)");
+        // FF 03 is 511, outside the range of a ubyte.
+        int g = blobOffset(file, constant, 4, 1);
+        rejected(patchByte(file, g + 2, 0x03), g, "field a.K::g: the Constant does not fit reflect.core.UInt8 (Q109)");
+        // The value 1 ends at its first byte, before the blob does.
+        rejected(patchByte(file, e + 1, 0x01), e + 2, "the Constant ends before its blob does (Q98)");
+    }
+
+    // The module of enumModule, whose type a.K holds an a.E and the enums other.F : ulong and other.G : ubyte, each at
+    // an end of its range.
+    static ModuleDef enums() {
+        ModuleDef module = enumModule();
+        TypeDef type = module.types().get(1);
+        type.fields().add(field("e", OWN.apply(module.types().get(0)), new Constant.EnumValue(SigCode.I16, -32_768)));
+        type.fields().add(field("f", new TypeSig.Named(true, F), new Constant.EnumValue(SigCode.U64, -1)));
+        type.fields().add(field("g", new TypeSig.Named(true, G), new Constant.EnumValue(SigCode.U8, 255)));
+        return module;
+    }
+
+    // Module a, which requires reflect.core and other and lists String, other.F and other.G, with the enum a.E : short,
+    // whose const field A holds 1, and the class a.K without fields.
+    private static ModuleDef enumModule() {
+        var module = new ModuleDef("a", 0, 0, 0);
+        module.requires().add(CORE);
+        module.requires().add(OTHER);
+        module.typeRefs().add(STRING);
+        module.typeRefs().add(F);
+        module.typeRefs().add(G);
+        var e = new TypeDef("a", "E", Flags.KIND_ENUM, Flags.PUBLIC, SigCode.I16, null);
+        e.fields().add(field("A", OWN.apply(e), new Constant.EnumValue(SigCode.I16, 1)));
+        module.types().add(e);
+        module.types().add(new TypeDef("a", "K", Flags.KIND_CLASS, Flags.PUBLIC, 0, null));
+        return module;
+    }
+
+    // Expects the writer to reject the module of enumModule whose a.K holds the const field x with the value, of the
+    // type that the function gives for a.E.
+    private static void unwritableEnum(Function<TypeDef, TypeSig> type, Constant value, String message) {
+        ModuleDef module = enumModule();
+        module.types().get(1).fields().add(field("x", type.apply(module.types().get(0)), value));
+        unwritable(module, "field a.K::x: " + message);
     }
 
     // a.K holds a const field per type that a Constant holds, each at an end of its range, the field n, which is
