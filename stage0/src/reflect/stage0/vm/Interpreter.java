@@ -68,7 +68,7 @@ final class Interpreter {
 
     private static @Nullable Object execute(Vm vm, RuntimeMethod method, Instruction[] code, Object[] arguments) {
         Object[] links = method.links();
-        Object[] locals = method.zeros().clone();
+        Object[] locals = method.zeros(vm).clone();
         Object[] stack = new Object[method.maxStack()];
         // The object that a constructor runs on, which starg cannot change (BC-23).
         @Nullable Object self = arguments.length > 0 ? arguments[0] : null;

@@ -163,14 +163,20 @@ public final class VmTest {
                 run(program("        ldtype m.App\n        ret\n", "")));
         assertEquals(new Run(2, null, "", "vm0: m.App::main: the code ends without ret\n"),
                 run(program("        ldstr \"x\"\n", "")));
-        assertEquals(new Run(2, null, "", "vm0: m.App::main: VM0 does not run locals of value types yet\n"),
-                run(program("        .locals (valuetype m.E e)\n        ret\n", "")
-                + ".class public enum m.E : int {\n}\n"));
+        String struct = ".class public struct m.S {\n}\n";
+        assertEquals(new Run(2, null, "", "vm0: m.App::main: VM0 does not run locals of structs yet, such as m.S\n"),
+                run(program("        .locals (valuetype m.S s)\n        ret\n", "") + struct));
+        assertEquals(new Run(2, null, "", "vm0: m.App::main: VM0 does not run locals of structs yet, such as"
+                + " reflect.io.Box<reflect.core.Int32>\n"), run(program("        .locals (valuetype reflect.io.Box<int> b)\n"
+                + "        ret\n", "")));
+        // VM0 finds the zero values of the locals of a method when the method first runs.
+        assertEquals(new Run(0, null, "x\n", ""), run(program("        ldstr \"x\"\n" + PRINTLN + "        ret\n",
+                "    .method static void unused() {\n        .locals (valuetype m.S s)\n        ret\n    }\n") + struct));
         // The main class loads before main runs, and its layout needs the zero value of each field.
-        assertEquals(new Run(2, null, "", "vm0: m.App::e: VM0 does not run fields of value types yet\n"),
-                run(program("        ret\n", "    .field valuetype m.E e\n") + ".class public enum m.E : int {\n}\n"));
-        assertEquals(new Run(2, null, "", "vm0: m.App::e: VM0 does not run fields of value types yet\n"),
-                run(program("        ret\n", "    .field static valuetype m.E e\n") + ".class public enum m.E : int {\n}\n"));
+        assertEquals(new Run(2, null, "", "vm0: m.App::s: VM0 does not run fields of structs yet, such as m.S\n"),
+                run(program("        ret\n", "    .field valuetype m.S s\n") + struct));
+        assertEquals(new Run(2, null, "", "vm0: m.App::s: VM0 does not run fields of structs yet, such as m.S\n"),
+                run(program("        ret\n", "    .field static valuetype m.S s\n") + struct));
         assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 0: VM0 does not run value types yet, such as"
                 + " m.S\n"), run(program("        newobj void m.S::new()\n        pop\n        ret\n", "")
                 + ".class public struct m.S {\n    .method public void new() {\n        ret\n    }\n}\n"));
@@ -468,7 +474,7 @@ public final class VmTest {
         // arrays of structs and of instantiations.
         assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 1: VM0 does not run the arguments of main yet\n"),
                 run(program("        ldarg 0\n        ldlen\n        pop\n        ret\n", "")));
-        assertEquals(new Run(2, null, "", "vm0: VM0 does not run arrays of value types yet, such as m.P\n"),
+        assertEquals(new Run(2, null, "", "vm0: VM0 does not run arrays of structs yet, such as m.P\n"),
                 run(program("        ldc.i4 1\n        newarr m.P\n        pop\n        ret\n", "")
                 + ".class public struct m.P {\n}\n"));
         assertEquals(new Run(2, null, "", "vm0: VM0 does not run arrays of reflect.core.Object<reflect.core.Int32>?"
@@ -512,6 +518,32 @@ public final class VmTest {
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": the module reflect.io defines no type"
                 + " reflect.io.Missing\n"), run(program("        ldc.i4 -1\n        newarr reflect.io.Missing\n        pop\n"
                 + "        ret\n", "")));
+    }
+
+    @Test
+    public static void anEnumOfAnotherModuleKeepsTheValuesOfItsBackingType() throws Exception {
+        // A field or a local of an enum keeps the values of its backing type (DAT-05, Q107), which VM0 reads from the
+        // module that defines the enum, when the class of the field loads or the method of the local first runs.
+        String io = Files.readString(Path.of("tests/bytecode/lib/reflect.io.rfla"))
+                + "\n.class public enum reflect.io.Mode : short {\n}\n\n.class public enum reflect.io.Size : ulong {\n}\n";
+        String main = "        .locals (valuetype reflect.io.Mode mode, valuetype reflect.io.Size size)\n"
+                + "        ldloc mode\n        call static reflect.core.String reflect.core.String::valueOf(int)\n" + PRINTLN
+                + "        ldloc size\n        call static reflect.core.String reflect.core.String::valueOf(long)\n"
+                + PRINTLN + "        ldc.i4 32768\n        stsfld valuetype reflect.io.Mode m.App::mode\n"
+                + "        ldsfld valuetype reflect.io.Mode m.App::mode\n"
+                + "        call static reflect.core.String reflect.core.String::valueOf(int)\n" + PRINTLN + "        ret\n";
+        assertEquals(new Run(0, null, "0\n0\n-32768\n", ""), run(program(main,
+                "    .field static valuetype reflect.io.Mode mode\n"), null, Map.of("reflect.io", io)));
+        String missing = TYPE_LOAD_ERROR + ": the module reflect.io defines no type reflect.io.Missing\n";
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", missing), run(program(
+                "        .locals (valuetype reflect.io.Missing m)\n        ret\n", "")));
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", missing), run(program("        ret\n",
+                "    .field static valuetype reflect.io.Missing m\n")));
+        // The arrays of an enum take the storage kind of its backing type (Q106), and an element instruction of
+        // another kind is code that a verifier would reject (Q101).
+        assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 3: the code is invalid: ldelem.i32 does not take"
+                + " a m.E[]\n"), run(program("        ldc.i4 1\n        newarr valuetype m.E\n        ldc.i4 0\n"
+                + "        ldelem.i32\n        pop\n        ret\n", "") + ".class public enum m.E : byte {\n}\n"));
     }
 
     @Test

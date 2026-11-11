@@ -168,7 +168,7 @@ public final class Vm {
         RuntimeType type = types.get(definition);
         if (type == null) {
             load(module, definition);
-            type = new RuntimeType(module, definition, base(module, definition));
+            type = new RuntimeType(this, module, definition, base(module, definition));
             types.put(definition, type);
             type.link(this);
         }
@@ -237,12 +237,11 @@ public final class Vm {
     }
 
     /**
-     * The element type that the token of a newarr of the module names (Q106): a primitive, a class or an interface,
-     * an array type, or the nullable form of a class, an interface or an array type (NUL-01).
+     * The element type that the token of a newarr of the module names (Q106): a primitive, a class, an interface or
+     * an enum, an array type, or the nullable form of a class, an interface or an array type (NUL-01).
      */
     RuntimeType.Element element(RuntimeModule from, TypeHandle handle) {
-        return handle instanceof TypeSpec spec ? element(from, spec.type())
-                : new RuntimeType.Element(0, reference(from, handle), false);
+        return handle instanceof TypeSpec spec ? element(from, spec.type()) : element(from, handle, false);
     }
 
     /** The element type of arrays of a type that a signature of the module holds (Q106). */
@@ -251,19 +250,41 @@ public final class Vm {
         TypeSig inner = type instanceof TypeSig.NullableRef wrapped ? wrapped.type() : type;
         return switch (inner) {
             case TypeSig.Primitive primitive -> new RuntimeType.Element(primitive.code(), null, false);
-            case TypeSig.Named named -> new RuntimeType.Element(0, reference(from, named.type()), nullable);
+            case TypeSig.Named named -> element(from, named.type(), nullable);
             case TypeSig.ArrayOf array -> new RuntimeType.Element(0, array(element(from, array.element())), nullable);
             default -> throw new Stop("VM0 does not run arrays of " + Spelling.name(type) + " yet");
         };
     }
 
-    // A class or an interface that an element type names; value types wait for their stages.
-    private RuntimeType reference(RuntimeModule from, TypeHandle handle) {
+    // The element type of a class, an interface or an enum that an element type names; the arrays of an enum take the
+    // storage kind of its backing type (Q106, Q107), and arrays of structs wait for v0.4.
+    private RuntimeType.Element element(RuntimeModule from, TypeHandle handle, boolean nullable) {
         RuntimeType type = type(from, handle);
-        if (type.isValueType()) {
-            throw new Stop("VM0 does not run arrays of value types yet, such as " + type.name());
+        if (type.isValueType() && type.backing() == 0) {
+            throw new Stop("VM0 does not run arrays of structs yet, such as " + type.name());
         }
-        return type;
+        return new RuntimeType.Element(type.backing(), type, nullable);
+    }
+
+    /**
+     * How a field or a local of a type that a signature of the module holds keeps its values (BC-04, Q107): the
+     * signature code of a primitive, or of the backing type of an enum (DAT-05), 0 for a reference, or Values.STRUCT
+     * for a struct, which VM0 does not run before v0.4. VM0 reads the TypeDef row of an enum without loading it,
+     * since an enum lists fields of its own type.
+     */
+    int storage(RuntimeModule from, TypeSig type) {
+        if (type instanceof TypeSig.Primitive primitive) {
+            return primitive.code();
+        }
+        if (type instanceof TypeSig.GenericInst instance && instance.type().valueType()) {
+            return Values.STRUCT;
+        }
+        if (!(type instanceof TypeSig.Named named) || !named.valueType()) {
+            return 0;
+        }
+        TypeDef definition = named.type() instanceof TypeRef ref ? definition(definer(from, ref), ref)
+                : (TypeDef) named.type();
+        return definition.kind() == Flags.KIND_ENUM ? definition.backing() : Values.STRUCT;
     }
 
     /** The text of an object: what the toString() in the slot of its run-time type gives (Q103). */
@@ -315,6 +336,12 @@ public final class Vm {
             throw new Stop("VM0 does not run the type " + spec.qualifiedName() + " yet");
         }
         TypeRef ref = (TypeRef) handle;
+        RuntimeModule module = definer(from, ref);
+        return type(module, definition(module, ref));
+    }
+
+    // The module that defines the type of a TypeRef row of the module: one that the module requires (MOD-03).
+    private static RuntimeModule definer(RuntimeModule from, TypeRef ref) {
         TypeRef top = ref;
         while (top.scope() instanceof TypeRef outer) {
             top = outer;
@@ -325,12 +352,17 @@ public final class Vm {
             throw new Fault(Fault.TYPE_LOAD_ERROR, "the module " + scope.name() + " of " + ref.qualifiedName()
                     + " is absent, which " + from.name() + " requires static");
         }
+        return module;
+    }
+
+    // The TypeDef row of the type that a TypeRef row names, in the module that defines it.
+    private static TypeDef definition(RuntimeModule module, TypeRef ref) {
         TypeDef definition = module.type(ref.qualifiedName());
         if (definition == null) {
             throw new Fault(Fault.TYPE_LOAD_ERROR, "the module " + module.name() + " defines no type "
                     + ref.qualifiedName());
         }
-        return type(module, definition);
+        return definition;
     }
 
     /** The run-time method that a method token of the module names: a Method row, or a MemberRef (Q69). */

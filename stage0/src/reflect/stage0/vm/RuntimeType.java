@@ -40,7 +40,7 @@ final class RuntimeType {
     private RuntimeMethod[] vtable = new RuntimeMethod[0];
     private boolean started;
 
-    RuntimeType(RuntimeModule module, TypeDef definition, @Nullable RuntimeType base) {
+    RuntimeType(Vm vm, RuntimeModule module, TypeDef definition, @Nullable RuntimeType base) {
         this.module = module;
         this.definition = definition;
         element = null;
@@ -64,15 +64,17 @@ final class RuntimeType {
         int slot = inherited;
         int index = 0;
         for (FieldDef field : definition.fields()) {
-            if (Values.valueType(field.type())) {
-                throw new Stop(name() + "::" + field.name() + ": VM0 does not run fields of value types yet");
+            int storage = vm.storage(module, field.type());
+            if (storage == Values.STRUCT) {
+                throw new Stop(name() + "::" + field.name() + ": VM0 does not run fields of structs yet, such as "
+                        + Spelling.name(field.type()));
             }
             if ((field.flags() & Flags.FIELD_STATIC) == 0) {
-                zeros[slot] = Values.zero(field.type());
-                fields.put(field, new RuntimeField(this, field, slot++));
+                zeros[slot] = Values.zero(storage);
+                fields.put(field, new RuntimeField(this, field, slot++, storage));
             } else {
-                statics[index] = Values.zero(field.type());
-                fields.put(field, new RuntimeField(this, field, index++));
+                statics[index] = Values.zero(storage);
+                fields.put(field, new RuntimeField(this, field, index++, storage));
             }
         }
         MethodDef found = null;
@@ -129,6 +131,11 @@ final class RuntimeType {
         int kind = definition.kind();
         return kind == Flags.KIND_STRUCT || kind == Flags.KIND_REF_STRUCT || kind == Flags.KIND_RECORD_STRUCT
                 || kind == Flags.KIND_ENUM;
+    }
+
+    /** The signature code of the backing type of an enum (DAT-05), or 0 for any other type. */
+    int backing() {
+        return definition == null ? 0 : definition.backing();
     }
 
     /** Whether the type is an interface or an annotation type, which has no instances of its own. */
@@ -438,19 +445,20 @@ final class RuntimeType {
     }
 
     /**
-     * The element type of an array type (Q106): a primitive by its signature code, or else a run-time type and
-     * whether the element type is its nullable form (NUL-01). Element types are equal when they are one
-     * primitive, or one run-time type with one nullability, so each array type has one run-time type.
+     * The element type of an array type (Q106): a primitive, or a run-time type and whether the element type is its
+     * nullable form (NUL-01), with the signature code of the primitive whose storage kind the elements take: the
+     * primitive itself, the backing type of an enum (Q107), or 0 for references. Element types are equal when they
+     * are one primitive, or one run-time type with one nullability, so each array type has one run-time type.
      */
-    record Element(int primitive, @Nullable RuntimeType type, boolean nullable) {
+    record Element(int storage, @Nullable RuntimeType type, boolean nullable) {
         /** The element type as GEN-12 spells it. */
         String name() {
-            return type == null ? Spelling.struct(primitive) : type.name() + (nullable ? "?" : "");
+            return type == null ? Spelling.struct(storage) : type.name() + (nullable ? "?" : "");
         }
 
         /** A Java array of the storage kind of the element type (BC-04), with each element at zero. */
         Object elements(int length) {
-            return switch (type == null ? primitive : 0) {
+            return switch (storage) {
                 case SigCode.BOOLEAN, SigCode.I8, SigCode.U8 -> new byte[length];
                 case SigCode.I16, SigCode.U16, SigCode.CHAR -> new short[length];
                 case SigCode.I32, SigCode.U32 -> new int[length];

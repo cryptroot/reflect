@@ -428,17 +428,20 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
 ## 5. Instruction set
 
 - **BC-04 [Proposed; encoding Decided, Q67, Q68; shift counts and NaN Decided, Q91, Q92; small
-  fields Decided, Q104; `ldconst` Decided, Q98; arrays Decided, Q106]** Opcodes are one byte; `0xFE`
-  prefixes a second byte. Arithmetic is typed like the JVM's, so the interpreter never inspects stack
-  types; `boolean`, `byte`, `short` and `char` values widen to `i32` on the stack and narrow with `conv`
-  on store, and unsigned values share the slots of their signed widths. A field of type `boolean`,
-  `byte`, `ubyte`, `short`, `ushort` or `char` keeps the low 8 or 16 bits of the `i32` that `stfld`
-  or `stsfld` stores, and `ldfld` and `ldsfld` widen them by the field's type: `byte` and `short`
-  sign-extend, the others zero-extend (Q104). An array keeps its elements in the storage kind of its
-  element type, which `ldelem.k` and `stelem.k` name: `i8` for `boolean`, `byte` and `ubyte`, `i16`
-  for `short`, `ushort` and `char`, the width of the other primitives, and `ref` for references. A
-  store keeps the low 8 or 16 bits of an `i32`, as a field does, and `ldelem.i8`, `ldelem.u8`,
-  `ldelem.i16` and `ldelem.u16` widen them by their suffix (Q106). An
+  fields Decided, Q104; `ldconst` Decided, Q98; arrays Decided, Q106; enum values Decided, Q107]**
+  Opcodes are one byte; `0xFE` prefixes a second byte. Arithmetic is typed like the JVM's, so the
+  interpreter never inspects stack types; `boolean`, `byte`, `short` and `char` values widen to
+  `i32` on the stack and narrow with `conv` on store, and unsigned values share the slots of their
+  signed widths. A field of type `boolean`, `byte`, `ubyte`, `short`, `ushort` or `char` keeps the
+  low 8 or 16 bits of the `i32` that `stfld` or `stsfld` stores, and `ldfld` and `ldsfld` widen
+  them by the field's type: `byte` and `short` sign-extend, the others zero-extend (Q104). An array
+  keeps its elements in the storage kind of its element type, which `ldelem.k` and `stelem.k` name:
+  `i8` for `boolean`, `byte` and `ubyte`, `i16` for `short`, `ushort` and `char`, the width of the
+  other primitives, and `ref` for references. A store keeps the low 8 or 16 bits of an `i32`, as a
+  field does, and `ldelem.i8`, `ldelem.u8`, `ldelem.i16` and `ldelem.u16` widen them by their
+  suffix (Q106). An enum value is its backing integer (DAT-05), on the stack and in a field, a
+  local or an array element, which keeps it as one of the backing type does: the arrays of an enum
+  take the storage kind of its backing type, as an array type of their own (Q107). An
   instruction exists only where it changes the result: equality and stores ignore signedness
   (`ceq.i32` serves `u32`, `stelem.i8` serves `u8`), and conversions exist only where bits change.
   Other pairs compose: a `double` narrows to `byte` through `conv.f64.i32` then

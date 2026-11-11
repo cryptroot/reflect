@@ -23,7 +23,7 @@ final class RuntimeMethod {
     private final int maxStack;
     private final Instruction @Nullable [] code;
     private final @Nullable Object[] links;
-    private final @Nullable Object[] zeros;
+    private @Nullable Object @Nullable [] zeros;
     private int slot = -1;
 
     RuntimeMethod(RuntimeType type, MethodDef definition) {
@@ -40,27 +40,13 @@ final class RuntimeMethod {
         if (body == null) {
             code = null;
             links = new Object[0];
-            zeros = new Object[0];
         } else {
             code = new Instruction[body.code().size()];
             for (int i = 0; i < code.length; i++) {
                 code[i] = body.code().get(i);
             }
             links = new Object[code.length];
-            zeros = new Object[body.locals().size()];
-            for (int i = 0; i < zeros.length; i++) {
-                zeros[i] = zero(body.locals().get(i));
-            }
         }
-    }
-
-    // The value of a local before its first store: the zero value of its type (BC-17, Q91). Value types
-    // other than primitives arrive with enums in v0.0.7.
-    private @Nullable Object zero(TypeSig local) {
-        if (Values.valueType(local)) {
-            throw new Stop(name() + ": VM0 does not run locals of value types yet");
-        }
-        return Values.zero(local);
     }
 
     RuntimeType type() {
@@ -136,9 +122,28 @@ final class RuntimeMethod {
         return code;
     }
 
-    /** The values of the locals at the start of the body, which each call copies. */
-    @Nullable Object[] zeros() {
-        return zeros;
+    /**
+     * The values of the locals at the start of the body, which each call copies: the zero value of each type
+     * (BC-17, Q91), that of its backing type for an enum (Q107). VM0 finds them when the method first runs,
+     * since the backing type of an enum may come from another module, and locals of structs stop it then.
+     */
+    @Nullable Object[] zeros(Vm vm) {
+        @Nullable Object[] values = zeros;
+        if (values == null) {
+            MethodBody body = definition.body();
+            values = new Object[body == null ? 0 : body.locals().size()];
+            for (int i = 0; i < values.length; i++) {
+                TypeSig local = body.locals().get(i);
+                int storage = vm.storage(type.module(), local);
+                if (storage == Values.STRUCT) {
+                    throw new Stop(name() + ": VM0 does not run locals of structs yet, such as "
+                            + Spelling.name(local));
+                }
+                values[i] = Values.zero(storage);
+            }
+            zeros = values;
+        }
+        return values;
     }
 
     /** What each instruction has resolved, or null before its first execution. */

@@ -1,0 +1,243 @@
+// expect-output: statics: 0 0 44 -56 200 65534 9000000000
+// expect-output: instance: 0 65535
+// expect-output: locals: 0 0 7
+// expect-output: constants: 1 200
+// expect-output: values.Small[]: 44 0 2 1 0
+// expect-output: values.Code[]: 65535 0
+// expect-output: values.Big[]: 9000000000
+.module values 0.0.0
+.main values.App
+.requires reflect.core
+.requires reflect.io
+
+// An enum value is its backing integer (DAT-05, Q107): on the stack, and in fields, locals and array elements, which
+// keep it as those of the backing type do. A field of an enum with a small backing type keeps the low 8 or 16 bits of
+// the i32 that a store gives, and a load widens them by the backing type (Q104); a local starts at the zero of the
+// backing type; and the arrays of an enum are an array type of their own, with the storage kind of the backing type
+// (Q106), so a values.Small[] is no byte[].
+.class public enum values.Small : byte {
+}
+
+// An enum lists fields of its own type, which its static initializer sets.
+.class public enum values.Level : ubyte {
+    .field public static final valuetype values.Level LOW
+    .field public static final valuetype values.Level HIGH
+    .method static void static() {
+        ldc.i4   1
+        stsfld   valuetype values.Level values.Level::LOW
+        ldc.i4   200
+        stsfld   valuetype values.Level values.Level::HIGH
+        ret
+    }
+}
+
+.class public enum values.Code : ushort {
+}
+
+.class public enum values.Big : long {
+}
+
+.class public final values.Holder {
+    .field public valuetype values.Code code
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Object::new()
+        ret
+    }
+}
+
+.class public final values.App {
+    .field static valuetype values.Small small
+    .field static valuetype values.Level level
+    .field static valuetype values.Code code
+    .field static valuetype values.Big big
+
+    .method public static void main(reflect.core.String[] args) {
+        call     static void values.App::statics()
+        call     static void values.App::instance()
+        call     static void values.App::locals()
+        call     static void values.App::constants()
+        call     static void values.App::smalls()
+        call     static void values.App::codes()
+        call     static void values.App::bigs()
+        ret
+    }
+
+    // 300 keeps its low 8 bits, 44, and 200 is -56 as a byte, 200 as a ubyte, and -2 is 65534 as a ushort.
+    .method static void statics() {
+        ldstr    "statics:"
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldsfld   valuetype values.Small values.App::small
+        call     static void values.App::show(int)
+        ldsfld   valuetype values.Big values.App::big
+        call     static void values.App::wide(long)
+        ldc.i4   300
+        stsfld   valuetype values.Small values.App::small
+        ldsfld   valuetype values.Small values.App::small
+        call     static void values.App::show(int)
+        ldc.i4   200
+        stsfld   valuetype values.Small values.App::small
+        ldsfld   valuetype values.Small values.App::small
+        call     static void values.App::show(int)
+        ldc.i4   200
+        stsfld   valuetype values.Level values.App::level
+        ldsfld   valuetype values.Level values.App::level
+        call     static void values.App::show(int)
+        ldc.i4   -2
+        stsfld   valuetype values.Code values.App::code
+        ldsfld   valuetype values.Code values.App::code
+        call     static void values.App::show(int)
+        ldc.i8   9000000000
+        stsfld   valuetype values.Big values.App::big
+        ldsfld   valuetype values.Big values.App::big
+        call     static void values.App::wide(long)
+        call     static void reflect.io.Console::println()
+        ret
+    }
+
+    .method static void instance() {
+        .locals (values.Holder holder)
+        ldstr    "instance:"
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        newobj   void values.Holder::new()
+        stloc    holder
+        ldloc    holder
+        ldfld    valuetype values.Code values.Holder::code
+        call     static void values.App::show(int)
+        ldloc    holder
+        ldc.i4   -1
+        stfld    valuetype values.Code values.Holder::code
+        ldloc    holder
+        ldfld    valuetype values.Code values.Holder::code
+        call     static void values.App::show(int)
+        call     static void reflect.io.Console::println()
+        ret
+    }
+
+    .method static void locals() {
+        .locals (valuetype values.Small small, valuetype values.Big big)
+        ldstr    "locals:"
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldloc    small
+        call     static void values.App::show(int)
+        ldloc    big
+        call     static void values.App::wide(long)
+        ldc.i4   7
+        stloc    small
+        ldloc    small
+        call     static void values.App::show(int)
+        call     static void reflect.io.Console::println()
+        ret
+    }
+
+    .method static void constants() {
+        ldstr    "constants:"
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldsfld   valuetype values.Level values.Level::LOW
+        call     static void values.App::show(int)
+        ldsfld   valuetype values.Level values.Level::HIGH
+        call     static void values.App::show(int)
+        call     static void reflect.io.Console::println()
+        ret
+    }
+
+    // Prints the array, then two elements, the length, and 1 or 0 for instanceof of values.Small[] and byte[].
+    .method static void smalls() {
+        .locals (valuetype values.Small[] a)
+        ldc.i4   2
+        newarr   valuetype values.Small
+        stloc    a
+        ldloc    a
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldstr    ":"
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldloc    a
+        ldc.i4   0
+        ldc.i4   300
+        stelem.i8
+        ldloc    a
+        ldc.i4   0
+        ldelem.i8
+        call     static void values.App::show(int)
+        ldloc    a
+        ldc.i4   1
+        ldelem.i8
+        call     static void values.App::show(int)
+        ldloc    a
+        ldlen
+        call     static void values.App::show(int)
+        ldloc    a
+        instanceof valuetype values.Small[]
+        call     static void values.App::show(int)
+        ldloc    a
+        instanceof byte[]
+        call     static void values.App::show(int)
+        call     static void reflect.io.Console::println()
+        ret
+    }
+
+    // Prints the array, an element, and 1 or 0 for instanceof of ushort[].
+    .method static void codes() {
+        .locals (valuetype values.Code[] a)
+        ldc.i4   1
+        newarr   valuetype values.Code
+        stloc    a
+        ldloc    a
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldstr    ":"
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldloc    a
+        ldc.i4   0
+        ldc.i4   -1
+        stelem.i16
+        ldloc    a
+        ldc.i4   0
+        ldelem.u16
+        call     static void values.App::show(int)
+        ldloc    a
+        instanceof ushort[]
+        call     static void values.App::show(int)
+        call     static void reflect.io.Console::println()
+        ret
+    }
+
+    .method static void bigs() {
+        .locals (valuetype values.Big[] a)
+        ldc.i4   1
+        newarr   valuetype values.Big
+        stloc    a
+        ldloc    a
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldstr    ":"
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldloc    a
+        ldc.i4   0
+        ldc.i8   9000000000
+        stelem.i64
+        ldloc    a
+        ldc.i4   0
+        ldelem.i64
+        call     static void values.App::wide(long)
+        call     static void reflect.io.Console::println()
+        ret
+    }
+
+    // Prints a space and the value.
+    .method static void show(int value) {
+        ldstr    " "
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldarg    value
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ret
+    }
+
+    .method static void wide(long value) {
+        ldstr    " "
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldarg    value
+        call     static reflect.core.String reflect.core.String::valueOf(long)
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ret
+    }
+}
