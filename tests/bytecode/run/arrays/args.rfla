@@ -1,0 +1,44 @@
+// args: one two  three
+// expect-output: 3
+// expect-output: [one]
+// expect-output: [two]
+// expect-output: [three]
+// expect-output: reflect.core.String[]
+.module args 0.0.0
+.main args.App
+.requires reflect.core
+.requires reflect.io
+
+// main receives its arguments as a reflect.core.String[] (Q111): the words of the args line, which spaces separate,
+// so an argument is neither empty nor holds a space.
+.class public final args.App {
+    .method public static void main(reflect.core.String[] args) {
+        .locals (int i)
+        ldarg    args
+        ldlen
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+    LOOP:
+        ldloc    i
+        ldarg    args
+        ldlen
+        bge.i32  END
+        ldstr    "["
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldarg    args
+        ldloc    i
+        ldelem.ref
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldstr    "]"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldloc    i
+        ldc.i4   1
+        add.i32
+        stloc    i
+        br       LOOP
+    END:
+        ldarg    args
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}

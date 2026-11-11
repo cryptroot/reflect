@@ -32,11 +32,12 @@ import reflect.stage0.vm.Vm;
  * The command test (README §6.2): checks the .rfla files under a directory, in path order. A file in
  * invalid/ must fail with the one expect-error of its leading comments (§6.3); any other file must hold
  * none, assemble into a module that the reader accepts, and round-trip (§7.5). A file in run/ then runs
- * on VM0, with the modules of lib/ as its module path, and must meet its expect-output, expect-exit and
- * expect-throws (Q90). After the counts, when run/ holds a file, test lists the R0 opcodes that no program
- * executed.
+ * on VM0, with the modules of lib/ as its module path and the words of its args line as the arguments of
+ * main (Q111), and must meet its expect-output, expect-exit and expect-throws (Q90). After the counts, when
+ * run/ holds a file, test lists the R0 opcodes that no program executed.
  */
 final class Suite {
+    private static final String ARGS = "// args:";
     private static final String EXPECT_ERROR = "// expect-error:";
     private static final String EXPECT_EXIT = "// expect-exit:";
     private static final String EXPECT_OUTPUT = "// expect-output:";
@@ -166,6 +167,13 @@ final class Suite {
         if (exceptions.size() > 1) {
             return "a file in run/ holds at most one expect-throws, not " + exceptions.size();
         }
+        List<String> args = directives.args();
+        if (place != Place.RUN && !args.isEmpty()) {
+            return "only a file in run/ holds an args line";
+        }
+        if (args.size() > 1) {
+            return "a file in run/ holds at most one args line, not " + args.size();
+        }
         String uncaught = exceptions.isEmpty() ? null : exceptions.get(0);
         // Without expect-exit, a program exits with 0, or with 1 after an uncaught exception (Q89).
         int exitCode = !exits.isEmpty() ? exitCode(exits.get(0)) : uncaught == null ? 0 : 1;
@@ -191,8 +199,20 @@ final class Suite {
             return "the reader rejects the module: " + e.getMessage();
         }
         String failure = roundTrip(module, assembly, disassembly);
-        return failure != null || place != Place.RUN ? failure : execute(file, module, outputs, exitCode, uncaught,
-                lib, executed);
+        return failure != null || place != Place.RUN ? failure : execute(file, module, args.isEmpty() ? List.of()
+                : words(args.get(0)), outputs, exitCode, uncaught, lib, executed);
+    }
+
+    // The arguments of main that an args line gives: the words of its value, which spaces separate, so an argument is
+    // neither empty nor holds a space (Q111).
+    private static List<String> words(String value) {
+        var words = new ArrayList<String>();
+        for (String word : value.split(" ")) {
+            if (!word.isEmpty()) {
+                words.add(word);
+            }
+        }
+        return words;
     }
 
     // The round trip of BC-08 (README §7.5): module A gives text T, T assembles to module B, and B gives
@@ -214,15 +234,15 @@ final class Suite {
         }
     }
 
-    // A program of run/ on a new VM0 in this JVM (Q90): the low 8 bits of its exit code, as Linux gives them,
-    // equal the expected code, the type of its uncaught exception equals the expected one, or it has none,
-    // and its standard output equals the expect-output lines, each followed by LF, byte for byte. Standard
-    // error is not compared, but a failure shows its first line.
-    private static String execute(String file, byte[] module, List<String> outputs, int expectedExit,
-            String expectedUncaught, ModuleSource lib, Set<Integer> executed) {
+    // A program of run/ on a new VM0 in this JVM (Q90), with these arguments of main (Q111): the low 8 bits of its
+    // exit code, as Linux gives them, equal the expected code, the type of its uncaught exception equals the expected
+    // one, or it has none, and its standard output equals the expect-output lines, each followed by LF, byte for
+    // byte. Standard error is not compared, but a failure shows its first line.
+    private static String execute(String file, byte[] module, List<String> args, List<String> outputs,
+            int expectedExit, String expectedUncaught, ModuleSource lib, Set<Integer> executed) {
         var out = new ByteArrayOutputStream();
         var err = new ByteArrayOutputStream();
-        Vm.Result result = Vm.run(new ModuleData(file, module), lib, null, List.of(),
+        Vm.Result result = Vm.run(new ModuleData(file, module), lib, null, args,
                 new PrintStream(out, true, StandardCharsets.UTF_8), new PrintStream(err, true, StandardCharsets.UTF_8));
         executed.addAll(result.counts().keySet());
         String error = err.toString(StandardCharsets.UTF_8);
@@ -277,10 +297,11 @@ final class Suite {
     }
 
     // The values of the directives of TST-01 among the leading // lines of the file. The value of
-    // expect-output, expect-exit and expect-throws is the text after its colon and one space; that of
+    // expect-output, expect-exit, expect-throws and args is the text after its colon and one space; that of
     // expect-error has no outer spaces.
     private static Directives directives(byte[] text) {
-        var directives = new Directives(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+        var directives = new Directives(new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>(),
+                new ArrayList<>());
         for (String line : new String(text, StandardCharsets.UTF_8).split("\n")) {
             if (!line.startsWith("//")) {
                 break;
@@ -293,6 +314,8 @@ final class Suite {
                 directives.exits().add(value(line, EXPECT_EXIT));
             } else if (line.startsWith(EXPECT_THROWS)) {
                 directives.exceptions().add(value(line, EXPECT_THROWS));
+            } else if (line.startsWith(ARGS)) {
+                directives.args().add(value(line, ARGS));
             }
         }
         return directives;
@@ -308,6 +331,7 @@ final class Suite {
         return value.matches("[0-9]{1,3}") && Integer.parseInt(value) <= 255 ? Integer.parseInt(value) : -1;
     }
 
-    private record Directives(List<String> errors, List<String> outputs, List<String> exits, List<String> exceptions) {
+    private record Directives(List<String> errors, List<String> outputs, List<String> exits, List<String> exceptions,
+            List<String> args) {
     }
 }

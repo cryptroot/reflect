@@ -91,9 +91,14 @@ public final class Vm {
         try {
             Modules graph = resolve(main, source);
             RuntimeMethod entry = entry(graph.main(), mainClass);
+            // main receives its arguments as a reflect.core.String[] (Q111).
+            ArrayInstance strings = array(new RuntimeType.Element(0, core("String", "main"), false)).allocate(args.size());
+            for (int i = 0; i < args.size(); i++) {
+                ((Object[]) strings.elements())[i] = args.get(i);
+            }
             // The call of main is a static call, an active use of the main class (VM-07).
             entry.type().initialize(this);
-            Object value = Interpreter.invoke(this, entry, new Object[] {args.toArray(new String[0])});
+            Object value = Interpreter.invoke(this, entry, new Object[] {strings});
             return result(value == null ? 0 : (Integer) value, null);
         } catch (Exit e) {
             return result(e.code(), null);

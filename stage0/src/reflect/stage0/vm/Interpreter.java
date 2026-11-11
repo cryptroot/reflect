@@ -489,7 +489,7 @@ final class Interpreter {
                     case Opcode.INSTANCEOF -> {
                         Tested tested = tested(vm, method, pc, instruction);
                         Object value = reference(stack[sp - 1], method, pc);
-                        stack[sp - 1] = value != null && instance(vm, value, tested.type(), method, pc) ? 1 : 0;
+                        stack[sp - 1] = value != null && instance(vm, value, tested.type()) ? 1 : 0;
                     }
                     // castclass passes null to a nullable type, and an instance of the type, and throws otherwise
                     // (NUL-05, BC-14).
@@ -499,7 +499,7 @@ final class Interpreter {
                         if (value == null && !tested.nullable()) {
                             throw new Fault(Fault.NULL_POINTER_EXCEPTION, "null cannot be cast to " + tested.name());
                         }
-                        if (value != null && !instance(vm, value, tested.type(), method, pc)) {
+                        if (value != null && !instance(vm, value, tested.type())) {
                             throw new Fault(Fault.CLASS_CAST_EXCEPTION, vm.typeOf(value).name() + " cannot be cast to "
                                     + tested.name());
                         }
@@ -518,8 +518,8 @@ final class Interpreter {
                             throw new Fault(Fault.NULL_POINTER_EXCEPTION, "null cannot be cast to " + boxed.type().name());
                         }
                         if (!(value instanceof Box box) || box.type() != boxed.type()) {
-                            throw new Fault(Fault.CLASS_CAST_EXCEPTION, type(vm, value, method, pc).name()
-                                    + " cannot be cast to " + boxed.type().name());
+                            throw new Fault(Fault.CLASS_CAST_EXCEPTION, vm.typeOf(value).name() + " cannot be cast to "
+                                    + boxed.type().name());
                         }
                         stack[sp - 1] = box.value();
                     }
@@ -700,18 +700,8 @@ final class Interpreter {
     // Whether a value that is not null is an instance of the type: its run-time type is the type or a subtype
     // of it (TYP-02). A box is an instance of its value type, of the interfaces that the value type implements and
     // of reflect.core.Object, though no value type is a subtype of it (Q108).
-    private static boolean instance(Vm vm, Object value, RuntimeType type, RuntimeMethod method, int pc) {
-        return type(vm, value, method, pc).isSubtypeOf(type) || value instanceof Box && Vm.isObject(type);
-    }
-
-    // The run-time type of a reference that is not null. Until main receives a reflect.core.String[] (Q111), its
-    // arguments are the only value without one.
-    private static RuntimeType type(Vm vm, Object value, RuntimeMethod method, int pc) {
-        RuntimeType actual = vm.typeOf(value);
-        if (actual == null) {
-            throw new Stop(where(method, pc) + ": VM0 does not run the arguments of main yet");
-        }
-        return actual;
+    private static boolean instance(Vm vm, Object value, RuntimeType type) {
+        return vm.typeOf(value).isSubtypeOf(type) || value instanceof Box && Vm.isObject(type);
     }
 
     // Whether ceq.ref finds two references equal: the same object, or two boxes of one run-time type whose values have
@@ -769,9 +759,6 @@ final class Interpreter {
             return array;
         }
         RuntimeType type = vm.typeOf(value);
-        if (type == null && !(value instanceof Number)) {
-            throw new Stop(where(method, pc) + ": VM0 does not run the arguments of main yet");
-        }
         throw new Stop(where(method, pc) + ": the code is invalid: " + mnemonic + " takes an array, not "
                 + (type == null ? "a number" : "a " + type.name()));
     }

@@ -222,6 +222,41 @@ public final class SuiteTest {
     }
 
     @Test
+    public static void testGivesMainTheWordsOfArgs() throws Exception {
+        Path root = Files.createTempDirectory("reflect-suite-");
+        try {
+            for (String name : List.of("reflect.core", "reflect.io")) {
+                write(root, "lib/" + name + ".rfla", Files.readString(Path.of("tests/bytecode/lib/" + name + ".rfla")));
+            }
+            // main prints the number of its arguments, then each one in brackets (Q111).
+            String print = "        call static void reflect.io.Console::print(reflect.core.Object?)\n";
+            String main = "        .locals (int i)\n        ldarg 0\n        ldlen\n"
+                    + "        call static reflect.core.String reflect.core.String::valueOf(int)\n" + print
+                    + "    LOOP:\n        ldloc i\n        ldarg 0\n        ldlen\n        bge.i32 END\n"
+                    + "        ldstr \" [\"\n" + print + "        ldarg 0\n        ldloc i\n        ldelem.ref\n" + print
+                    + "        ldstr \"]\"\n" + print + "        ldloc i\n        ldc.i4 1\n        add.i32\n"
+                    + "        stloc i\n        br LOOP\n    END:\n        call static void reflect.io.Console::println()\n";
+            write(root, "format/a.rfla", "// args: x\n.module a 0.0.0\n");
+            write(root, "run/b.rfla", program("b", "// args: one two\n// expect-output: 2 [one] [two]\n", main));
+            // Spaces separate the words, so an argument is neither empty nor holds a space.
+            write(root, "run/c.rfla", program("c", "// args:  one   two \n// expect-output: 2 [one] [two]\n", main));
+            // Without args, or with an empty value, main gets none.
+            write(root, "run/d.rfla", program("d", "// expect-output: 0\n", main));
+            write(root, "run/e.rfla", program("e", "// args:\n// expect-output: 0\n", main));
+            write(root, "run/f.rfla", program("f", "// args: x\n// args: y\n", main));
+            assertEquals(new Result(1, "FAIL " + root.resolve("format/a.rfla") + ": only a file in run/ holds an args"
+                    + " line\nPASS " + root.resolve("lib/reflect.core.rfla") + "\nPASS "
+                    + root.resolve("lib/reflect.io.rfla") + "\nPASS " + root.resolve("run/b.rfla") + "\nPASS "
+                    + root.resolve("run/c.rfla") + "\nPASS " + root.resolve("run/d.rfla") + "\nPASS "
+                    + root.resolve("run/e.rfla") + "\nFAIL " + root.resolve("run/f.rfla") + ": a file in run/ holds at most"
+                    + " one args line, not 2\n8 files, 2 failures\n" + report("ldc.i4", "ldstr", "ldarg", "ldloc", "stloc",
+                    "add.i32", "br", "bge.i32", "call", "ldlen", "ldelem.ref", "ret")), test(root.toString()));
+        } finally {
+            delete(root);
+        }
+    }
+
+    @Test
     public static void testNeedsOneDirectoryWithRflaFiles() throws Exception {
         Path root = Files.createTempDirectory("reflect-suite-");
         try {

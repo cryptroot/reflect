@@ -250,12 +250,13 @@ have no text: a file that the reader rejects, and before v0.0.9 a module with a 
 with its `expect-error` (§6.3), and any other file must hold none, assemble into a module that the
 reader accepts, and round-trip (§7.5). A file in `run/` then runs on a new VM0 in the JVM of
 `test`, with the files directly in `lib/` as its module path, where `lib/m.rfla` holds the module of
-`requires m` (Q88, Q90). The low 8 bits of its exit code, as Linux gives them, must equal its
-`expect-exit`, or else 1 with `expect-throws` and 0 without; the qualified name of the type of its
-uncaught exception must equal its `expect-throws`, or there must be none without one; and its
-standard output must equal its `expect-output` lines, byte for byte (TST-01). It prints `PASS` or
-`FAIL` with the path of each file, then the counts. When `run/` holds a file, it then lists the R0
-opcodes that no program executed, in the order of their numbers, as
+`requires m` (Q88, Q90), and the words of its `args` as the arguments of `main` (Q111). The low 8
+bits of its exit code, as Linux gives them, must equal its `expect-exit`, or else 1 with
+`expect-throws` and 0 without; the qualified name of the type of its uncaught exception must equal
+its `expect-throws`, or there must be none without one; and its standard output must equal its
+`expect-output` lines, byte for byte (TST-01). It prints `PASS` or `FAIL` with the path of each
+file, then the counts. When `run/` holds a file, it then lists the R0 opcodes that no program
+executed, in the order of their numbers, as
 `159 R0 opcodes, 2 that no program runs: ldnull ldtype`; the list fails nothing before v0.0.9 (§8).
 It exits with:
 
@@ -272,16 +273,16 @@ It exits with:
 | `// expect-output: text` | one line of standard output, in order |
 | `// expect-exit: n` | the exit code |
 | `// expect-throws: Type` | an uncaught exception of that type |
-| `// args: a b c` | arguments for `main` |
+| `// args: a b c` | the arguments of `main`: the words of the value, which spaces separate (Q111) |
 | `// expect-error: RFAnnnn @ line:col` | `rfla` rejects the file with this diagnostic |
 
 - Assembler diagnostics have codes `RFA0001` and up, in the style of CMP-02, grouped by hundreds
   and listed in [bytecode.md](../bytecode.md) §8.2 (Q79). `rfla` stops at the first error, so a
   file in `invalid/` holds one `expect-error`.
 - The value of a directive is the text after its colon and one space (TST-01). Only a file in
-  `run/` holds `expect-output`, `expect-exit` or `expect-throws` (Q90). It holds at most one
-  `expect-exit`, with a number from 0 to 255, and at most one `expect-throws`, with the qualified
-  name of a type.
+  `run/` holds `expect-output`, `expect-exit`, `expect-throws` or `args` (Q90, Q111). It holds at
+  most one `expect-exit`, with a number from 0 to 255, at most one `expect-throws`, with the
+  qualified name of a type, and at most one `args`, without which `main` gets no arguments.
 - A directory under `run/` is one multi-module test. Its expectations sit in its `test.rfla`, as
   for `.rfl` tests (TST-01).
 - `rfla` ignores comments, and `rfld` does not print them.

@@ -428,8 +428,6 @@ public final class VmTest {
         assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 1: VM0 does not run type tests of structs yet,"
                 + " such as m.P\n"), run(program("        ldnull\n        instanceof m.P\n        pop\n        ret\n", "")
                 + ".class public struct m.P {\n}\n"));
-        assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 1: VM0 does not run the arguments of main yet\n"),
-                run(program("        ldarg 0\n        instanceof reflect.core.Object\n        pop\n        ret\n", "")));
     }
 
     @Test
@@ -492,10 +490,7 @@ public final class VmTest {
         assertEquals(new Run(2, null, "", invalid.formatted(4, "a number stands where a reference does")),
                 run(program("        ldc.i4 1\n        newarr reflect.core.Object?\n        ldc.i4 0\n        ldc.i4 7\n"
                 + "        stelem.ref\n        ret\n", "")));
-        // Until main receives a reflect.core.String[] (Q111), VM0 does not run its arguments, and until their stages,
-        // arrays of structs and of instantiations.
-        assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 1: VM0 does not run the arguments of main yet\n"),
-                run(program("        ldarg 0\n        ldlen\n        pop\n        ret\n", "")));
+        // Until their stages, VM0 does not run arrays of structs and of instantiations.
         assertEquals(new Run(2, null, "", "vm0: VM0 does not run arrays of structs yet, such as m.P\n"),
                 run(program("        ldc.i4 1\n        newarr m.P\n        pop\n        ret\n", "")
                 + ".class public struct m.P {\n}\n"));
@@ -674,13 +669,27 @@ public final class VmTest {
 
     @Test
     public static void anArrayTypeNeedsReflectCoreArray() throws Exception {
-        // Every array type extends reflect.core.Array (NUL-07, Q106), which loads when newarr first runs.
+        // Every array type extends reflect.core.Array (NUL-07, Q106), which VM0 needs before main runs, for the
+        // reflect.core.String[] of its arguments (Q111).
         String core = Files.readString(Path.of("tests/bytecode/lib/reflect.core.rfla")).replace(
                 ".class public abstract reflect.core.Array", ".class public abstract reflect.core.Arrays");
-        assertEquals(new Run(1, TYPE_LOAD_ERROR, "before\n", TYPE_LOAD_ERROR + ": reflect.core.Int32[] needs"
-                + " reflect.core.Array, which the module graph does not hold\n"), run(program("        ldstr \"before\"\n"
-                + PRINTLN + "        ldc.i4 1\n        newarr int\n        pop\n        ret\n", ""), null,
-                Map.of("reflect.core", core)));
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": reflect.core.String[] needs reflect.core.Array,"
+                + " which the module graph does not hold\n"), run(program("        ldstr \"before\"\n" + PRINTLN
+                + "        ret\n", ""), null, Map.of("reflect.core", core)));
+    }
+
+    @Test
+    public static void mainReceivesItsArgumentsAsAStringArray() throws Exception {
+        // vm0 run gives main the words after the module, and test those of the args line, as a reflect.core.String[]
+        // (Q111); an argument may hold a space when vm0 run gets it as one word.
+        String text = "        call static reflect.core.String reflect.core.String::valueOf(int)\n" + PRINTLN;
+        String main = "        ldarg 0\n" + PRINTLN + "        ldarg 0\n        ldlen\n" + text
+                + "        ldarg 0\n        ldc.i4 1\n        ldelem.ref\n" + PRINTLN
+                + "        ldarg 0\n        instanceof reflect.core.String[]\n" + text + "        ret\n";
+        assertEquals(new Run(0, null, "reflect.core.String[]\n2\nb c\n1\n", ""), run(program(main, ""),
+                List.of("a", "b c")));
+        assertEquals(new Run(0, null, "0\n", ""), run(program("        ldarg 0\n        ldlen\n" + text + "        ret\n",
+                ""), List.of()));
     }
 
     @Test
@@ -969,29 +978,39 @@ public final class VmTest {
         return run(main, null, Map.of());
     }
 
+    // Runs the module on VM0 with these arguments of main.
+    private static Run run(String main, List<String> args) throws Exception {
+        var out = new ByteArrayOutputStream();
+        var err = new ByteArrayOutputStream();
+        Vm.Result result = execute(main, null, Map.of(), args, out, err);
+        return new Run(result.exitCode(), result.uncaught(), out.toString(StandardCharsets.UTF_8),
+                err.toString(StandardCharsets.UTF_8));
+    }
+
     // Runs the module on VM0 with the stub modules of lib/, or the texts that replace them.
     private static Run run(String main, @Nullable String mainClass, Map<String, String> replaced) throws Exception {
         var out = new ByteArrayOutputStream();
         var err = new ByteArrayOutputStream();
-        Vm.Result result = execute(main, mainClass, replaced, out, err);
+        Vm.Result result = execute(main, mainClass, replaced, List.of(), out, err);
         return new Run(result.exitCode(), result.uncaught(), out.toString(StandardCharsets.UTF_8),
                 err.toString(StandardCharsets.UTF_8));
     }
 
     // The opcodes that a run of the module executes, by number, and how often.
     private static Map<Integer, Long> counts(String main) throws Exception {
-        return execute(main, null, Map.of(), new ByteArrayOutputStream(), new ByteArrayOutputStream()).counts();
+        return execute(main, null, Map.of(), List.of(), new ByteArrayOutputStream(), new ByteArrayOutputStream())
+                .counts();
     }
 
     private static Vm.Result execute(String main, @Nullable String mainClass, Map<String, String> replaced,
-            ByteArrayOutputStream out, ByteArrayOutputStream err) throws Exception {
+            List<String> args, ByteArrayOutputStream out, ByteArrayOutputStream err) throws Exception {
         var modules = new HashMap<String, ModuleData>();
         for (String name : List.of("reflect.core", "reflect.io")) {
             String file = "tests/bytecode/lib/" + name + ".rfla";
             String text = replaced.containsKey(name) ? replaced.get(name) : Files.readString(Path.of(file));
             modules.put(name, new ModuleData(file, assemble(text)));
         }
-        return Vm.run(new ModuleData("m.rflc", assemble(main)), modules::get, mainClass, List.of(),
+        return Vm.run(new ModuleData("m.rflc", assemble(main)), modules::get, mainClass, args,
                 new PrintStream(out, true, StandardCharsets.UTF_8), new PrintStream(err, true, StandardCharsets.UTF_8));
     }
 
