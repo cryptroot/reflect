@@ -178,7 +178,7 @@ Shapes are not nominal interfaces and are not yet part of the baseline type rule
   - `T extends class` admits only non-null reference types, `T extends struct` only non-null
     value types; `T?` is the nullable form of either (ex §3.1);
   - `default(T)` needs `T extends struct` (ex §3.3); `default(T?)` is `null`.
-- **NUL-07 [Decided, Q62; details Proposed]** Arrays:
+- **NUL-07 [Decided, Q62; details Proposed; negative lengths Decided, Q106]** Arrays:
   - Type suffixes read left to right (grammar.md §3.5); `int[]?[]` is the jagged case of
     ex §2.10.
   - `new T[n]` needs a zero value: value types or nullable references. `new String[n]` and
@@ -192,8 +192,9 @@ Shapes are not nominal interfaces and are not yet part of the baseline type rule
     adding it changes no program; making arrays covariant again would change what existing array
     casts and type tests return.
   - `Span<T>` over a `T[]` needs no element type check, since the array's type is exact.
-  - Lengths are `int`, indexes are checked (`IndexOutOfBoundsException`), there are no
-    rectangular `int[,]` arrays in v1, and every array type extends `reflect.core.Array`.
+  - Lengths are `int`, a negative length throws `NegativeArraySizeException` (Q106), indexes are
+    checked (`IndexOutOfBoundsException`), there are no rectangular `int[,]` arrays in v1, and
+    every array type extends `reflect.core.Array`.
 
 ```reflect
 // rejected
@@ -704,14 +705,16 @@ static access has a **receiver class** `R`, and virtual statics dispatch on it.
 - **EXC-04 [Decided]** try-with-resources uses Java's translation (ex §7.4): resources close in
   reverse order, a failing `close()` becomes a suppressed exception, existing variables may be
   resources.
-- **EXC-05 [Decided, kinds Proposed; `AbstractMemberError` Decided, Q101]** Exceptions raised by the
-  language and the VM (ex §7.8):
+- **EXC-05 [Decided, kinds Proposed; `AbstractMemberError` Decided, Q101;
+  `NegativeArraySizeException` Decided, Q106]** Exceptions raised by the language and the VM
+  (ex §7.8):
 
   | Exception | Kind | Raised by |
   |---|---|---|
   | `NullPointerException` | unchecked | dereferencing `null`, `x!`, casting `null` to a non-null type, `e.m` on a null `e` |
   | `ArithmeticException` | unchecked | integer division by zero, overflow under `checked` |
   | `IndexOutOfBoundsException` | unchecked | array and span indexes |
+  | `NegativeArraySizeException` | unchecked | a negative array length (Q106) |
   | `ClassCastException` | unchecked | failed casts, undeclared enum values |
   | `ObjectDestroyedException` | unchecked | guarded access to a destroyed object (DAT-08) |
   | `UndeclaredThrowableException` | unchecked | a proxy handler throws an undeclared checked exception |

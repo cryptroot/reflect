@@ -496,81 +496,88 @@ final class Interpreter {
                         }
                     }
                     // newarr makes an array of the element type that it names, each element at its zero value (Q106).
+                    // It links that type first, as the JVM's anewarray resolves its class, then a negative length
+                    // throws NegativeArraySizeException (BC-14).
                     case Opcode.NEWARR -> {
                         if (links[pc] == null) {
                             links[pc] = vm.array(vm.element(method.type().module(), ((Instruction.Type) instruction).type()));
                         }
-                        stack[sp - 1] = ((RuntimeType) links[pc]).allocate(i32(stack[sp - 1]));
+                        int length = i32(stack[sp - 1]);
+                        if (length < 0) {
+                            throw new Fault(Fault.NEGATIVE_ARRAY_SIZE_EXCEPTION, "newarr: the length " + length
+                                    + " is negative");
+                        }
+                        stack[sp - 1] = ((RuntimeType) links[pc]).allocate(length);
                     }
                     case Opcode.LDLEN -> stack[sp - 1] = array(vm, stack[sp - 1], instruction, method, pc).length();
                     // An element instruction names the storage kind of the elements (BC-04, Q106), and a load widens a
                     // small element by its suffix.
                     case Opcode.LDELEM_I8, Opcode.LDELEM_U8 -> {
                         int index = i32(stack[--sp]);
-                        byte value = elements(vm, stack[sp - 1], byte[].class, instruction, method, pc)[index];
+                        byte value = elements(vm, stack[sp - 1], byte[].class, index, instruction, method, pc)[index];
                         stack[sp - 1] = instruction.opcode() == Opcode.LDELEM_I8 ? value : value & 0xFF;
                     }
                     case Opcode.LDELEM_I16, Opcode.LDELEM_U16 -> {
                         int index = i32(stack[--sp]);
-                        short value = elements(vm, stack[sp - 1], short[].class, instruction, method, pc)[index];
+                        short value = elements(vm, stack[sp - 1], short[].class, index, instruction, method, pc)[index];
                         stack[sp - 1] = instruction.opcode() == Opcode.LDELEM_I16 ? value : value & 0xFFFF;
                     }
                     case Opcode.LDELEM_I32 -> {
                         int index = i32(stack[--sp]);
-                        stack[sp - 1] = elements(vm, stack[sp - 1], int[].class, instruction, method, pc)[index];
+                        stack[sp - 1] = elements(vm, stack[sp - 1], int[].class, index, instruction, method, pc)[index];
                     }
                     case Opcode.LDELEM_I64 -> {
                         int index = i32(stack[--sp]);
-                        stack[sp - 1] = elements(vm, stack[sp - 1], long[].class, instruction, method, pc)[index];
+                        stack[sp - 1] = elements(vm, stack[sp - 1], long[].class, index, instruction, method, pc)[index];
                     }
                     case Opcode.LDELEM_F32 -> {
                         int index = i32(stack[--sp]);
-                        stack[sp - 1] = elements(vm, stack[sp - 1], float[].class, instruction, method, pc)[index];
+                        stack[sp - 1] = elements(vm, stack[sp - 1], float[].class, index, instruction, method, pc)[index];
                     }
                     case Opcode.LDELEM_F64 -> {
                         int index = i32(stack[--sp]);
-                        stack[sp - 1] = elements(vm, stack[sp - 1], double[].class, instruction, method, pc)[index];
+                        stack[sp - 1] = elements(vm, stack[sp - 1], double[].class, index, instruction, method, pc)[index];
                     }
                     case Opcode.LDELEM_REF -> {
                         int index = i32(stack[--sp]);
-                        stack[sp - 1] = elements(vm, stack[sp - 1], Object[].class, instruction, method, pc)[index];
+                        stack[sp - 1] = elements(vm, stack[sp - 1], Object[].class, index, instruction, method, pc)[index];
                     }
                     // A store keeps the low 8 or 16 bits of an i32 in a small element, as a field does (Q104).
                     case Opcode.STELEM_I8 -> {
                         int value = i32(stack[--sp]);
                         int index = i32(stack[--sp]);
-                        elements(vm, stack[--sp], byte[].class, instruction, method, pc)[index] = (byte) value;
+                        elements(vm, stack[--sp], byte[].class, index, instruction, method, pc)[index] = (byte) value;
                     }
                     case Opcode.STELEM_I16 -> {
                         int value = i32(stack[--sp]);
                         int index = i32(stack[--sp]);
-                        elements(vm, stack[--sp], short[].class, instruction, method, pc)[index] = (short) value;
+                        elements(vm, stack[--sp], short[].class, index, instruction, method, pc)[index] = (short) value;
                     }
                     case Opcode.STELEM_I32 -> {
                         int value = i32(stack[--sp]);
                         int index = i32(stack[--sp]);
-                        elements(vm, stack[--sp], int[].class, instruction, method, pc)[index] = value;
+                        elements(vm, stack[--sp], int[].class, index, instruction, method, pc)[index] = value;
                     }
                     case Opcode.STELEM_I64 -> {
                         long value = i64(stack[--sp]);
                         int index = i32(stack[--sp]);
-                        elements(vm, stack[--sp], long[].class, instruction, method, pc)[index] = value;
+                        elements(vm, stack[--sp], long[].class, index, instruction, method, pc)[index] = value;
                     }
                     case Opcode.STELEM_F32 -> {
                         float value = f32(stack[--sp]);
                         int index = i32(stack[--sp]);
-                        elements(vm, stack[--sp], float[].class, instruction, method, pc)[index] = value;
+                        elements(vm, stack[--sp], float[].class, index, instruction, method, pc)[index] = value;
                     }
                     case Opcode.STELEM_F64 -> {
                         double value = f64(stack[--sp]);
                         int index = i32(stack[--sp]);
-                        elements(vm, stack[--sp], double[].class, instruction, method, pc)[index] = value;
+                        elements(vm, stack[--sp], double[].class, index, instruction, method, pc)[index] = value;
                     }
                     // A reference store checks no element type, since arrays are invariant (BC-14, NUL-07).
                     case Opcode.STELEM_REF -> {
                         Object value = reference(stack[--sp], method, pc);
                         int index = i32(stack[--sp]);
-                        elements(vm, stack[--sp], Object[].class, instruction, method, pc)[index] = value;
+                        elements(vm, stack[--sp], Object[].class, index, instruction, method, pc)[index] = value;
                     }
                     case Opcode.RET -> {
                         return method.returnsValue() ? stack[--sp] : null;
@@ -683,13 +690,18 @@ final class Interpreter {
     }
 
     // The elements of the array of an element instruction, in the Java array of the storage kind that it names
-    // (BC-04, Q106); an array of another kind is code that a verifier would reject (Q101).
-    private static <T> T elements(Vm vm, @Nullable Object value, Class<T> kind, Instruction instruction,
+    // (BC-04, Q106); an array of another kind is code that a verifier would reject (Q101). The index is checked
+    // after the array, as the JVM checks it: one outside the array is an IndexOutOfBoundsException (BC-14).
+    private static <T> T elements(Vm vm, @Nullable Object value, Class<T> kind, int index, Instruction instruction,
             RuntimeMethod method, int pc) {
         ArrayInstance array = array(vm, value, instruction, method, pc);
         if (!kind.isInstance(array.elements())) {
             throw new Stop(where(method, pc) + ": the code is invalid: " + Opcode.mnemonic(instruction.opcode())
                     + " does not take a " + array.type().name());
+        }
+        if (index < 0 || index >= array.length()) {
+            throw new Fault(Fault.INDEX_OUT_OF_BOUNDS_EXCEPTION, Opcode.mnemonic(instruction.opcode()) + ": index "
+                    + index + " out of bounds for length " + array.length());
         }
         return kind.cast(array.elements());
     }

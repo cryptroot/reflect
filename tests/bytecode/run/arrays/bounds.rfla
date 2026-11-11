@@ -1,0 +1,60 @@
+// expect-output: first: 1
+// expect-output: last: 3
+// expect-output: before
+// expect-throws: reflect.core.IndexOutOfBoundsException
+.module bounds 0.0.0
+.main bounds.App
+.requires reflect.core
+.requires reflect.io
+
+// ldelem and stelem check the index against the length of the array (BC-14, Q106): the indexes run from 0 to the
+// length minus 1, and the length itself throws IndexOutOfBoundsException. Until v0.0.8 the exception is a fault,
+// which ends the run with exit code 1 (Q89), so the line "after" does not print.
+.class public final bounds.App {
+    .method public static void main(reflect.core.String[] args) {
+        .locals (int[] a)
+        ldc.i4   3
+        newarr   int
+        stloc    a
+        ldloc    a
+        ldc.i4   0
+        ldc.i4   1
+        stelem.i32
+        ldloc    a
+        ldc.i4   2
+        ldc.i4   3
+        stelem.i32
+        ldstr    "first:"
+        ldloc    a
+        ldc.i4   0
+        ldelem.i32
+        call     static void bounds.App::show(reflect.core.String, int)
+        ldstr    "last:"
+        ldloc    a
+        ldc.i4   2
+        ldelem.i32
+        call     static void bounds.App::show(reflect.core.String, int)
+        ldstr    "before"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldloc    a
+        ldloc    a
+        ldlen
+        ldelem.i32
+        pop
+        ldstr    "after"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+
+    // Prints the label, a space and the value.
+    .method static void show(reflect.core.String label, int value) {
+        ldarg    label
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldstr    " "
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldarg    value
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}

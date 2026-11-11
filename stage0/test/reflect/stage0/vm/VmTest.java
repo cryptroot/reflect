@@ -23,6 +23,8 @@ public final class VmTest {
     private static final String ABSTRACT_MEMBER_ERROR = "reflect.core.AbstractMemberError";
     private static final String ARITHMETIC_EXCEPTION = "reflect.core.ArithmeticException";
     private static final String CLASS_CAST_EXCEPTION = "reflect.core.ClassCastException";
+    private static final String INDEX_OUT_OF_BOUNDS_EXCEPTION = "reflect.core.IndexOutOfBoundsException";
+    private static final String NEGATIVE_ARRAY_SIZE_EXCEPTION = "reflect.core.NegativeArraySizeException";
     private static final String NULL_POINTER_EXCEPTION = "reflect.core.NullPointerException";
     private static final String TYPE_LOAD_ERROR = "reflect.core.TypeLoadError";
 
@@ -471,6 +473,44 @@ public final class VmTest {
                 + ".class public struct m.P {\n}\n"));
         assertEquals(new Run(2, null, "", "vm0: VM0 does not run arrays of reflect.core.Object<reflect.core.Int32>?"
                 + " yet\n"), run(program("        ldc.i4 1\n        newarr reflect.core.Object<int>?[]\n        pop\n"
+                + "        ret\n", "")));
+    }
+
+    @Test
+    public static void anIndexOutsideTheArrayIsAFault() throws Exception {
+        // ldelem and stelem check the index against the length (BC-14, Q106); until v0.0.8, a fault.
+        String fault = INDEX_OUT_OF_BOUNDS_EXCEPTION + ": %s: index %d out of bounds for length %d\n";
+        assertEquals(new Run(1, INDEX_OUT_OF_BOUNDS_EXCEPTION, "", fault.formatted("ldelem.i32", 2, 2)),
+                run(program("        ldc.i4 2\n        newarr int\n        ldc.i4 2\n        ldelem.i32\n        pop\n"
+                + "        ret\n", "")));
+        assertEquals(new Run(1, INDEX_OUT_OF_BOUNDS_EXCEPTION, "", fault.formatted("stelem.ref", -1, 2)),
+                run(program("        ldc.i4 2\n        newarr reflect.core.String\n        ldc.i4 -1\n        ldstr \"x\"\n"
+                + "        stelem.ref\n        ret\n", "")));
+        assertEquals(new Run(1, INDEX_OUT_OF_BOUNDS_EXCEPTION, "", fault.formatted("ldelem.u8", 0, 0)),
+                run(program("        ldc.i4 0\n        newarr boolean\n        ldc.i4 0\n        ldelem.u8\n        pop\n"
+                + "        ret\n", "")));
+        assertEquals(new Run(1, INDEX_OUT_OF_BOUNDS_EXCEPTION, "", fault.formatted("stelem.i64", Integer.MIN_VALUE, 1)),
+                run(program("        ldc.i4 1\n        newarr long\n        ldc.i4 -2147483648\n        ldc.i8 7\n"
+                + "        stelem.i64\n        ret\n", "")));
+        // The JVM checks the array before the index, and a verifier the kind of its elements.
+        assertEquals(new Run(1, NULL_POINTER_EXCEPTION, "", NULL_POINTER_EXCEPTION + ": ldelem.i16: the array is null\n"),
+                run(program("        .locals (short[]? a)\n        ldloc a\n        ldc.i4 5\n        ldelem.i16\n"
+                + "        pop\n        ret\n", "")));
+        assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 4: the code is invalid: stelem.f32 does not take"
+                + " a reflect.core.Float64[]\n"), run(program("        ldc.i4 1\n        newarr double\n        ldc.i4 5\n"
+                + "        ldc.r4 1\n        stelem.f32\n        ret\n", "")));
+    }
+
+    @Test
+    public static void aNegativeLengthIsAFault() throws Exception {
+        // newarr links its element type, then checks its length (BC-14, Q106); until v0.0.8, a fault.
+        assertEquals(new Run(1, NEGATIVE_ARRAY_SIZE_EXCEPTION, "", NEGATIVE_ARRAY_SIZE_EXCEPTION + ": newarr: the length -1"
+                + " is negative\n"), run(program("        ldc.i4 -1\n        newarr int\n        pop\n        ret\n", "")));
+        assertEquals(new Run(1, NEGATIVE_ARRAY_SIZE_EXCEPTION, "", NEGATIVE_ARRAY_SIZE_EXCEPTION + ": newarr: the length"
+                + " -2147483648 is negative\n"), run(program("        ldc.i4 -2147483648\n"
+                + "        newarr reflect.core.String?[]\n        pop\n        ret\n", "")));
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": the module reflect.io defines no type"
+                + " reflect.io.Missing\n"), run(program("        ldc.i4 -1\n        newarr reflect.io.Missing\n        pop\n"
                 + "        ret\n", "")));
     }
 

@@ -10,6 +10,8 @@ final class Fault extends RuntimeException {
     static final String ARITHMETIC_EXCEPTION = "reflect.core.ArithmeticException";
     static final String CLASS_CAST_EXCEPTION = "reflect.core.ClassCastException";
     static final String EXCEPTION_IN_INITIALIZER_ERROR = "reflect.core.ExceptionInInitializerError";
+    static final String INDEX_OUT_OF_BOUNDS_EXCEPTION = "reflect.core.IndexOutOfBoundsException";
+    static final String NEGATIVE_ARRAY_SIZE_EXCEPTION = "reflect.core.NegativeArraySizeException";
     static final String NULL_POINTER_EXCEPTION = "reflect.core.NullPointerException";
     static final String STACK_OVERFLOW_ERROR = "reflect.core.StackOverflowError";
     static final String TYPE_LOAD_ERROR = "reflect.core.TypeLoadError";

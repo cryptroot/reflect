@@ -1,0 +1,27 @@
+// expect-output: empty: 0
+// expect-throws: reflect.core.NegativeArraySizeException
+.module negative 0.0.0
+.main negative.App
+.requires reflect.core
+.requires reflect.io
+
+// newarr makes an empty array for the length 0, and throws NegativeArraySizeException for a negative length, as the
+// JVM's newarray does (BC-14, Q106). Until v0.0.8 the exception is a fault, which ends the run with exit code 1
+// (Q89), so the line "after" does not print.
+.class public final negative.App {
+    .method public static void main(reflect.core.String[] args) {
+        ldstr    "empty: "
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldc.i4   0
+        newarr   reflect.core.String
+        ldlen
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldc.i4   -1
+        newarr   reflect.core.String
+        pop
+        ldstr    "after"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}

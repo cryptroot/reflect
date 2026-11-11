@@ -478,13 +478,15 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
   | unsafe only | `FE 60`-`FE 6F` | `localloc` (size → pointer); `ptradd <tok>`, `ptrdiff <tok>` (scaled by the element size); `conv.ptr.i64`, `conv.i64.ptr`; `syscall <n> <n>`, the call number and the argument count (UNS-04) |
   | reserved | `FF` | `breakpoint` for debuggers |
 
-- **BC-14 [Proposed; `call` Decided, Q100]** Checks performed by instructions: every dereference
-  checks null (`NullPointerException`), and so does `call` of an instance method with its receiver,
-  before the method runs, as the JVM's `invokespecial` does (Q100); `stfld`, `stsfld`, `stelem`,
-  `stobj` and `stind` of references run the write barrier (memory.md §5); a reference `stelem`
-  checks no element type, since arrays are invariant (NUL-07); `castclass` throws
-  `ClassCastException`, or `NullPointerException` for null to a non-null type (NUL-05); `checkalive`
-  throws `ObjectDestroyedException`.
+- **BC-14 [Proposed; `call` Decided, Q100; array checks Decided, Q106]** Checks performed by
+  instructions: every dereference checks null (`NullPointerException`), and so does `call` of an
+  instance method with its receiver, before the method runs, as the JVM's `invokespecial` does
+  (Q100); `ldelem`, `stelem` and `ldelema` then check the index against the length of the array
+  (`IndexOutOfBoundsException`), and `newarr` throws `NegativeArraySizeException` for a negative
+  length, as the JVM does (Q106); `stfld`, `stsfld`, `stelem`, `stobj` and `stind` of references run
+  the write barrier (memory.md §5); a reference `stelem` checks no element type, since arrays are
+  invariant (NUL-07); `castclass` throws `ClassCastException`, or `NullPointerException` for null to
+  a non-null type (NUL-05); `checkalive` throws `ObjectDestroyedException`.
 - **BC-15 [Proposed]** A class handle on the stack is a `Class<T>` reference. Every run-time type
   owns its `Class<T>` object from creation, so `ldtype`, `getclass` and `ldrecv` never allocate.
 - **BC-05 [Proposed]** Receivers (SVD-09): `call C::m` on a static passes `C` as `R`;
