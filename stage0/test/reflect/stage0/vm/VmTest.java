@@ -547,6 +547,25 @@ public final class VmTest {
     }
 
     @Test
+    public static void ldconstChecksTheBackingTypeOfAnEnumOfAnotherModule() throws Exception {
+        // A reader knows the backing type of the enums of its module only, so VM0 checks that of an enum of another
+        // module when ldconst links (Q109), and pushes the backing integer.
+        String io = Files.readString(Path.of("tests/bytecode/lib/reflect.io.rfla"))
+                + "\n.class public enum reflect.io.Mode : short {\n"
+                + "    .field public static const valuetype reflect.io.Mode RAW = short -2\n}\n";
+        String text = "        call static reflect.core.String reflect.core.String::valueOf(int)\n" + PRINTLN;
+        String fields = "    .field static const valuetype reflect.io.Mode SAME = reflect.core.Int16 7\n"
+                + "    .field static const valuetype reflect.io.Mode WIDE = int 7\n";
+        assertEquals(new Run(0, null, "-2\n7\n", ""), run(program("        ldconst valuetype reflect.io.Mode"
+                + " reflect.io.Mode::RAW\n" + text + "        ldconst valuetype reflect.io.Mode m.App::SAME\n" + text
+                + "        ret\n", fields), null, Map.of("reflect.io", io)));
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": ldconst names valuetype reflect.io.Mode"
+                + " m.App::WIDE, whose Constant states the backing type reflect.core.Int32, but that of reflect.io.Mode is"
+                + " reflect.core.Int16 (Q109)\n"), run(program("        ldconst valuetype reflect.io.Mode m.App::WIDE\n"
+                + "        pop\n        ret\n", fields), null, Map.of("reflect.io", io)));
+    }
+
+    @Test
     public static void anArrayTypeIsOneRunTimeTypeInEveryModule() throws Exception {
         // VM0 makes one run-time type per array type (Q106), so the array that reflect.io makes is the
         // reflect.core.String[] of m, and arrays are invariant, so it is no reflect.core.Object[] (NUL-07).

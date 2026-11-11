@@ -751,8 +751,10 @@ final class Interpreter {
     }
 
     // The value that an ldconst pushes, linked at its first execution (VM-16): the Constant of a const field as the
-    // stack holds its type (BC-04, Q98), a float with every bit (Q92) and a string as its interned literal. Another
-    // field is a link error (Q101).
+    // stack holds its type (BC-04, Q98), a float with every bit (Q92), a string as its interned literal, and the value
+    // of an enum as its backing integer. The backing type that the Constant states is that of the enum, which a reader
+    // checks for an enum of the field's module and VM0 for one of another module (Q109). Another field, or another
+    // backing type, is a link error (Q101).
     private static Object constant(Vm vm, RuntimeMethod method, Instruction instruction) {
         RuntimeField field = vm.field(method.type().module(), ((Instruction.Field) instruction).field());
         Constant value = field.definition().constant();
@@ -761,6 +763,17 @@ final class Interpreter {
         }
         if (value instanceof Constant.Text text) {
             return vm.literal(text.text());
+        }
+        if (value instanceof Constant.EnumValue enumValue) {
+            if (enumValue.backing() != field.storage()) {
+                throw new Fault(Fault.TYPE_LOAD_ERROR, "ldconst names " + field.name() + ", whose Constant states the"
+                        + " backing type " + Spelling.struct(enumValue.backing()) + ", but that of "
+                        + Spelling.name(field.definition().type()) + " is " + Spelling.struct(field.storage()) + " (Q109)");
+            }
+            if (field.storage() == SigCode.I64 || field.storage() == SigCode.U64) {
+                return enumValue.bits();
+            }
+            return (int) enumValue.bits();
         }
         long bits = ((Constant.Bits) value).bits();
         return switch (((TypeSig.Primitive) field.definition().type()).code()) {

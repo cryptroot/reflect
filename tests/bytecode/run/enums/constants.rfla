@@ -1,0 +1,73 @@
+// expect-output: levels: 1 200
+// expect-output: values: -1 9000000000 65535
+.module constants 0.0.0
+.main constants.App
+.requires reflect.core
+.requires reflect.io
+
+// ldconst pushes the value of the Constant of an enum as its backing integer, with the stack type of the backing type
+// (DAT-05, Q109), and starts no class initialization, so "Level init" does not print (Q98). The Constant states its
+// backing type before the value, for every enum.
+.class public enum constants.Level : ubyte {
+    .field public static const valuetype constants.Level LOW = ubyte 1
+    .field public static const valuetype constants.Level HIGH = ubyte 200
+    .method static void static() {
+        ldstr    "Level init"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}
+
+.class public enum constants.Small : byte {
+}
+
+.class public enum constants.Big : ulong {
+}
+
+.class public enum constants.Code : ushort {
+}
+
+.class public final constants.App {
+    .field public static const valuetype constants.Small MINUS = reflect.core.Int8 -1
+    .field public static const valuetype constants.Big HUGE = ulong 9000000000
+    .field public static const valuetype constants.Code TOP = ushort 65535
+
+    .method public static void main(reflect.core.String[] args) {
+        ldstr    "levels:"
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldconst  valuetype constants.Level constants.Level::LOW
+        call     static void constants.App::show(int)
+        ldconst  valuetype constants.Level constants.Level::HIGH
+        call     static void constants.App::show(int)
+        call     static void reflect.io.Console::println()
+        ldstr    "values:"
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldconst  valuetype constants.Small constants.App::MINUS
+        call     static void constants.App::show(int)
+        ldconst  valuetype constants.Big constants.App::HUGE
+        call     static void constants.App::wide(long)
+        ldconst  valuetype constants.Code constants.App::TOP
+        call     static void constants.App::show(int)
+        call     static void reflect.io.Console::println()
+        ret
+    }
+
+    // Prints a space and the value.
+    .method static void show(int value) {
+        ldstr    " "
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldarg    value
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ret
+    }
+
+    .method static void wide(long value) {
+        ldstr    " "
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldarg    value
+        call     static reflect.core.String reflect.core.String::valueOf(long)
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ret
+    }
+}
