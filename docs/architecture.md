@@ -41,6 +41,7 @@ the decision log in sketchpad.md.
 | `RND` | proposed platform-agnostic rendering, GUI and terminal UI | [proposals/rendering.md](proposals/rendering.md) |
 | `WID`, `SIMD` | proposed 128-bit arithmetic and explicit SIMD | [proposals/wide-arithmetic-and-simd.md](proposals/wide-arithmetic-and-simd.md) |
 | `SHP` | proposed reified structural shapes | [proposals/shapes.md](proposals/shapes.md) |
+| `INI` | proposed ordered static initialisation | [proposals/static-initialisation.md](proposals/static-initialisation.md) |
 
 ## 1. Components
 
