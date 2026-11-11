@@ -367,8 +367,14 @@ public final class Assembler {
     }
 
     // Constant of §8.1 in the form that the type of the field gives (Q98): true or false for a boolean, an Int in
-    // the range of an integer type or a char, a Real for a float or a double, and a String for a reflect.core.String.
+    // the range of an integer type or a char, a Real for a float or a double, a String for a reflect.core.String, and
+    // for an enum a backing type, by keyword or by its struct, then an Int in its range (Q109).
     private Constant constant(TypeSig type) throws AssemblyException {
+        if (type instanceof TypeSig.Named named && named.valueType()) {
+            int backing = backing(parser.type("the backing type of the Constant"));
+            return new Constant.EnumValue(backing, parser.integral(backing, "the Constant of a "
+                    + Signatures.primitiveName(backing)));
+        }
         String what = "the Constant of a " + Signatures.name(type);
         if (!(type instanceof TypeSig.Primitive primitive)) {
             return new Constant.Text(parser.string(what));

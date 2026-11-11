@@ -582,6 +582,29 @@ public final class DisassemblerTest {
         assertEquals(text, roundTrip(text));
     }
 
+    @Test
+    public static void theConstantOfAnEnumStatesItsBackingType() throws Exception {
+        byte[] file = ModuleWriter.write(ConstantTableTest.enums());
+        String canonical = Disassembler.text(ModuleReader.read(file));
+        // The backing type that the Constant states comes before its value, by its struct, for every enum (Q109).
+        assertEquals(".module a 0.0.0\n"
+                + ".requires other\n"
+                + ".requires reflect.core\n"
+                + "\n"
+                + ".class public enum a.E : reflect.core.Int16 {\n"
+                + "    .field public static const valuetype a.E A = reflect.core.Int16 1\n"
+                + "}\n"
+                + "\n"
+                + ".class public a.K {\n"
+                + "    .field public static const valuetype a.E e = reflect.core.Int16 -32768\n"
+                + "    .field public static const valuetype other.F f = reflect.core.UInt64 18446744073709551615\n"
+                + "    .field public static const valuetype other.G g = reflect.core.UInt8 255\n"
+                + "}\n"
+                + "\n"
+                + ".typeref reflect.core.String\n", canonical);
+        assertEquals(Leb128Test.hex(file), Leb128Test.hex(assemble(canonical)));
+    }
+
     // The canonical text of the module that the text gives, which assembles to the same bytes (BC-08).
     static String roundTrip(String text) throws Exception {
         byte[] module = assemble(text);

@@ -460,13 +460,20 @@ public final class Disassembler {
     }
 
     // Constant of §8.1 (Q98): true or false, a signed decimal for a signed type, an unsigned one for an unsigned type
-    // and a char, a float as an operand, and a string with its escapes.
+    // and a char, a float as an operand, a string with its escapes, and for an enum the backing type that the row
+    // states, by its struct as a signature spells it, before its number (Q109).
     private static String constant(TypeSig type, Constant value) {
         if (value instanceof Constant.Text text) {
             return string(text.text());
         }
-        long bits = ((Constant.Bits) value).bits();
-        return switch (((TypeSig.Primitive) type).code()) {
+        if (value instanceof Constant.EnumValue enumValue) {
+            return Signatures.primitiveName(enumValue.backing()) + " " + number(enumValue.backing(), enumValue.bits());
+        }
+        return number(((TypeSig.Primitive) type).code(), ((Constant.Bits) value).bits());
+    }
+
+    private static String number(int code, long bits) {
+        return switch (code) {
             case SigCode.BOOLEAN -> bits == 0 ? "false" : "true";
             case SigCode.I8, SigCode.I16, SigCode.I32, SigCode.I64 -> String.valueOf(bits);
             case SigCode.F32 -> real32((int) bits);

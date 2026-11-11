@@ -380,6 +380,35 @@ public final class AssembleTypesTest {
     }
 
     @Test
+    public static void theConstantOfAnEnumStatesItsBackingType() throws Exception {
+        // The module of ConstantTableTest.enums, whose text states each backing type by keyword or by struct (Q109).
+        String text = ".module a 0.0.0\n"
+                + ".requires reflect.core\n"
+                + ".requires other\n"
+                + ".class public enum a.E : short {\n"
+                + "    .field public static const valuetype a.E A = short 1\n"
+                + "}\n"
+                + ".class public a.K {\n"
+                + "    .field public static const a.E e = reflect.core.Int16 -0x8000\n"
+                + "    .field public static const valuetype other.F f = ulong 0xFFFFFFFFFFFFFFFF\n"
+                + "    .field public static const valuetype other.G g = ubyte 255\n"
+                + "}\n"
+                + ".typeref reflect.core.String\n";
+        assertEquals(Leb128Test.hex(ModuleWriter.write(ConstantTableTest.enums())), Leb128Test.hex(assemble(text)));
+        String field = M + ".requires reflect.core\n.class enum a.E : short {\n}\n.class a.A {\n"
+                + ".field static const valuetype a.E x = ";
+        unassemblable(field + "byte 128\n}", "6:44: RFA0103: 128 is outside the range of the Constant of a"
+                + " reflect.core.Int8, from -128 to 127");
+        unassemblable(field + "char 1\n}", "6:39: RFA0301: the backing type of an enum is one of I8, U8, I16, U16, I32,"
+                + " U32, I64 and U64 (DAT-05)");
+        unassemblable(field + "1\n}", "6:39: RFA0101: expected the backing type of the Constant, found 1");
+        unassemblable(field + "short \"1\"\n}", "6:45: RFA0101: expected the Constant of a reflect.core.Int16, found a"
+                + " string");
+        unassemblable(field + "int 1\n}", "6:35: RFA0301: field a.A::x: the Constant states the backing type"
+                + " reflect.core.Int32, but that of a.E is reflect.core.Int16 (Q109)");
+    }
+
+    @Test
     public static void eachClassAndFieldHasItsDiagnostics() {
         unassemblable(M + ".class public public a.A {\n}", "2:15: RFA0104: public appears twice");
         unassemblable(M + ".class public private a.A {\n}", "2:23: RFA0301: type A has more than one visibility flag (BC-11)");

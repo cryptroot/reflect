@@ -8,6 +8,7 @@
     .field public static final int count
     .class public enum Kind : ubyte {
         .field public static final valuetype demo.zoo.Animal/Kind DOG
+        .field public static const valuetype demo.zoo.Animal/Kind CAT = ubyte 1
     }
 }
 
