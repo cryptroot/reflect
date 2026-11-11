@@ -1,0 +1,25 @@
+// expect-output: c
+// expect-throws: reflect.core.IndexOutOfBoundsException
+.module index 0.0.0
+.main index.App
+.requires reflect.core
+.requires reflect.io
+
+// charAt throws IndexOutOfBoundsException for an index outside the string, such as its length (Q110). Until v0.0.8
+// the exception is a fault, which ends the run with exit code 1 (Q89), so the line "after" does not print.
+.class public final index.App {
+    .method public static void main(reflect.core.String[] args) {
+        ldstr    "abc"
+        ldc.i4   2
+        callvirt char reflect.core.String::charAt(int)
+        call     static reflect.core.String reflect.core.String::valueOf(char)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldstr    "abc"
+        ldc.i4   3
+        callvirt char reflect.core.String::charAt(int)
+        pop
+        ldstr    "after"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}

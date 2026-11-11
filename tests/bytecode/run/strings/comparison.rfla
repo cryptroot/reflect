@@ -1,0 +1,127 @@
+// expect-output: identity: 0
+// expect-output: equals: 1 0 0 0 0
+// expect-output: Object.equals: 1 0 1 0 1
+// expect-output: compareTo: 0 -1 1 1 -1 -2 -32
+.module comparison 0.0.0
+.main comparison.App
+.requires reflect.core
+.requires reflect.io
+
+// String.equals overrides Object.equals and compares the code units of two strings, so two strings of the same code
+// units are equal although they are two objects, and no other value equals a string (NUM-05, Q110). Object.equals is
+// ceq.ref: identity, or the class and the contents of two boxes (OPR-04, DAT-09). compareTo gives Java's result: the
+// difference of the first two code units that differ, or else of the lengths.
+.class public final comparison.App {
+    .method public static void main(reflect.core.String[] args) {
+        .locals (reflect.core.String abc, reflect.core.Object object)
+        ldstr    "ab"
+        ldstr    "c"
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        stloc    abc
+        ldstr    "identity: "
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldstr    "abc"
+        ldloc    abc
+        ceq.ref
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldstr    "equals:"
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldstr    "abc"
+        ldloc    abc
+        callvirt boolean reflect.core.Object::equals(reflect.core.Object?)
+        call     static void comparison.App::show(int)
+        ldstr    "abc"
+        ldstr    "abd"
+        callvirt boolean reflect.core.Object::equals(reflect.core.Object?)
+        call     static void comparison.App::show(int)
+        ldstr    "abc"
+        ldc.i4   7
+        box      int
+        callvirt boolean reflect.core.Object::equals(reflect.core.Object?)
+        call     static void comparison.App::show(int)
+        ldstr    "abc"
+        ldnull
+        callvirt boolean reflect.core.Object::equals(reflect.core.Object?)
+        call     static void comparison.App::show(int)
+        ldstr    "abc"
+        ldstr    "ABC"
+        callvirt boolean reflect.core.Object::equals(reflect.core.Object?)
+        call     static void comparison.App::show(int)
+        call     static void reflect.io.Console::println()
+        ldstr    "Object.equals:"
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        newobj   void reflect.core.Object::new()
+        stloc    object
+        ldloc    object
+        ldloc    object
+        callvirt boolean reflect.core.Object::equals(reflect.core.Object?)
+        call     static void comparison.App::show(int)
+        ldloc    object
+        newobj   void reflect.core.Object::new()
+        callvirt boolean reflect.core.Object::equals(reflect.core.Object?)
+        call     static void comparison.App::show(int)
+        ldc.i4   7
+        box      int
+        ldc.i4   7
+        box      int
+        callvirt boolean reflect.core.Object::equals(reflect.core.Object?)
+        call     static void comparison.App::show(int)
+        ldc.i4   7
+        box      int
+        ldc.i4   8
+        box      int
+        callvirt boolean reflect.core.Object::equals(reflect.core.Object?)
+        call     static void comparison.App::show(int)
+        ldc.i4   1
+        newarr   int
+        dup
+        callvirt boolean reflect.core.Object::equals(reflect.core.Object?)
+        call     static void comparison.App::show(int)
+        call     static void reflect.io.Console::println()
+        ldstr    "compareTo:"
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldstr    "abc"
+        ldloc    abc
+        call     static void comparison.App::compare(reflect.core.String, reflect.core.String)
+        ldstr    "a"
+        ldstr    "b"
+        call     static void comparison.App::compare(reflect.core.String, reflect.core.String)
+        ldstr    "b"
+        ldstr    "a"
+        call     static void comparison.App::compare(reflect.core.String, reflect.core.String)
+        ldstr    "abc"
+        ldstr    "ab"
+        call     static void comparison.App::compare(reflect.core.String, reflect.core.String)
+        ldstr    "ab"
+        ldstr    "abc"
+        call     static void comparison.App::compare(reflect.core.String, reflect.core.String)
+        ldstr    "apple"
+        ldstr    "apricot"
+        call     static void comparison.App::compare(reflect.core.String, reflect.core.String)
+        ldstr    "A"
+        ldstr    "a"
+        call     static void comparison.App::compare(reflect.core.String, reflect.core.String)
+        call     static void reflect.io.Console::println()
+        ret
+    }
+
+    // Prints a space and the result of compareTo.
+    .method static void compare(reflect.core.String a, reflect.core.String b) {
+        ldarg    a
+        ldarg    b
+        callvirt int reflect.core.String::compareTo(reflect.core.String)
+        call     static void comparison.App::show(int)
+        ret
+    }
+
+    // Prints a space and the value.
+    .method static void show(int value) {
+        ldstr    " "
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldarg    value
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ret
+    }
+}

@@ -9,6 +9,13 @@
     // The qualified name of the run-time type (MEM-07, Q103).
     .method public virtual native reflect.core.String toString() {
     }
+    // Identity, or the class and the contents of two boxes (OPR-04, DAT-09, Q110).
+    .method public virtual boolean equals(reflect.core.Object? other) {
+        ldarg    0
+        ldarg    other
+        ceq.ref
+        ret
+    }
 }
 
 .class public final reflect.core.String extends reflect.core.Object {
@@ -16,6 +23,19 @@
         .override reflect.core.String reflect.core.Object::toString()
         ldarg    0
         ret
+    }
+    // Whether the other is a string of the same code units (NUM-05, Q110).
+    .method public virtual native boolean equals(reflect.core.Object? other) {
+        .override boolean reflect.core.Object::equals(reflect.core.Object?)
+    }
+    // The property length, in UTF-16 code units (NUM-05, MEM-13, Q110).
+    .method public native int get_length() {
+    }
+    // The code unit at the index, which throws IndexOutOfBoundsException outside the string (Q110).
+    .method public native char charAt(int index) {
+    }
+    // Java's result: the difference of the first two code units that differ, or else of the lengths (Q110).
+    .method public native int compareTo(reflect.core.String other) {
     }
     .method public static native reflect.core.String valueOf(reflect.core.Object? value) {
     }
@@ -26,6 +46,12 @@
     .method public static native reflect.core.String valueOf(float value) {
     }
     .method public static native reflect.core.String valueOf(double value) {
+    }
+    // The string of the code unit (Q110).
+    .method public static native reflect.core.String valueOf(char value) {
+    }
+    // true or false (Q110).
+    .method public static native reflect.core.String valueOf(boolean value) {
     }
     .method public static native reflect.core.String concat(reflect.core.String first,
             reflect.core.String second) {

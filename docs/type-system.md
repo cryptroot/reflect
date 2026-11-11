@@ -250,16 +250,21 @@ Shape[] shapes = new Square[] { new Square(1) };     // error: arrays are invari
   `float` and `double`, so a folded constant, an interpreter and compiled code give the same bits.
   Negation changes only the sign bit; loads, stores, calls, boxing, bit conversions and
   reinterpretation keep every bit.
-- **NUM-05 [Decided, details Proposed; text of numbers Decided, Q87]** Strings:
+- **NUM-05 [Decided, details Proposed; text of numbers and members Decided, Q87, Q110]** Strings:
   - `String` is a final, immutable sequence of UTF-16 code units (unpaired surrogates allowed);
-    `length` is a property; `charAt(i)` and `s[i]` return `char`;
+    `length` is a property, which counts code units; `charAt(i)` and `s[i]` return `char`, and
+    throw `IndexOutOfBoundsException` outside the string (Q110);
+  - `equals(Object?)` is true for a string of the same code units, and `compareTo(String)` gives
+    Java's result: the difference of the first two code units that differ, or else of the lengths
+    (Q110);
   - `==` compares values through `String`'s `operator ==` (ex §8.5); identity needs
     `Object.referenceEquals`;
   - `+` concatenates, converting the other operand with `String.valueOf(Object?)`;
   - `String.valueOf` gives Java's text of a number (Q87): an `int` or a `long` in signed decimal,
     such as `-12`, and a `float` or a `double` as the shortest decimal that rounds to it, the text of
     Java's `Float.toString` and `Double.toString` from JDK 19: plain from 0.001 up to 10^7, otherwise
-    in the scientific form `1.0E10`, and `NaN`, `Infinity`, `-Infinity` and `-0.0`;
+    in the scientific form `1.0E10`, and `NaN`, `Infinity`, `-Infinity` and `-0.0`; of a `char`, the
+    string of that code unit, and of a `boolean`, `true` or `false` (Q110);
   - literals are interned; strings are valid `switch` constants;
   - interpolation lowers to appends on a stack-allocated builder; format specifiers follow .NET
     custom numeric formats (`{pct:0.0}`) and are culture-invariant.
@@ -358,13 +363,15 @@ Shape[] shapes = new Square[] { new Square(1) };     // error: arrays are invari
   error, such as `StackOverflowError`, reaches the first use unchanged (JLS §12.4.2, Q102). A static
   initialization cycle behaves as in Java (the nested request sees default values, possibly
   `null` in a non-null static); the compiler warns about cycles it can see.
-- **MEM-07 [Decided, details Proposed; default text Decided, Q103]** `Object` declares virtual
-  `equals(Object?)`, `hashCode()` and `toString()`, the final `getClass()` typed `Class<? extends T>`
-  for a receiver of static type `T`, and `static boolean referenceEquals(Object?, Object?)` (identity;
-  boxes have none, DAT-09). No `wait`, `notify`, `clone` or `finalize`; finalizers are `~C()`
-  (memory.md §6). The default `toString()` gives the qualified name of the object's run-time type
-  (GEN-12), such as `demo.zoo.Dog`, as .NET's `Object.ToString()` gives the full name of the type, so
-  the text depends only on the type (BOOT-05, Q103).
+- **MEM-07 [Decided, details Proposed; default text and `equals` Decided, Q103, Q110]** `Object`
+  declares virtual `equals(Object?)`, `hashCode()` and `toString()`, the final `getClass()` typed
+  `Class<? extends T>` for a receiver of static type `T`, and
+  `static boolean referenceEquals(Object?, Object?)` (identity; boxes have none, DAT-09). No `wait`,
+  `notify`, `clone` or `finalize`; finalizers are `~C()` (memory.md §6). The default `toString()`
+  gives the qualified name of the object's run-time type (GEN-12), such as `demo.zoo.Dog`, as .NET's
+  `Object.ToString()` gives the full name of the type, so the text depends only on the type
+  (BOOT-05, Q103). The default `equals(Object?)` is `ceq.ref`: identity, or the class and the
+  contents of two boxes (OPR-04, DAT-09, Q110).
 - **MEM-08 [Decided, Q11]** Construction order and its warnings: NUL-04.
 - **MEM-09 [Decided, Q21]** Extension methods are static methods whose first parameter says
   `this` (ex §2.10 `asSpan<T>(this T[] array, ...)`). They are in scope where their declaring

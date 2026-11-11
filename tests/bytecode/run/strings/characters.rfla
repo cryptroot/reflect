@@ -1,0 +1,51 @@
+// expect-output: lengths: 0 3 2
+// expect-output: chars: 97 99 55357
+.module characters 0.0.0
+.main characters.App
+.requires reflect.core
+.requires reflect.io
+
+// The property length, whose getter is get_length, counts the UTF-16 code units of a string, so a character outside
+// the BMP counts 2 (NUM-05, MEM-13, Q110), and charAt gives the code unit at an index as a char.
+.class public final characters.App {
+    .method public static void main(reflect.core.String[] args) {
+        ldstr    "lengths:"
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldstr    ""
+        callvirt int reflect.core.String::get_length()
+        call     static void characters.App::show(int)
+        ldstr    "abc"
+        callvirt int reflect.core.String::get_length()
+        call     static void characters.App::show(int)
+        ldstr    "\uD83D\uDE00"
+        call     int reflect.core.String::get_length()
+        call     static void characters.App::show(int)
+        call     static void reflect.io.Console::println()
+        ldstr    "chars:"
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldstr    "abc"
+        ldc.i4   0
+        callvirt char reflect.core.String::charAt(int)
+        call     static void characters.App::show(int)
+        ldstr    "abc"
+        ldc.i4   2
+        callvirt char reflect.core.String::charAt(int)
+        call     static void characters.App::show(int)
+        ldstr    "\uD83D\uDE00"
+        ldc.i4   0
+        call     char reflect.core.String::charAt(int)
+        call     static void characters.App::show(int)
+        call     static void reflect.io.Console::println()
+        ret
+    }
+
+    // Prints a space and the value.
+    .method static void show(int value) {
+        ldstr    " "
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldarg    value
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ret
+    }
+}

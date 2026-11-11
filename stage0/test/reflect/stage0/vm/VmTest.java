@@ -631,6 +631,19 @@ public final class VmTest {
     }
 
     @Test
+    public static void charAtChecksItsIndex() throws Exception {
+        // An index outside the string is an IndexOutOfBoundsException (Q110); until v0.0.8, a fault.
+        String fault = INDEX_OUT_OF_BOUNDS_EXCEPTION + ": charAt: index %d out of bounds for length %d\n";
+        for (String text : List.of("abc -1 3", "abc 3 3", "_ 0 0")) {
+            String[] parts = text.split(" ");
+            String string = parts[0].equals("_") ? "" : parts[0];
+            assertEquals(new Run(1, INDEX_OUT_OF_BOUNDS_EXCEPTION, "", fault.formatted(Integer.parseInt(parts[1]),
+                    Integer.parseInt(parts[2]))), run(program("        ldstr \"" + string + "\"\n        ldc.i4 " + parts[1]
+                    + "\n        callvirt char reflect.core.String::charAt(int)\n        pop\n        ret\n", "")));
+        }
+    }
+
+    @Test
     public static void anArrayTypeIsOneRunTimeTypeInEveryModule() throws Exception {
         // VM0 makes one run-time type per array type (Q106), so the array that reflect.io makes is the
         // reflect.core.String[] of m, and arrays are invariant, so it is no reflect.core.Object[] (NUL-07).

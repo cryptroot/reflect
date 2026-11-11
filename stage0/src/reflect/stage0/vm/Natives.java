@@ -26,28 +26,39 @@ final class Natives {
     }
 
     // The text of a number is Java's (NUM-05, Q87), and the default text of an object the qualified name of its
-    // run-time type (MEM-07, Q103).
-    private static final Map<String, Entry> TABLE = Map.of(
-            "reflect.core.String reflect.core.Object::toString()",
-            new Entry("reflect.core", (vm, arguments) -> vm.typeOf(arguments[0]).name()),
-            "static reflect.core.String reflect.core.String::valueOf(reflect.core.Object?)",
-            new Entry("reflect.core", Natives::valueOf),
-            "static reflect.core.String reflect.core.String::valueOf(int)",
-            new Entry("reflect.core", (vm, arguments) -> Integer.toString((Integer) arguments[0])),
-            "static reflect.core.String reflect.core.String::valueOf(long)",
-            new Entry("reflect.core", (vm, arguments) -> Long.toString((Long) arguments[0])),
-            "static reflect.core.String reflect.core.String::valueOf(float)",
-            new Entry("reflect.core", (vm, arguments) -> Float.toString((Float) arguments[0])),
-            "static reflect.core.String reflect.core.String::valueOf(double)",
-            new Entry("reflect.core", (vm, arguments) -> Double.toString((Double) arguments[0])),
-            "static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)",
-            new Entry("reflect.core", (vm, arguments) -> ((String) arguments[0]).concat((String) arguments[1])),
-            "static void reflect.core.Runtime::exit(int)",
-            new Entry("reflect.core", (vm, arguments) -> {
-                throw new Exit((Integer) arguments[0]);
-            }),
-            "static void reflect.io.Console::write(int, reflect.core.String)",
-            new Entry("reflect.io", Natives::write));
+    // run-time type (MEM-07, Q103). The members of String compare and index UTF-16 code units (NUM-05, Q110).
+    private static final Map<String, Entry> TABLE = Map.ofEntries(
+            Map.entry("reflect.core.String reflect.core.Object::toString()",
+                    new Entry("reflect.core", (vm, arguments) -> vm.typeOf(arguments[0]).name())),
+            Map.entry("boolean reflect.core.String::equals(reflect.core.Object?)",
+                    new Entry("reflect.core", (vm, arguments) -> arguments[0].equals(arguments[1]) ? 1 : 0)),
+            Map.entry("int reflect.core.String::get_length()",
+                    new Entry("reflect.core", (vm, arguments) -> ((String) arguments[0]).length())),
+            Map.entry("char reflect.core.String::charAt(int)", new Entry("reflect.core", Natives::charAt)),
+            Map.entry("int reflect.core.String::compareTo(reflect.core.String)",
+                    new Entry("reflect.core", (vm, arguments) -> ((String) arguments[0]).compareTo((String) arguments[1]))),
+            Map.entry("static reflect.core.String reflect.core.String::valueOf(reflect.core.Object?)",
+                    new Entry("reflect.core", Natives::valueOf)),
+            Map.entry("static reflect.core.String reflect.core.String::valueOf(int)",
+                    new Entry("reflect.core", (vm, arguments) -> Integer.toString((Integer) arguments[0]))),
+            Map.entry("static reflect.core.String reflect.core.String::valueOf(long)",
+                    new Entry("reflect.core", (vm, arguments) -> Long.toString((Long) arguments[0]))),
+            Map.entry("static reflect.core.String reflect.core.String::valueOf(float)",
+                    new Entry("reflect.core", (vm, arguments) -> Float.toString((Float) arguments[0]))),
+            Map.entry("static reflect.core.String reflect.core.String::valueOf(double)",
+                    new Entry("reflect.core", (vm, arguments) -> Double.toString((Double) arguments[0]))),
+            Map.entry("static reflect.core.String reflect.core.String::valueOf(char)",
+                    new Entry("reflect.core", (vm, arguments) -> String.valueOf((char) (int) (Integer) arguments[0]))),
+            Map.entry("static reflect.core.String reflect.core.String::valueOf(boolean)",
+                    new Entry("reflect.core", (vm, arguments) -> (Integer) arguments[0] != 0 ? "true" : "false")),
+            Map.entry("static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)",
+                    new Entry("reflect.core", (vm, arguments) -> ((String) arguments[0]).concat((String) arguments[1]))),
+            Map.entry("static void reflect.core.Runtime::exit(int)",
+                    new Entry("reflect.core", (vm, arguments) -> {
+                        throw new Exit((Integer) arguments[0]);
+                    })),
+            Map.entry("static void reflect.io.Console::write(int, reflect.core.String)",
+                    new Entry("reflect.io", Natives::write)));
 
     private Natives() {
     }
@@ -72,6 +83,18 @@ final class Natives {
     private static @Nullable Object valueOf(Vm vm, Object[] arguments) {
         Object value = arguments[0];
         return value == null ? "null" : vm.text(value);
+    }
+
+    // String.charAt(int): the code unit at the index as a char, and outside the string an IndexOutOfBoundsException,
+    // until v0.0.8 a fault (Q110).
+    private static @Nullable Object charAt(Vm vm, Object[] arguments) {
+        String text = (String) arguments[0];
+        int index = (Integer) arguments[1];
+        if (index < 0 || index >= text.length()) {
+            throw new Fault(Fault.INDEX_OUT_OF_BOUNDS_EXCEPTION, "charAt: index " + index + " out of bounds for length "
+                    + text.length());
+        }
+        return (int) text.charAt(index);
     }
 
     // Console.write(int, String) writes the UTF-8 bytes of the text to standard output (1) or standard

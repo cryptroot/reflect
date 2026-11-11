@@ -1,0 +1,36 @@
+// expect-output: A☺
+// expect-output: true false
+// expect-output: 1 < 2: true
+.module conversion 0.0.0
+.main conversion.App
+.requires reflect.core
+.requires reflect.io
+
+// String.valueOf(char) gives the string of a code unit, and String.valueOf(boolean) true or false, of a constant or of
+// the result of a comparison (Q110).
+.class public final conversion.App {
+    .method public static void main(reflect.core.String[] args) {
+        ldc.i4   65
+        call     static reflect.core.String reflect.core.String::valueOf(char)
+        ldc.i4   9786
+        call     static reflect.core.String reflect.core.String::valueOf(char)
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldc.i4   1
+        call     static reflect.core.String reflect.core.String::valueOf(boolean)
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldstr    " "
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldc.i4   0
+        call     static reflect.core.String reflect.core.String::valueOf(boolean)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldstr    "1 < 2: "
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldc.i4   1
+        ldc.i4   2
+        clt.i32
+        call     static reflect.core.String reflect.core.String::valueOf(boolean)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}
