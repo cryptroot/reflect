@@ -20,6 +20,7 @@ import reflect.stage0.bytecode.MethodHandle;
 import reflect.stage0.bytecode.MethodSig;
 import reflect.stage0.bytecode.ModuleRef;
 import reflect.stage0.bytecode.Opcode;
+import reflect.stage0.bytecode.SigCode;
 import reflect.stage0.bytecode.TypeDef;
 import reflect.stage0.bytecode.TypeHandle;
 import reflect.stage0.bytecode.TypeRef;
@@ -210,7 +211,7 @@ public final class Vm {
     }
 
     /**
-     * The run-time type of a value on the stack: the type of an Instance or an array, reflect.core.String for a
+     * The run-time type of a value on the stack: the type of an Instance, an array or a box, reflect.core.String for a
      * string, or null for any other value.
      */
     @Nullable RuntimeType typeOf(@Nullable Object value) {
@@ -220,7 +221,30 @@ public final class Vm {
         if (value instanceof ArrayInstance array) {
             return array.type();
         }
+        if (value instanceof Box box) {
+            return box.type();
+        }
         return value instanceof Instance object ? object.type() : null;
+    }
+
+    /**
+     * The run-time type of the boxes of a primitive: its struct of reflect.core (NUM-01, TYP-03), which VM0 needs as it
+     * needs reflect.core.Object (Q107).
+     */
+    RuntimeType struct(int code, String user) {
+        return core(Spelling.struct(code).substring(CORE.length() + 1), user);
+    }
+
+    /** The primitive whose struct of reflect.core the type is (NUM-01), or 0. */
+    static int primitive(RuntimeType type) {
+        if (type.module().name().equals(CORE) && type.isValueType()) {
+            for (int code = SigCode.BOOLEAN; code <= SigCode.F64; code++) {
+                if (type.name().equals(Spelling.struct(code))) {
+                    return code;
+                }
+            }
+        }
+        return 0;
     }
 
     /**

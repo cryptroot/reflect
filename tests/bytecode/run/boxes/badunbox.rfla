@@ -1,0 +1,28 @@
+// expect-output: 1
+// expect-throws: reflect.core.ClassCastException
+.module badunbox 0.0.0
+.main badunbox.App
+.requires reflect.core
+.requires reflect.io
+
+// unbox takes only a box of exactly its type, so an enum and its backing type are two types (TYP-03, Q107), and
+// unbox int of a box of badunbox.Level throws ClassCastException. Until v0.0.8 the exception is a fault, which ends
+// the run with exit code 1 (Q89), so the line "after" does not print.
+.class public enum badunbox.Level : int {
+}
+
+.class public final badunbox.App {
+    .method public static void main(reflect.core.String[] args) {
+        ldc.i4   1
+        box      valuetype badunbox.Level
+        dup
+        unbox    valuetype badunbox.Level
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        unbox    int
+        pop
+        ldstr    "after"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}

@@ -18,8 +18,8 @@ import reflect.stage0.lib.Nullable;
 /**
  * The interpreter of VM0 (BOOT-04): one Java call per Reflect call, and a switch over the opcodes
  * of the stack bytecode. Locals and the operand stack hold Java values: Integer for i32, Long for
- * i64, Float for f32, Double for f64, and an Instance, an ArrayInstance, a String or null for a
- * reference.
+ * i64, Float for f32, Double for f64, and an Instance, an ArrayInstance, a Box, a String or null for
+ * a reference.
  */
 final class Interpreter {
     // The canonical NaN of each format (NUM-04, MA-01, Q92): the positive quiet NaN with payload 0. Java's
@@ -334,10 +334,10 @@ final class Interpreter {
                         double b = f64(stack[--sp]);
                         stack[sp - 1] = f64(stack[sp - 1]) >= b ? 1 : 0;
                     }
-                    // ceq.ref compares identity (OPR-04); two boxes compare by class and contents from v0.0.7 (DAT-09).
+                    // ceq.ref compares identity (OPR-04), and two boxes by class and contents (DAT-09, Q107).
                     case Opcode.CEQ_REF -> {
                         Object b = reference(stack[--sp], method, pc);
-                        stack[sp - 1] = reference(stack[sp - 1], method, pc) == b ? 1 : 0;
+                        stack[sp - 1] = same(reference(stack[sp - 1], method, pc), b) ? 1 : 0;
                     }
                     // Java's casts give the conversions of BC-04: integers wrap, an integer becomes the nearest
                     // float, and a float becomes an integer by truncation, saturated, with NaN as 0 (NUM-03).
@@ -494,6 +494,25 @@ final class Interpreter {
                             throw new Fault(Fault.CLASS_CAST_EXCEPTION, vm.typeOf(value).name() + " cannot be cast to "
                                     + tested.name());
                         }
+                    }
+                    // box makes a box of the value type that it names, which keeps the value as a field of the type does
+                    // (Q107).
+                    case Opcode.BOX -> {
+                        Boxed boxed = boxed(vm, method, pc, instruction);
+                        stack[sp - 1] = new Box(boxed.type(), Values.narrow(boxed.storage(), stack[sp - 1]));
+                    }
+                    // unbox copies the value out of a box of exactly the value type that it names (DAT-09, TYP-03, Q107).
+                    case Opcode.UNBOX -> {
+                        Boxed boxed = boxed(vm, method, pc, instruction);
+                        Object value = reference(stack[sp - 1], method, pc);
+                        if (value == null) {
+                            throw new Fault(Fault.NULL_POINTER_EXCEPTION, "null cannot be cast to " + boxed.type().name());
+                        }
+                        if (!(value instanceof Box box) || box.type() != boxed.type()) {
+                            throw new Fault(Fault.CLASS_CAST_EXCEPTION, type(vm, value, method, pc).name()
+                                    + " cannot be cast to " + boxed.type().name());
+                        }
+                        stack[sp - 1] = box.value();
                     }
                     // newarr makes an array of the element type that it names, each element at its zero value (Q106).
                     // It links that type first, as the JVM's anewarray resolves its class, then a negative length
@@ -661,13 +680,62 @@ final class Interpreter {
     }
 
     // Whether a value that is not null is an instance of the type: its run-time type is the type or a subtype
-    // of it (TYP-02). Until main receives a reflect.core.String[] (Q111), its arguments are the only other value.
+    // of it (TYP-02).
     private static boolean instance(Vm vm, Object value, RuntimeType type, RuntimeMethod method, int pc) {
+        return type(vm, value, method, pc).isSubtypeOf(type);
+    }
+
+    // The run-time type of a reference that is not null. Until main receives a reflect.core.String[] (Q111), its
+    // arguments are the only value without one.
+    private static RuntimeType type(Vm vm, Object value, RuntimeMethod method, int pc) {
         RuntimeType actual = vm.typeOf(value);
         if (actual == null) {
             throw new Stop(where(method, pc) + ": VM0 does not run the arguments of main yet");
         }
-        return actual.isSubtypeOf(type);
+        return actual;
+    }
+
+    // Whether ceq.ref finds two references equal: the same object, or two boxes of one run-time type whose values have
+    // the same bits, so a NaN with a payload differs from the canonical NaN and 0.0 from -0.0 (DAT-09, MA-01, Q107).
+    private static boolean same(@Nullable Object a, @Nullable Object b) {
+        return a == b || a instanceof Box x && b instanceof Box y && x.type() == y.type()
+                && Values.bits(x.value()) == Values.bits(y.value());
+    }
+
+    // The value type that box or unbox names, linked at its first execution (VM-16), with the storage of its values: a
+    // primitive, whose boxes have its struct of reflect.core as their run-time type (TYP-03), that struct, or an enum
+    // (Q107). Another type is a link error (Q101), and other structs wait for v0.4.
+    private static Boxed boxed(Vm vm, RuntimeMethod method, int pc, Instruction instruction) {
+        Object[] links = method.links();
+        if (links[pc] == null) {
+            String mnemonic = Opcode.mnemonic(instruction.opcode());
+            RuntimeModule module = method.type().module();
+            TypeHandle handle = ((Instruction.Type) instruction).type();
+            if (handle instanceof TypeSpec spec) {
+                if (!(spec.type() instanceof TypeSig.Primitive primitive)) {
+                    boolean struct = spec.type() instanceof TypeSig.GenericInst instance && instance.type().valueType();
+                    throw unboxable(mnemonic, spec.qualifiedName(), struct, method, pc);
+                }
+                String user = mnemonic + " " + Spelling.type(primitive, module.name(), false);
+                links[pc] = new Boxed(vm.struct(primitive.code(), user), primitive.code());
+            } else {
+                RuntimeType type = vm.type(module, handle);
+                int storage = type.backing() != 0 ? type.backing() : Vm.primitive(type);
+                if (storage == 0) {
+                    throw unboxable(mnemonic, type.name(), type.isValueType(), method, pc);
+                }
+                links[pc] = new Boxed(type, storage);
+            }
+        }
+        return (Boxed) links[pc];
+    }
+
+    // Why box or unbox cannot name a type: a struct, which VM0 does not run before v0.4, or a type that is not a value
+    // type, which is a link error (Q101, Q107).
+    private static RuntimeException unboxable(String mnemonic, String name, boolean struct, RuntimeMethod method,
+            int pc) {
+        return struct ? new Stop(where(method, pc) + ": VM0 does not run boxes of structs yet, such as " + name)
+                : new Fault(Fault.TYPE_LOAD_ERROR, mnemonic + " names " + name + ", which is not a value type (Q107)");
     }
 
     // The array of an array instruction. null is a NullPointerException (BC-14); a value that is no array is code
@@ -891,5 +959,9 @@ final class Interpreter {
         String name() {
             return type.name() + (nullable ? "?" : "");
         }
+    }
+
+    // The value type that box or unbox names, and the storage of its values that Vm.storage gives.
+    private record Boxed(RuntimeType type, int storage) {
     }
 }

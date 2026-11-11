@@ -566,6 +566,49 @@ public final class VmTest {
     }
 
     @Test
+    public static void boxAndUnboxNameAValueType() throws Exception {
+        // box and unbox name a primitive, its struct or an enum (Q107); another type is a link error, until v0.0.8 a
+        // fault, and other structs wait for v0.4.
+        String notValue = TYPE_LOAD_ERROR + ": %s names %s, which is not a value type (Q107)\n";
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", notValue.formatted("box", "reflect.core.String")), run(program(
+                "        ldstr \"x\"\n        box reflect.core.String\n        pop\n        ret\n", "")));
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", notValue.formatted("unbox", "reflect.core.Int32[]")), run(program(
+                "        ldnull\n        unbox int[]\n        pop\n        ret\n", "")));
+        String structs = "vm0: m.App::main: instruction 1: VM0 does not run boxes of structs yet, such as ";
+        assertEquals(new Run(2, null, "", structs + "m.S\n"), run(program("        ldnull\n        unbox m.S\n        pop\n"
+                + "        ret\n", "") + ".class public struct m.S {\n}\n"));
+        assertEquals(new Run(2, null, "", structs + "reflect.io.Box<reflect.core.Int32>\n"), run(program("        ldnull\n"
+                + "        unbox valuetype reflect.io.Box<int>\n        pop\n        ret\n", "")));
+        // The struct of a primitive is the run-time type of its boxes, which VM0 needs as it needs reflect.core.Object.
+        String core = Files.readString(Path.of("tests/bytecode/lib/reflect.core.rfla")).replace(
+                ".class public struct reflect.core.Int32 {", ".class public struct reflect.core.Int32x {");
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": box int needs reflect.core.Int32, which the module"
+                + " graph does not hold\n"), run(program("        ldc.i4 1\n        box int\n        pop\n        ret\n", ""),
+                null, Map.of("reflect.core", core)));
+    }
+
+    @Test
+    public static void unboxTakesABoxOfExactlyItsType() throws Exception {
+        // unbox throws NullPointerException for null and ClassCastException for any reference but a box of exactly
+        // its type (Q107); until v0.0.8, faults.
+        assertEquals(new Run(1, NULL_POINTER_EXCEPTION, "", NULL_POINTER_EXCEPTION + ": null cannot be cast to"
+                + " reflect.core.Int32\n"), run(program("        ldnull\n        unbox int\n        pop\n        ret\n", "")));
+        String cast = CLASS_CAST_EXCEPTION + ": %s cannot be cast to %s\n";
+        assertEquals(new Run(1, CLASS_CAST_EXCEPTION, "", cast.formatted("reflect.core.String", "reflect.core.Int32")),
+                run(program("        ldstr \"7\"\n        unbox int\n        pop\n        ret\n", "")));
+        assertEquals(new Run(1, CLASS_CAST_EXCEPTION, "", cast.formatted("reflect.core.Int64", "reflect.core.Int32")),
+                run(program("        ldc.i8 7\n        box long\n        unbox int\n        pop\n        ret\n", "")));
+        String level = ".class public enum m.E : int {\n}\n";
+        assertEquals(new Run(1, CLASS_CAST_EXCEPTION, "", cast.formatted("m.E", "reflect.core.Int32")), run(program(
+                "        ldc.i4 7\n        box valuetype m.E\n        unbox int\n        pop\n        ret\n", "") + level));
+        assertEquals(new Run(1, CLASS_CAST_EXCEPTION, "", cast.formatted("reflect.core.Int32", "m.E")), run(program(
+                "        ldc.i4 7\n        box int\n        unbox valuetype m.E\n        pop\n        ret\n", "") + level));
+        // A number is code that a verifier would reject (Q101).
+        assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 1: the code is invalid: a number stands where a"
+                + " reference does\n"), run(program("        ldc.i4 7\n        unbox int\n        pop\n        ret\n", "")));
+    }
+
+    @Test
     public static void anArrayTypeIsOneRunTimeTypeInEveryModule() throws Exception {
         // VM0 makes one run-time type per array type (Q106), so the array that reflect.io makes is the
         // reflect.core.String[] of m, and arrays are invariant, so it is no reflect.core.Object[] (NUL-07).

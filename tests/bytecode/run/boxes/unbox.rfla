@@ -1,0 +1,112 @@
+// expect-output: int: 7
+// expect-output: byte: -56
+// expect-output: ubyte: 44
+// expect-output: short: -25536
+// expect-output: ushort: 65535
+// expect-output: char: 65
+// expect-output: boolean: 1
+// expect-output: uint: -1
+// expect-output: long: 9000000000
+// expect-output: float: 1.5
+// expect-output: double: 0.1
+// expect-output: struct: 5
+// expect-output: enum: 44
+.module unbox 0.0.0
+.main unbox.App
+.requires reflect.core
+.requires reflect.io
+
+// unbox copies the value out of a box of exactly its type (DAT-09, Q107). A box of a small type, or of an enum with
+// such a backing type, keeps the low 8 or 16 bits of the i32, and unbox widens them by its type (Q104), so the byte
+// 200 gives back -56 and the ubyte 300 gives back 44. box int and box [reflect.core]reflect.core.Int32 give one type.
+.class public enum unbox.Level : ubyte {
+}
+
+.class public final unbox.App {
+    .method public static void main(reflect.core.String[] args) {
+        ldstr    "int"
+        ldc.i4   7
+        box      int
+        unbox    int
+        call     static void unbox.App::show(reflect.core.String, int)
+        ldstr    "byte"
+        ldc.i4   200
+        box      byte
+        unbox    byte
+        call     static void unbox.App::show(reflect.core.String, int)
+        ldstr    "ubyte"
+        ldc.i4   300
+        box      ubyte
+        unbox    ubyte
+        call     static void unbox.App::show(reflect.core.String, int)
+        ldstr    "short"
+        ldc.i4   40000
+        box      short
+        unbox    short
+        call     static void unbox.App::show(reflect.core.String, int)
+        ldstr    "ushort"
+        ldc.i4   -1
+        box      ushort
+        unbox    ushort
+        call     static void unbox.App::show(reflect.core.String, int)
+        ldstr    "char"
+        ldc.i4   65
+        box      char
+        unbox    char
+        call     static void unbox.App::show(reflect.core.String, int)
+        ldstr    "boolean"
+        ldc.i4   1
+        box      boolean
+        unbox    boolean
+        call     static void unbox.App::show(reflect.core.String, int)
+        ldstr    "uint"
+        ldc.i4   -1
+        box      uint
+        unbox    uint
+        call     static void unbox.App::show(reflect.core.String, int)
+        ldstr    "long: "
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldc.i8   9000000000
+        box      long
+        unbox    long
+        call     static reflect.core.String reflect.core.String::valueOf(long)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldstr    "float: "
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldc.r4   1.5
+        box      float
+        unbox    float
+        call     static reflect.core.String reflect.core.String::valueOf(float)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldstr    "double: "
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldc.r8   0.1
+        box      double
+        unbox    double
+        call     static reflect.core.String reflect.core.String::valueOf(double)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldstr    "struct"
+        ldc.i4   5
+        box      [reflect.core]reflect.core.Int32
+        unbox    int
+        call     static void unbox.App::show(reflect.core.String, int)
+        ldstr    "enum"
+        ldc.i4   300
+        box      valuetype unbox.Level
+        unbox    valuetype unbox.Level
+        call     static void unbox.App::show(reflect.core.String, int)
+        ret
+    }
+
+    // Prints the label, a colon and the value.
+    .method static void show(reflect.core.String label, int value) {
+        ldarg    label
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldstr    ": "
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldarg    value
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}

@@ -433,7 +433,7 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
 ## 5. Instruction set
 
 - **BC-04 [Proposed; encoding Decided, Q67, Q68; shift counts and NaN Decided, Q91, Q92; small
-  fields Decided, Q104; `ldconst` Decided, Q98, Q109; arrays Decided, Q106; enum values Decided,
+  fields Decided, Q104; `ldconst` Decided, Q98, Q109; arrays Decided, Q106; enums and boxes Decided,
   Q107]** Opcodes are one byte; `0xFE` prefixes a second byte. Arithmetic is typed like the JVM's,
   so the interpreter never inspects stack types; `boolean`, `byte`, `short` and `char` values
   widen to `i32` on the stack and narrow with `conv` on store, and unsigned values share the slots
@@ -447,7 +447,8 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
   `ldelem.u16` widen them by their suffix (Q106). An enum value is its backing integer (DAT-05),
   on the stack and in a field, a local or an array element, which keeps it as one of the backing
   type does: the arrays of an enum take the storage kind of its backing type, as an array type of
-  their own (Q107). An
+  their own (Q107). `box` and `unbox` name a primitive, its struct or an enum: a box keeps the value
+  as a field of that type does, and `unbox` gives it back widened by the type (Q107). An
   instruction exists only where it changes the result: equality and stores ignore signedness
   (`ceq.i32` serves `u32`, `stelem.i8` serves `u8`), and conversions exist only where bits change.
   Other pairs compose: a `double` narrows to `byte` through `conv.f64.i32` then
@@ -477,7 +478,7 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
   | conversion | `68`-`87` | `conv.<from>.<to>` from `i32 u32 i64 u64 f32 f64` where bits change (wrapping, float to integer saturating) |
   | control | `88`-`B7` | `br <off>`; `brtrue`, `brfalse`, `brnull`, `brnonnull` `<off>`; fused `beq.t bne.t`, and `blt ble bgt bge` over `t` and `u`, `<off>`; `switch <count> <off>...`; `leave <off>`; `endfinally`; `ret` |
   | objects | `B8`-`C7` | `newobj <tok>` (args → object); `newobj.svirt <tok>` (class, args → object, virtual constructor of the class); `ldfld <tok>`; `stfld <tok>`; `ldflda <tok>`; `ldsfld`, `stsfld`, `ldsflda <tok>` (a static field that is not `const`, Q98); `getclass` (object → `Class<?>`); `instanceof <tok>` (false for null); `castclass <tok>`; `checkalive` (object → object, DAT-08) |
-  | value types | `C8`-`CF` | `box <tok>`; `unbox <tok>` (pushes a copy, never a reference into the box, DAT-09); `ldobj`, `stobj`, `cpobj`, `initobj <tok>`; `sizeof <tok>` → `i32` |
+  | value types | `C8`-`CF` | `box <tok>` (value → box, whose run-time type is the enum or the struct of the primitive that `<tok>` names, TYP-03, Q107); `unbox <tok>` (box of exactly that type → a copy of its value, never a reference into the box, DAT-09, Q107); `ldobj`, `stobj`, `cpobj`, `initobj <tok>`; `sizeof <tok>` → `i32` |
   | arrays | `D0`-`E7` | `newarr <tok>` (length → array of the element type that `<tok>` names, each element at its zero value, of an array type that extends `reflect.core.Array`, NUL-07, Q106); `ldlen` → `i32`; `ldelem.k`, or `ldelem <tok>` for structs and type parameters; `stelem.k`, `stelem <tok>`; `ldelema <tok>` |
   | calls | `E8`-`EF` | `call <tok>`; `call.recv <tok>`; `callvirt <tok>`; `call.svirt <tok>`; `call.constrained <tok> <tok>`; `ldrecv` → `Class<?>` |
   | exceptions | `F0`-`F3` | `throw`; `rethrow` |
@@ -487,15 +488,17 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
   | unsafe only | `FE 60`-`FE 6F` | `localloc` (size → pointer); `ptradd <tok>`, `ptrdiff <tok>` (scaled by the element size); `conv.ptr.i64`, `conv.i64.ptr`; `syscall <n> <n>`, the call number and the argument count (UNS-04) |
   | reserved | `FF` | `breakpoint` for debuggers |
 
-- **BC-14 [Proposed; `call` Decided, Q100; array checks Decided, Q106]** Checks performed by
-  instructions: every dereference checks null (`NullPointerException`), and so does `call` of an
-  instance method with its receiver, before the method runs, as the JVM's `invokespecial` does
-  (Q100); `ldelem`, `stelem` and `ldelema` then check the index against the length of the array
-  (`IndexOutOfBoundsException`), and `newarr` throws `NegativeArraySizeException` for a negative
-  length, as the JVM does (Q106); `stfld`, `stsfld`, `stelem`, `stobj` and `stind` of references run
-  the write barrier (memory.md §5); a reference `stelem` checks no element type, since arrays are
-  invariant (NUL-07); `castclass` throws `ClassCastException`, or `NullPointerException` for null to
-  a non-null type (NUL-05); `checkalive` throws `ObjectDestroyedException`.
+- **BC-14 [Proposed; `call` Decided, Q100; array checks Decided, Q106; `unbox` Decided, Q107]**
+  Checks performed by instructions: every dereference checks null (`NullPointerException`), and so
+  does `call` of an instance method with its receiver, before the method runs, as the JVM's
+  `invokespecial` does (Q100); `ldelem`, `stelem` and `ldelema` then check the index against the
+  length of the array (`IndexOutOfBoundsException`), and `newarr` throws
+  `NegativeArraySizeException` for a negative length, as the JVM does (Q106); `unbox` throws
+  `ClassCastException` for a reference that is not a box of exactly its type (Q107); `stfld`,
+  `stsfld`, `stelem`, `stobj` and `stind` of references run the write barrier (memory.md §5); a
+  reference `stelem` checks no element type, since arrays are invariant (NUL-07); `castclass` throws
+  `ClassCastException`, or `NullPointerException` for null to a non-null type (NUL-05); `checkalive`
+  throws `ObjectDestroyedException`.
 - **BC-15 [Proposed]** A class handle on the stack is a `Class<T>` reference. Every run-time type
   owns its `Class<T>` object from creation, so `ldtype`, `getclass` and `ldrecv` never allocate.
 - **BC-05 [Proposed]** Receivers (SVD-09): `call C::m` on a static passes `C` as `R`;

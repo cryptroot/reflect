@@ -2,7 +2,6 @@ package reflect.stage0.vm;
 
 import reflect.stage0.bytecode.FieldDef;
 import reflect.stage0.bytecode.Flags;
-import reflect.stage0.bytecode.SigCode;
 
 /**
  * A field that VM0 has linked (VM-16): the run-time type that declares it, its row, its slot in the objects
@@ -55,13 +54,7 @@ final class RuntimeField {
      * and zero-extended for the others.
      */
     Object stored(Object value) {
-        return switch (storage) {
-            case SigCode.I8 -> (int) (byte) (int) (Integer) value;
-            case SigCode.BOOLEAN, SigCode.U8 -> (Integer) value & 0xFF;
-            case SigCode.I16 -> (int) (short) (int) (Integer) value;
-            case SigCode.U16, SigCode.CHAR -> (Integer) value & 0xFFFF;
-            default -> value;
-        };
+        return Values.narrow(storage, value);
     }
 
     /** The name that messages give: the type of the field, then its owner and name after "::". */

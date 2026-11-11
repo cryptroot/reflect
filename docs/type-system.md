@@ -106,14 +106,16 @@ Shapes are not nominal interfaces and are not yet part of the baseline type rule
 
   Value types are not subtypes of `Object`; they box. `int` to `int?` wraps; `String` to
   `String?` is subtyping. Tuple types are invariant [Proposed].
-- **TYP-03 [Decided, details Proposed]** Conversions:
+- **TYP-03 [Decided, details Proposed; unboxing Decided, Q107]** Conversions:
   - Implicit: identity, subtyping, numeric widening (§4), constant narrowing that fits
     (LEX-05), boxing to `Object`, `Object?` or an implemented interface, wrapping `T` to `T?` for
     value types, `null` to any nullable type, element-wise tuple conversion, lambda or method
     reference to a functional interface (§13), interpolated string to `String`.
-  - Explicit (casts): numeric narrowing, unboxing, reference narrowing (`ClassCastException`),
-    user-defined `explicit operator` (ex §8.1), enum to and from its backing type (§11), pointer
-    casts (§14). Casting `null` to a non-null type throws `NullPointerException` (NUL-05).
+  - Explicit (casts): numeric narrowing, unboxing, which takes only a box of exactly the value type,
+    so a box of an enum does not unbox to its backing type (`ClassCastException`, Q107), reference
+    narrowing (`ClassCastException`), user-defined `explicit operator` (ex §8.1), enum to and from
+    its backing type (§11), pointer casts (§14). Casting `null` to a non-null type throws
+    `NullPointerException` (NUL-05).
   - Never: user-defined implicit conversions, implicit narrowing, `long` with `ulong`.
   - A box's class is the value type's class: `((Object) 42).getClass() == int.class`.
 - **TYP-04 [Proposed]** Overload resolution is C#'s "better function member": per argument,

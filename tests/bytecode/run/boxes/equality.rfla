@@ -1,0 +1,140 @@
+// expect-output: one value: 1
+// expect-output: two values: 0
+// expect-output: struct: 1
+// expect-output: enum and int: 0
+// expect-output: low bits: 1
+// expect-output: long: 1
+// expect-output: zeros: 0
+// expect-output: float and double: 0
+// expect-output: NaN: 1
+// expect-output: float NaN: 1
+// expect-output: payload: 0
+// expect-output: float payload: 0
+// expect-output: same box: 1
+// expect-output: null: 0
+.module equality 0.0.0
+.main equality.App
+.requires reflect.core
+.requires reflect.io
+
+// Boxes have no identity (DAT-09, Q107): ceq.ref finds two boxes equal when they have one run-time type, the struct
+// of a primitive or an enum, and their values the same bits. box int and box [reflect.core]reflect.core.Int32 give one
+// type, an enum and its backing type two, and a box of a byte keeps the low 8 bits of the i32, so 300 and 44 give
+// equal boxes. 0.0 and -0.0 differ in a bit, two NaN results of arithmetic are the canonical NaN (MA-01), and a NaN
+// with a payload differs from it.
+.class public enum equality.Level : int {
+}
+
+.class public final equality.App {
+    .method public static void main(reflect.core.String[] args) {
+        ldstr    "one value"
+        ldc.i4   7
+        box      int
+        ldc.i4   7
+        box      int
+        call     static void equality.App::test(reflect.core.String, reflect.core.Object?, reflect.core.Object?)
+        ldstr    "two values"
+        ldc.i4   7
+        box      int
+        ldc.i4   8
+        box      int
+        call     static void equality.App::test(reflect.core.String, reflect.core.Object?, reflect.core.Object?)
+        ldstr    "struct"
+        ldc.i4   7
+        box      int
+        ldc.i4   7
+        box      [reflect.core]reflect.core.Int32
+        call     static void equality.App::test(reflect.core.String, reflect.core.Object?, reflect.core.Object?)
+        ldstr    "enum and int"
+        ldc.i4   1
+        box      valuetype equality.Level
+        ldc.i4   1
+        box      int
+        call     static void equality.App::test(reflect.core.String, reflect.core.Object?, reflect.core.Object?)
+        ldstr    "low bits"
+        ldc.i4   300
+        box      byte
+        ldc.i4   44
+        box      byte
+        call     static void equality.App::test(reflect.core.String, reflect.core.Object?, reflect.core.Object?)
+        ldstr    "long"
+        ldc.i8   9000000000
+        box      long
+        ldc.i8   9000000000
+        box      long
+        call     static void equality.App::test(reflect.core.String, reflect.core.Object?, reflect.core.Object?)
+        ldstr    "zeros"
+        ldc.r8   0.0
+        box      double
+        ldc.r8   -0.0
+        box      double
+        call     static void equality.App::test(reflect.core.String, reflect.core.Object?, reflect.core.Object?)
+        ldstr    "float and double"
+        ldc.r4   0.0
+        box      float
+        ldc.r8   0.0
+        box      double
+        call     static void equality.App::test(reflect.core.String, reflect.core.Object?, reflect.core.Object?)
+        ldstr    "NaN"
+        ldc.r8   0.0
+        ldc.r8   0.0
+        div.f64
+        box      double
+        ldc.r8   inf
+        ldc.r8   inf
+        sub.f64
+        box      double
+        call     static void equality.App::test(reflect.core.String, reflect.core.Object?, reflect.core.Object?)
+        ldstr    "float NaN"
+        ldc.r4   0.0
+        ldc.r4   0.0
+        div.f32
+        box      float
+        ldc.r4   inf
+        ldc.r4   -inf
+        add.f32
+        box      float
+        call     static void equality.App::test(reflect.core.String, reflect.core.Object?, reflect.core.Object?)
+        ldstr    "payload"
+        ldc.r8   bits 0x7FF8000000000001
+        box      double
+        ldc.r8   0.0
+        ldc.r8   0.0
+        div.f64
+        box      double
+        call     static void equality.App::test(reflect.core.String, reflect.core.Object?, reflect.core.Object?)
+        ldstr    "float payload"
+        ldc.r4   bits 0x7FC00001
+        box      float
+        ldc.r4   0.0
+        ldc.r4   0.0
+        div.f32
+        box      float
+        call     static void equality.App::test(reflect.core.String, reflect.core.Object?, reflect.core.Object?)
+        ldstr    "same box"
+        ldc.i4   7
+        box      int
+        dup
+        call     static void equality.App::test(reflect.core.String, reflect.core.Object?, reflect.core.Object?)
+        ldstr    "null"
+        ldc.i4   0
+        box      int
+        ldnull
+        call     static void equality.App::test(reflect.core.String, reflect.core.Object?, reflect.core.Object?)
+        ret
+    }
+
+    // Prints the label, then 1 or 0 for ceq.ref of the two references.
+    .method static void test(reflect.core.String label, reflect.core.Object? a, reflect.core.Object? b) {
+        ldarg    label
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldstr    ": "
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldarg    a
+        ldarg    b
+        ceq.ref
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}

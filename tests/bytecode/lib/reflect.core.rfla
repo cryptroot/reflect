@@ -40,3 +40,40 @@
 // Every array type extends it (NUL-07, Q106).
 .class public abstract reflect.core.Array extends reflect.core.Object {
 }
+
+// The structs of the primitives (NUM-01), which are the run-time types of their boxes (TYP-03, Q107).
+.class public struct reflect.core.Boolean {
+}
+
+.class public struct reflect.core.Int8 {
+}
+
+.class public struct reflect.core.UInt8 {
+}
+
+.class public struct reflect.core.Int16 {
+}
+
+.class public struct reflect.core.UInt16 {
+}
+
+.class public struct reflect.core.Char {
+}
+
+.class public struct reflect.core.Int32 {
+}
+
+.class public struct reflect.core.UInt32 {
+}
+
+.class public struct reflect.core.Int64 {
+}
+
+.class public struct reflect.core.UInt64 {
+}
+
+.class public struct reflect.core.Float32 {
+}
+
+.class public struct reflect.core.Float64 {
+}
