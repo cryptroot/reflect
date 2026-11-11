@@ -21,7 +21,7 @@ log is [../sketchpad.md](../sketchpad.md).
 | v0.0.4 | disassembler, round trip | done; `all` passes on Windows with 190 tests, 0 failures, and the `bytecode` job with 8 files, 0 failures, each file of `format/` round-tripped; the Linux run of Q53 is pending (D.5); tag `v0.0.4` on `0de78e4`, 2026-10-23 |
 | v0.0.5 | VM0 loader and core interpreter | done; `all` passes on Windows with 221 tests, 0 failures, and the `bytecode` job with 29 files, 0 failures, the 19 programs of `run/core/` and `hello.rfla` among them; the opcode report lists 44 of the 159 R0 opcodes, all of later stages; the Linux run of Q53 is pending (D.6); tag `v0.0.5` on `6ea5055`, 2026-10-24 |
 | v0.0.6 | VM0 objects and dispatch | done; `all` passes on Windows with 262 tests, 0 failures, and the `bytecode` job with 49 files, 0 failures, the 20 programs of `run/objects/` among them; the opcode report lists 31 of the 159 R0 opcodes, all of later stages; the Linux run of Q53 is pending (D.7); tag `v0.0.6` on `7c5cb72`, 2026-11-10 |
-| v0.0.7 | VM0 arrays, strings and boxing | not started |
+| v0.0.7 | VM0 arrays, strings and boxing | done; `all` passes on Windows with 281 tests, 0 failures, and the `bytecode` job with 70 files, 0 failures, the 21 programs of `run/arrays/`, `run/boxes/`, `run/enums/` and `run/strings/` among them; the opcode report lists 11 of the 159 R0 opcodes, all of later stages; the Linux run of Q53 is pending (D.8); tag `v0.0.7` on `d9a43b7`, 2026-11-11 |
 | v0.0.8 | VM0 exceptions | not started |
 | v0.0.9 | VM0 reified types and generics; exit test | not started |
 
@@ -63,10 +63,10 @@ These follow from the plan. Each is made in the stage named, or when its questio
 | [bytecode.md](../bytecode.md) BC-08, §8.1, BC-25 | `.typespec`, and the text of `.override`, of constants and of `TypeSpec` tokens (Q97 to Q99) | done in v0.0.6 |
 | [type-system.md](../type-system.md) DAT-06, EXC-05, MEM-06, MEM-07 | `permits` at load (Q95), `AbstractMemberError` for instance members (Q101), errors in static initializers (Q102), and the default text of an object (Q103) | done in v0.0.6 |
 | [vm.md](../vm.md) VM-04, VM-07, VM-13 | interface calls and defaults (Q97), errors in static initializers (Q102), and the load checks (Q95, Q96) | done in v0.0.6 |
-| [bytecode.md](../bytecode.md) BC-04, BC-14 | `newarr`, the storage of elements, index checks and negative lengths (Q106), enum values and boxes (Q107), and type tests of value types (Q108) | in v0.0.7 |
-| [bytecode.md](../bytecode.md) §3.1, BC-08, §8.1, BC-25 | the `Constant` of an enum and its text (Q109) | in v0.0.7 |
-| [type-system.md](../type-system.md) EXC-05, TYP-03, MEM-07, NUM-05 | `NegativeArraySizeException` (Q106), unboxing to the exact type (Q107), `Object.equals` and the comparison of strings (Q110) | in v0.0.7 |
-| [testing.md](../testing.md) TST-01 | the `args` directive (Q111) | in v0.0.7 |
+| [bytecode.md](../bytecode.md) BC-04, BC-14 | `newarr`, the storage of elements, index checks and negative lengths (Q106), enum values and boxes (Q107), and type tests of value types (Q108) | done in v0.0.7 |
+| [bytecode.md](../bytecode.md) §3.1, BC-08, §8.1, BC-25 | the `Constant` of an enum and its text (Q109) | done in v0.0.7 |
+| [type-system.md](../type-system.md) EXC-05, TYP-03, MEM-07, NUM-05 | `NegativeArraySizeException` (Q106), unboxing to the exact type (Q107), `Object.equals` and the comparison of strings (Q110) | done in v0.0.7, with the negative length in NUL-07 |
+| [testing.md](../testing.md) TST-01 | the `args` directive (Q111) | done in v0.0.7 |
 
 ### A.2 Inconsistencies found while planning
 
@@ -162,6 +162,18 @@ These follow from the plan. Each is made in the stage named, or when its questio
     of `Object` (TYP-02) and has no vtable, and no rule says which method such a call runs. Found
     2026-11-10 while v0.0.7 was planned. Settled 2026-11-10 with Q108 until v0.4: the method of
     `Object` runs, and structs settle how a value type overrides it.
+30. README §7.9 lists the exceptions of EXC-05 that VM0 raises from v0.0.8, which commit 1 of v0.0.8
+    adds to the stub `reflect.core`, but the list leaves out `AbstractMemberError` (Q101) and
+    `NegativeArraySizeException` (Q106), which VM0 raises as faults since v0.0.6 and v0.0.7. Settle
+    when v0.0.8 is planned. Found 2026-11-11 in v0.0.7.
+31. BC-03 makes `CLASS` name a reference type and `VALUETYPE` a value type, which the writer and the
+    reader check for a type of the module, but no rule checks it for a type of another module. VM0
+    reads the `TypeDef` row of a `VALUETYPE` type of another module for the storage of a field or a
+    local (Q107), and stops for one that is no enum as for a struct, but it does not resolve a
+    `CLASS` type there, so a field of an enum of another module that `CLASS` names starts at null.
+    The CLR throws `TypeLoadException` for such a signature when it loads the type. Settle before
+    v0.1, with item 27: a `TypeLoadError` when VM0 meets a type of another module of the other kind.
+    Found 2026-11-11 in v0.0.7.
 
 ## B. Questions and answers
 
@@ -1174,3 +1186,34 @@ before v0.0.0:
 - Linux exit check: pending, as for v0.0.5 (D.6); no Linux host here reaches Docker. By a decision
   in chat on 2026-11-10, the tag `v0.0.6` came after the Windows check alone, unlike Q53. The Linux
   result goes here.
+
+### D.8 v0.0.7 implementation (2026-11-10 to 2026-11-11)
+
+- Windows exit check, 2026-11-11: in a fresh clone of `d9a43b7`, in a path with spaces,
+  `docker/dev.ps1 all` passes in 65.9 s with Windows PowerShell 5.1.26100.9711 and Docker 29.9.2.
+  The `unit` job runs 281 tests with 0 failures. The `bytecode` job passes 70 files, the 21
+  programs of `run/arrays/`, `run/boxes/`, `run/enums/` and `run/strings/` among them. `lake build`
+  succeeds with the two known `sorry` warnings.
+- The opcode report of that run lists 11 of the 159 R0 opcodes. Each belongs to a later stage:
+  `throw`, `rethrow`, `leave` and `endfinally` (v0.0.8); `ldtype`, `getclass`, `ldarga`, `ldloca`,
+  `call.constrained`, and `ldelem` and `stelem` with a token, for structs and type parameters
+  (v0.0.9). Every instruction of v0.0.7 runs in a program of the four directories.
+- The commits of the stage were checked by mutation, as in D.7. The 15 unit tests that start a JVM
+  on `out/stage0/`, those of `TestRunnerTest` and of `reflect.stage0.tools`, fail with the host JDK
+  whatever the change, since that JVM ends lines with CRLF and the copy was built into another
+  directory; so a mutation ran the other unit test classes and the suite with the host JDK, and the
+  two that only `SuiteTest` meets ran the job `unit` in the build image. Each commit message lists
+  the mutations that made its tests fail.
+- VM0 reads the backing type of an enum from its `TypeDef` row without loading the enum, since an
+  enum lists static fields of its own type, whose layout would load the enum again.
+- VM0 finds the zero values of the locals of a method when the method first runs, not when its class
+  loads: the backing type of an enum may come from another module, and a method that never runs
+  needs none, so a local of a struct stops VM0 only in a method that runs.
+- A box holds its value as the stack holds it, the low 8 or 16 bits of a small type widened at
+  `box`, so `unbox` pushes it unchanged, and `ceq.ref` compares the raw bits of two values, a NaN
+  payload included; Java's `Float.equals` and `Double.equals` would merge every NaN.
+- Gaps found in the stage: A.2 item 30, the exceptions of v0.0.8, and item 31, `CLASS` and
+  `VALUETYPE` of another module.
+- Linux exit check: pending, as for v0.0.6 (D.7); the WSL distribution `Ubuntu-24.04` still has no
+  Docker Desktop integration on 2026-11-11. By a decision in chat on 2026-11-11, the tag `v0.0.7`
+  came after the Windows check alone, unlike Q53. The Linux result goes here.
