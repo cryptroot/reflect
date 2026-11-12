@@ -125,10 +125,13 @@ public final class VmTest {
                 + "        call static void x.T::f()\n        ret\n    }\n}\n";
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": the module x of x.T is absent, which m requires"
                 + " static\n"), run(absent));
-        // String.valueOf(Object?) calls Object::toString through the slot of the value's run-time type (Q103).
+        // String.valueOf(Object?) calls Object::toString through the slot of the value's run-time type (Q103). The
+        // text of a Throwable starts with the one of Object, which this reflect.core does not have.
         String plain = Files.readString(Path.of("tests/bytecode/lib/reflect.core.rfla"))
                 .replace("    .method public virtual native reflect.core.String toString() {\n    }\n", "")
-                .replace("        .override reflect.core.String reflect.core.Object::toString()\n", "");
+                .replace("        .override reflect.core.String reflect.core.Object::toString()\n", "")
+                .replace("        call     reflect.core.String reflect.core.Object::toString()\n",
+                        "        pop\n        ldstr    \"\"\n");
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": the module reflect.core defines no method"
                 + " reflect.core.String reflect.core.Object::toString()\n"), run(program("        ldstr \"x\"\n" + PRINTLN
                 + "        ret\n", ""), null, Map.of("reflect.core", plain)));

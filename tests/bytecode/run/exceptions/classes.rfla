@@ -1,0 +1,200 @@
+// expect-output: reflect.core.RuntimeException: boom
+// expect-output: boom
+// expect-output: null
+// expect-output: null
+// expect-output: classes.Failure: own
+// expect-output: reflect.core.Throwable | reflect.core.Throwable: m is Throwable
+// expect-output: reflect.core.Exception | reflect.core.Exception: m is Throwable Exception
+// expect-output: reflect.core.RuntimeException | reflect.core.RuntimeException: m is Throwable Exception RuntimeException
+// expect-output: reflect.core.Error | reflect.core.Error: m is Throwable Error
+// expect-output: reflect.core.NullPointerException | reflect.core.NullPointerException: m is Throwable Exception RuntimeException
+// expect-output: reflect.core.ArithmeticException | reflect.core.ArithmeticException: m is Throwable Exception RuntimeException
+// expect-output: reflect.core.IndexOutOfBoundsException | reflect.core.IndexOutOfBoundsException: m is Throwable Exception RuntimeException
+// expect-output: reflect.core.NegativeArraySizeException | reflect.core.NegativeArraySizeException: m is Throwable Exception RuntimeException
+// expect-output: reflect.core.ClassCastException | reflect.core.ClassCastException: m is Throwable Exception RuntimeException
+// expect-output: reflect.core.ExceptionInInitializerError | reflect.core.ExceptionInInitializerError: m is Throwable Error
+// expect-output: reflect.core.TypeLoadError | reflect.core.TypeLoadError: m is Throwable Error
+// expect-output: reflect.core.AbstractMemberError | reflect.core.AbstractMemberError: m is Throwable Error
+// expect-output: reflect.core.StackOverflowError | reflect.core.StackOverflowError: m is Throwable Error
+// expect-output: reflect.core.OutOfMemoryError | reflect.core.OutOfMemoryError: m is Throwable Error
+// expect-output: reflect.io.IOException | reflect.io.IOException: m is Throwable Exception
+// expect-output: reflect.core.Throwable: m caused by reflect.core.RuntimeException: boom
+// expect-output: reflect.core.Exception: m caused by reflect.core.RuntimeException: boom
+// expect-output: reflect.core.RuntimeException: m caused by reflect.core.RuntimeException: boom
+// expect-output: reflect.core.Error: m caused by reflect.core.RuntimeException: boom
+// expect-output: reflect.core.ExceptionInInitializerError caused by reflect.core.RuntimeException: boom
+.module classes 0.0.0
+.main classes.App
+.requires reflect.core
+.requires reflect.io
+
+// The exception classes of the stubs (EXC-01, Q112): Throwable keeps the message and the cause that its constructors
+// get, and its text is the qualified name of the run-time type, then ": " and the message when there is one. Each
+// class has new() and new(String?), and Throwable, Exception, RuntimeException, Error and ExceptionInInitializerError
+// new(String?, Throwable?) too. The exceptions that VM0 raises extend RuntimeException or Error, and IOException of
+// reflect.io extends Exception.
+.class public classes.Failure extends reflect.core.RuntimeException {
+    .method public void new(reflect.core.String? message) {
+        ldarg    0
+        ldarg    message
+        call     void reflect.core.RuntimeException::new(reflect.core.String?)
+        ret
+    }
+}
+
+.class public final classes.App {
+    .method public static void main(reflect.core.String[] args) {
+        .locals (reflect.core.RuntimeException boom)
+        ldstr    "boom"
+        newobj   void reflect.core.RuntimeException::new(reflect.core.String?)
+        stloc    boom
+        ldloc    boom
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldloc    boom
+        call     reflect.core.String? reflect.core.Throwable::getMessage()
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldloc    boom
+        call     reflect.core.Throwable? reflect.core.Throwable::getCause()
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        newobj   void reflect.core.Error::new()
+        call     reflect.core.String? reflect.core.Throwable::getMessage()
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldstr    "own"
+        newobj   void classes.Failure::new(reflect.core.String?)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        newobj   void reflect.core.Throwable::new()
+        ldstr    "m"
+        newobj   void reflect.core.Throwable::new(reflect.core.String?)
+        call     static void classes.App::pair(reflect.core.Throwable, reflect.core.Throwable)
+        newobj   void reflect.core.Exception::new()
+        ldstr    "m"
+        newobj   void reflect.core.Exception::new(reflect.core.String?)
+        call     static void classes.App::pair(reflect.core.Throwable, reflect.core.Throwable)
+        newobj   void reflect.core.RuntimeException::new()
+        ldstr    "m"
+        newobj   void reflect.core.RuntimeException::new(reflect.core.String?)
+        call     static void classes.App::pair(reflect.core.Throwable, reflect.core.Throwable)
+        newobj   void reflect.core.Error::new()
+        ldstr    "m"
+        newobj   void reflect.core.Error::new(reflect.core.String?)
+        call     static void classes.App::pair(reflect.core.Throwable, reflect.core.Throwable)
+        newobj   void reflect.core.NullPointerException::new()
+        ldstr    "m"
+        newobj   void reflect.core.NullPointerException::new(reflect.core.String?)
+        call     static void classes.App::pair(reflect.core.Throwable, reflect.core.Throwable)
+        newobj   void reflect.core.ArithmeticException::new()
+        ldstr    "m"
+        newobj   void reflect.core.ArithmeticException::new(reflect.core.String?)
+        call     static void classes.App::pair(reflect.core.Throwable, reflect.core.Throwable)
+        newobj   void reflect.core.IndexOutOfBoundsException::new()
+        ldstr    "m"
+        newobj   void reflect.core.IndexOutOfBoundsException::new(reflect.core.String?)
+        call     static void classes.App::pair(reflect.core.Throwable, reflect.core.Throwable)
+        newobj   void reflect.core.NegativeArraySizeException::new()
+        ldstr    "m"
+        newobj   void reflect.core.NegativeArraySizeException::new(reflect.core.String?)
+        call     static void classes.App::pair(reflect.core.Throwable, reflect.core.Throwable)
+        newobj   void reflect.core.ClassCastException::new()
+        ldstr    "m"
+        newobj   void reflect.core.ClassCastException::new(reflect.core.String?)
+        call     static void classes.App::pair(reflect.core.Throwable, reflect.core.Throwable)
+        newobj   void reflect.core.ExceptionInInitializerError::new()
+        ldstr    "m"
+        newobj   void reflect.core.ExceptionInInitializerError::new(reflect.core.String?)
+        call     static void classes.App::pair(reflect.core.Throwable, reflect.core.Throwable)
+        newobj   void reflect.core.TypeLoadError::new()
+        ldstr    "m"
+        newobj   void reflect.core.TypeLoadError::new(reflect.core.String?)
+        call     static void classes.App::pair(reflect.core.Throwable, reflect.core.Throwable)
+        newobj   void reflect.core.AbstractMemberError::new()
+        ldstr    "m"
+        newobj   void reflect.core.AbstractMemberError::new(reflect.core.String?)
+        call     static void classes.App::pair(reflect.core.Throwable, reflect.core.Throwable)
+        newobj   void reflect.core.StackOverflowError::new()
+        ldstr    "m"
+        newobj   void reflect.core.StackOverflowError::new(reflect.core.String?)
+        call     static void classes.App::pair(reflect.core.Throwable, reflect.core.Throwable)
+        newobj   void reflect.core.OutOfMemoryError::new()
+        ldstr    "m"
+        newobj   void reflect.core.OutOfMemoryError::new(reflect.core.String?)
+        call     static void classes.App::pair(reflect.core.Throwable, reflect.core.Throwable)
+        newobj   void reflect.io.IOException::new()
+        ldstr    "m"
+        newobj   void reflect.io.IOException::new(reflect.core.String?)
+        call     static void classes.App::pair(reflect.core.Throwable, reflect.core.Throwable)
+        ldstr    "m"
+        ldloc    boom
+        newobj   void reflect.core.Throwable::new(reflect.core.String?, reflect.core.Throwable?)
+        call     static void classes.App::chain(reflect.core.Throwable)
+        ldstr    "m"
+        ldloc    boom
+        newobj   void reflect.core.Exception::new(reflect.core.String?, reflect.core.Throwable?)
+        call     static void classes.App::chain(reflect.core.Throwable)
+        ldstr    "m"
+        ldloc    boom
+        newobj   void reflect.core.RuntimeException::new(reflect.core.String?, reflect.core.Throwable?)
+        call     static void classes.App::chain(reflect.core.Throwable)
+        ldstr    "m"
+        ldloc    boom
+        newobj   void reflect.core.Error::new(reflect.core.String?, reflect.core.Throwable?)
+        call     static void classes.App::chain(reflect.core.Throwable)
+        ldnull
+        ldloc    boom
+        newobj   void reflect.core.ExceptionInInitializerError::new(reflect.core.String?, reflect.core.Throwable?)
+        call     static void classes.App::chain(reflect.core.Throwable)
+        ret
+    }
+
+    // Prints the texts of two exceptions of one class, which new() and new(String?) make, then " is" and the name of
+    // each of Throwable, Exception, RuntimeException and Error that the second is an instance of.
+    .method static void pair(reflect.core.Throwable plain, reflect.core.Throwable message) {
+        ldarg    plain
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldstr    " | "
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldarg    message
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldstr    " is"
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldarg    message
+        instanceof reflect.core.Throwable
+        ldstr    " Throwable"
+        call     static void classes.App::show(int, reflect.core.String)
+        ldarg    message
+        instanceof reflect.core.Exception
+        ldstr    " Exception"
+        call     static void classes.App::show(int, reflect.core.String)
+        ldarg    message
+        instanceof reflect.core.RuntimeException
+        ldstr    " RuntimeException"
+        call     static void classes.App::show(int, reflect.core.String)
+        ldarg    message
+        instanceof reflect.core.Error
+        ldstr    " Error"
+        call     static void classes.App::show(int, reflect.core.String)
+        call     static void reflect.io.Console::println()
+        ret
+    }
+
+    // Prints the text when the flag is 1.
+    .method static void show(int flag, reflect.core.String text) {
+        ldarg    flag
+        brfalse  END
+        ldarg    text
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+    END:
+        ret
+    }
+
+    // Prints the text of the exception, then " caused by " and the text of its cause.
+    .method static void chain(reflect.core.Throwable exception) {
+        ldarg    exception
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldstr    " caused by "
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldarg    exception
+        call     reflect.core.Throwable? reflect.core.Throwable::getCause()
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}

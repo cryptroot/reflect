@@ -67,6 +67,275 @@
 .class public abstract reflect.core.Array extends reflect.core.Object {
 }
 
+// The exception classes (EXC-01, EXC-05, Q112). Only the constructors of Throwable set its fields.
+.class public reflect.core.Throwable {
+    .field private final reflect.core.String? message
+    .field private final reflect.core.Throwable? cause
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Object::new()
+        ret
+    }
+    .method public void new(reflect.core.String? message) {
+        ldarg    0
+        call     void reflect.core.Object::new()
+        ldarg    0
+        ldarg    message
+        stfld    reflect.core.String? reflect.core.Throwable::message
+        ret
+    }
+    .method public void new(reflect.core.String? message, reflect.core.Throwable? cause) {
+        ldarg    0
+        call     void reflect.core.Object::new()
+        ldarg    0
+        ldarg    message
+        stfld    reflect.core.String? reflect.core.Throwable::message
+        ldarg    0
+        ldarg    cause
+        stfld    reflect.core.Throwable? reflect.core.Throwable::cause
+        ret
+    }
+    .method public reflect.core.String? getMessage() {
+        ldarg    0
+        ldfld    reflect.core.String? reflect.core.Throwable::message
+        ret
+    }
+    .method public reflect.core.Throwable? getCause() {
+        ldarg    0
+        ldfld    reflect.core.Throwable? reflect.core.Throwable::cause
+        ret
+    }
+    // The qualified name of the run-time type, then ": " and the message when there is one (Q112).
+    .method public virtual reflect.core.String toString() {
+        .override reflect.core.String reflect.core.Object::toString()
+        .locals (reflect.core.String? message)
+        ldarg    0
+        call     reflect.core.String reflect.core.Object::toString()
+        ldarg    0
+        ldfld    reflect.core.String? reflect.core.Throwable::message
+        stloc    message
+        ldloc    message
+        brnull   END
+        ldstr    ": "
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        ldloc    message
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+    END:
+        ret
+    }
+}
+
+.class public reflect.core.Exception extends reflect.core.Throwable {
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Throwable::new()
+        ret
+    }
+    .method public void new(reflect.core.String? message) {
+        ldarg    0
+        ldarg    message
+        call     void reflect.core.Throwable::new(reflect.core.String?)
+        ret
+    }
+    .method public void new(reflect.core.String? message, reflect.core.Throwable? cause) {
+        ldarg    0
+        ldarg    message
+        ldarg    cause
+        call     void reflect.core.Throwable::new(reflect.core.String?, reflect.core.Throwable?)
+        ret
+    }
+}
+
+.class public reflect.core.RuntimeException extends reflect.core.Exception {
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Exception::new()
+        ret
+    }
+    .method public void new(reflect.core.String? message) {
+        ldarg    0
+        ldarg    message
+        call     void reflect.core.Exception::new(reflect.core.String?)
+        ret
+    }
+    .method public void new(reflect.core.String? message, reflect.core.Throwable? cause) {
+        ldarg    0
+        ldarg    message
+        ldarg    cause
+        call     void reflect.core.Exception::new(reflect.core.String?, reflect.core.Throwable?)
+        ret
+    }
+}
+
+.class public reflect.core.Error extends reflect.core.Throwable {
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Throwable::new()
+        ret
+    }
+    .method public void new(reflect.core.String? message) {
+        ldarg    0
+        ldarg    message
+        call     void reflect.core.Throwable::new(reflect.core.String?)
+        ret
+    }
+    .method public void new(reflect.core.String? message, reflect.core.Throwable? cause) {
+        ldarg    0
+        ldarg    message
+        ldarg    cause
+        call     void reflect.core.Throwable::new(reflect.core.String?, reflect.core.Throwable?)
+        ret
+    }
+}
+
+// The exceptions that VM0 raises (EXC-05, Q112).
+.class public reflect.core.NullPointerException extends reflect.core.RuntimeException {
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.RuntimeException::new()
+        ret
+    }
+    .method public void new(reflect.core.String? message) {
+        ldarg    0
+        ldarg    message
+        call     void reflect.core.RuntimeException::new(reflect.core.String?)
+        ret
+    }
+}
+
+.class public reflect.core.ArithmeticException extends reflect.core.RuntimeException {
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.RuntimeException::new()
+        ret
+    }
+    .method public void new(reflect.core.String? message) {
+        ldarg    0
+        ldarg    message
+        call     void reflect.core.RuntimeException::new(reflect.core.String?)
+        ret
+    }
+}
+
+.class public reflect.core.IndexOutOfBoundsException extends reflect.core.RuntimeException {
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.RuntimeException::new()
+        ret
+    }
+    .method public void new(reflect.core.String? message) {
+        ldarg    0
+        ldarg    message
+        call     void reflect.core.RuntimeException::new(reflect.core.String?)
+        ret
+    }
+}
+
+.class public reflect.core.NegativeArraySizeException extends reflect.core.RuntimeException {
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.RuntimeException::new()
+        ret
+    }
+    .method public void new(reflect.core.String? message) {
+        ldarg    0
+        ldarg    message
+        call     void reflect.core.RuntimeException::new(reflect.core.String?)
+        ret
+    }
+}
+
+.class public reflect.core.ClassCastException extends reflect.core.RuntimeException {
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.RuntimeException::new()
+        ret
+    }
+    .method public void new(reflect.core.String? message) {
+        ldarg    0
+        ldarg    message
+        call     void reflect.core.RuntimeException::new(reflect.core.String?)
+        ret
+    }
+}
+
+.class public reflect.core.ExceptionInInitializerError extends reflect.core.Error {
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Error::new()
+        ret
+    }
+    .method public void new(reflect.core.String? message) {
+        ldarg    0
+        ldarg    message
+        call     void reflect.core.Error::new(reflect.core.String?)
+        ret
+    }
+    .method public void new(reflect.core.String? message, reflect.core.Throwable? cause) {
+        ldarg    0
+        ldarg    message
+        ldarg    cause
+        call     void reflect.core.Error::new(reflect.core.String?, reflect.core.Throwable?)
+        ret
+    }
+}
+
+.class public reflect.core.TypeLoadError extends reflect.core.Error {
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Error::new()
+        ret
+    }
+    .method public void new(reflect.core.String? message) {
+        ldarg    0
+        ldarg    message
+        call     void reflect.core.Error::new(reflect.core.String?)
+        ret
+    }
+}
+
+.class public reflect.core.AbstractMemberError extends reflect.core.Error {
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Error::new()
+        ret
+    }
+    .method public void new(reflect.core.String? message) {
+        ldarg    0
+        ldarg    message
+        call     void reflect.core.Error::new(reflect.core.String?)
+        ret
+    }
+}
+
+.class public reflect.core.StackOverflowError extends reflect.core.Error {
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Error::new()
+        ret
+    }
+    .method public void new(reflect.core.String? message) {
+        ldarg    0
+        ldarg    message
+        call     void reflect.core.Error::new(reflect.core.String?)
+        ret
+    }
+}
+
+.class public reflect.core.OutOfMemoryError extends reflect.core.Error {
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Error::new()
+        ret
+    }
+    .method public void new(reflect.core.String? message) {
+        ldarg    0
+        ldarg    message
+        call     void reflect.core.Error::new(reflect.core.String?)
+        ret
+    }
+}
+
 // The structs of the primitives (NUM-01), which are the run-time types of their boxes (TYP-03, Q107).
 .class public struct reflect.core.Boolean {
 }

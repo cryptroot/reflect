@@ -29,3 +29,18 @@
         ret
     }
 }
+
+// What write throws for a file descriptor other than 1 and 2 (Q112).
+.class public reflect.io.IOException extends reflect.core.Exception {
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Exception::new()
+        ret
+    }
+    .method public void new(reflect.core.String? message) {
+        ldarg    0
+        ldarg    message
+        call     void reflect.core.Exception::new(reflect.core.String?)
+        ret
+    }
+}
