@@ -1,0 +1,75 @@
+// expect-output: one
+// expect-output: caught catching.Failure: two
+// expect-output: caught catching.Failure: three
+// expect-output: caught reflect.core.Error: four
+// expect-output: after
+.module catching 0.0.0
+.main catching.App
+.requires reflect.core
+.requires reflect.io
+
+// A catch region catches an exception of its type, or of a subtype of it, that occurs in its try (BC-18, Q115): one that
+// throw throws there, or that leaves a call there. Its handler starts with the exception on the stack, and leave empties
+// the stack and goes to its target (Q116). The regions of a multi-catch share their try and their handler.
+.class public catching.Failure extends reflect.core.RuntimeException {
+    .method public void new(reflect.core.String? message) {
+        ldarg    0
+        ldarg    message
+        call     void reflect.core.RuntimeException::new(reflect.core.String?)
+        ret
+    }
+}
+
+.class public final catching.App {
+    .method public static void main(reflect.core.String[] args) {
+        // Without an exception, the handler does not run.
+        .try T1 H1 .catch catching.Failure H1 X1
+    T1: ldstr    "one"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        leave    X1
+    H1: call     static void catching.App::caught(reflect.core.Throwable)
+        leave    X1
+    X1:
+        // An exception of the type, which throw throws in the try.
+        .try T2 H2 .catch catching.Failure H2 X2
+    T2: ldstr    "two"
+        newobj   void catching.Failure::new(reflect.core.String?)
+        throw
+    H2: call     static void catching.App::caught(reflect.core.Throwable)
+        leave    X2
+    X2:
+        // A subtype of the type, which leaves a call in the try.
+        .try T3 H3 .catch reflect.core.Exception H3 X3
+    T3: ldstr    "three"
+        call     static void catching.App::fail(reflect.core.String)
+        leave    X3
+    H3: call     static void catching.App::caught(reflect.core.Throwable)
+        leave    X3
+    X3:
+        // A multi-catch, with one region per type.
+        .try T4 H4 .catch catching.Failure H4 X4
+        .try T4 H4 .catch reflect.core.Error H4 X4
+    T4: ldstr    "four"
+        newobj   void reflect.core.Error::new(reflect.core.String?)
+        throw
+    H4: call     static void catching.App::caught(reflect.core.Throwable)
+        leave    X4
+    X4: ldstr    "after"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+    // Prints the text of an exception that a handler caught.
+    .method static void caught(reflect.core.Throwable exception) {
+        ldstr    "caught "
+        ldarg    exception
+        callvirt reflect.core.String reflect.core.Object::toString()
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+    .method static void fail(reflect.core.String message) {
+        ldarg    message
+        newobj   void catching.Failure::new(reflect.core.String?)
+        throw
+    }
+}

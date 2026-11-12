@@ -1,5 +1,6 @@
 package reflect.stage0.vm;
 
+import java.util.ArrayDeque;
 import java.util.Arrays;
 
 import reflect.stage0.bytecode.Constant;
@@ -8,6 +9,7 @@ import reflect.stage0.bytecode.Instruction;
 import reflect.stage0.bytecode.Label;
 import reflect.stage0.bytecode.MethodHandle;
 import reflect.stage0.bytecode.Opcode;
+import reflect.stage0.bytecode.Region;
 import reflect.stage0.bytecode.SigCode;
 import reflect.stage0.bytecode.TypeHandle;
 import reflect.stage0.bytecode.TypeSig;
@@ -81,10 +83,12 @@ final class Interpreter {
         Object[] stack = new Object[method.maxStack()];
         // The object that a constructor runs on, which starg cannot change (BC-23).
         @Nullable Object self = arguments.length > 0 ? arguments[0] : null;
+        // The handlers that run, the innermost first (Q116), from the start of the first one.
+        @Nullable ArrayDeque<Running> running = null;
         int sp = 0;
         int pc = 0;
-        try {
-            while (true) {
+        while (true) {
+            try {
                 if (pc == code.length) {
                     throw new Stop(method.name() + ": the code ends without ret");
                 }
@@ -607,8 +611,35 @@ final class Interpreter {
                         int index = i32(stack[--sp]);
                         elements(vm, stack[--sp], Object[].class, index, instruction, method, pc)[index] = value;
                     }
+                    // ret stands outside every try and handler (Q116).
                     case Opcode.RET -> {
+                        for (Region region : method.regions()) {
+                            if (holds(region.tryStart(), region.tryEnd(), pc)
+                                    || holds(region.handlerStart(), region.handlerEnd(), pc)) {
+                                throw new Stop(where(method, pc) + ": the code is invalid: ret stands in a try or a"
+                                        + " handler");
+                            }
+                        }
                         return method.returnsValue() ? stack[--sp] : null;
+                    }
+                    // leave empties the stack, ends each catch handler that holds it but not its target, and goes to its
+                    // target (BC-04, Q116).
+                    case Opcode.LEAVE -> {
+                        int target = target(instruction);
+                        for (Region region : method.regions()) {
+                            if (region.kind() == Flags.REGION_FINALLY && holds(region.tryStart(), region.tryEnd(), pc)
+                                    && !holds(region.tryStart(), region.tryEnd(), target)) {
+                                throw new Stop(where(method, pc) + ": VM0 does not run finally regions yet");
+                            }
+                        }
+                        while (running != null && !running.isEmpty() && running.peek().holds(pc)
+                                && !running.peek().holds(target)) {
+                            running.pop();
+                        }
+                        Arrays.fill(stack, null);
+                        sp = 0;
+                        pc = target;
+                        continue;
                     }
                     // throw throws the Throwable on the stack, and NullPointerException for null (BC-04, BC-14, Q116). A
                     // value that is no Throwable is code that a verifier would reject (BC-07).
@@ -623,15 +654,90 @@ final class Interpreter {
                         }
                         throw new Thrown(exception);
                     }
+                    // rethrow throws again the exception of the innermost catch handler that holds it (BC-04, Q116).
+                    case Opcode.RETHROW -> {
+                        Running handler = innermost(running, pc);
+                        if (handler == null) {
+                            throw new Stop(where(method, pc) + ": the code is invalid: rethrow stands outside a catch"
+                                    + " handler that caught an exception");
+                        }
+                        throw new Thrown(handler.exception());
+                    }
                     default -> throw new Stop(where(method, pc) + ": " + unsupported(instruction.opcode()));
                 }
                 pc++;
+            } catch (Thrown thrown) {
+                // The search (BC-18, Q115): the first region whose try holds the instruction where the exception
+                // occurs, and that is a finally or a catch of a supertype of the exception's run-time type. Without
+                // one, the exception leaves the frame, and the caller searches from its call.
+                Instance exception = thrown.exception();
+                int index = search(vm, method, exception, pc);
+                if (index < 0) {
+                    throw thrown;
+                }
+                Region region = method.regions()[index];
+                if (region.kind() == Flags.REGION_FINALLY) {
+                    throw new Stop(where(method, pc) + ": VM0 does not run finally regions yet");
+                }
+                if (stack.length == 0) {
+                    throw new Stop(where(method, pc) + ": the code is invalid: maxStack 0 leaves no room for the"
+                            + " exception of a catch handler");
+                }
+                // A catch handler starts with the exception alone on the stack (Q115).
+                running = start(running, new Running(region, exception));
+                Arrays.fill(stack, null);
+                stack[0] = exception;
+                sp = 1;
+                pc = region.handlerStart().index();
+            } catch (ClassCastException | IndexOutOfBoundsException | NullPointerException e) {
+                // Code that a verifier would reject (BC-07), such as a value of the wrong type or a stack deeper
+                // than maxStack: VM0 has none, so it meets such code only when it runs it.
+                throw new Stop(where(method, pc) + ": the code is invalid: " + e);
             }
-        } catch (ClassCastException | IndexOutOfBoundsException | NullPointerException e) {
-            // Code that a verifier would reject (BC-07), such as a value of the wrong type or a stack deeper
-            // than maxStack: VM0 has none, so it meets such code only when it runs it.
-            throw new Stop(where(method, pc) + ": the code is invalid: " + e);
         }
+    }
+
+    // The index of the first region of the method, in the order of BC-18, whose try holds the instruction at pc and that
+    // is a finally or a catch of a supertype of the run-time type of the exception, or -1 (Q115). The type of a catch
+    // links when an exception first reaches its region (VM-16).
+    private static int search(Vm vm, RuntimeMethod method, Instance exception, int pc) {
+        Region[] regions = method.regions();
+        for (int i = 0; i < regions.length; i++) {
+            Region region = regions[i];
+            if (holds(region.tryStart(), region.tryEnd(), pc) && (region.kind() == Flags.REGION_FINALLY
+                    || exception.type().isSubtypeOf(method.catchType(vm, i)))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // Whether the instructions from the label start to the label end hold the instruction at pc.
+    private static boolean holds(Label start, Label end, int pc) {
+        return start.index() <= pc && pc < end.index();
+    }
+
+    // Starts a handler: the running handlers that do not hold its start end, since control leaves them, and an
+    // exception in a handler replaces what the handler runs for (Q115).
+    private static ArrayDeque<Running> start(@Nullable ArrayDeque<Running> running, Running handler) {
+        ArrayDeque<Running> handlers = running == null ? new ArrayDeque<>() : running;
+        while (!handlers.isEmpty() && !handlers.peek().holds(handler.region().handlerStart().index())) {
+            handlers.pop();
+        }
+        handlers.push(handler);
+        return handlers;
+    }
+
+    // The innermost running handler that holds the instruction at pc, or null.
+    private static @Nullable Running innermost(@Nullable ArrayDeque<Running> running, int pc) {
+        if (running != null) {
+            for (Running handler : running) {
+                if (handler.holds(pc)) {
+                    return handler;
+                }
+            }
+        }
+        return null;
     }
 
     // Whether a fused branch goes to its target for the values a and b. Floats compare per IEEE 754, so
@@ -983,5 +1089,13 @@ final class Interpreter {
 
     // The value type that box or unbox names, and the storage of its values that Vm.storage gives.
     private record Boxed(RuntimeType type, int storage) {
+    }
+
+    // A handler that runs (Q116): its region, and the exception that the catch caught, which rethrow throws again.
+    private record Running(Region region, Instance exception) {
+        // Whether the handler holds the instruction at pc.
+        boolean holds(int pc) {
+            return Interpreter.holds(region.handlerStart(), region.handlerEnd(), pc);
+        }
     }
 }

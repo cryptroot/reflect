@@ -20,6 +20,9 @@ import static reflect.stage0.test.Assertions.assertTrue;
 
 public final class VmTest {
     private static final String PRINTLN = "        call static void reflect.io.Console::println(reflect.core.Object?)\n";
+    // A method m.App::fail() that throws a reflect.core.Error with the message boom.
+    private static final String FAIL = "    .method static void fail() {\n        ldstr \"boom\"\n"
+            + "        newobj void reflect.core.Error::new(reflect.core.String?)\n        throw\n    }\n";
     private static final String ABSTRACT_MEMBER_ERROR = "reflect.core.AbstractMemberError";
     private static final String ARITHMETIC_EXCEPTION = "reflect.core.ArithmeticException";
     private static final String CLASS_CAST_EXCEPTION = "reflect.core.ClassCastException";
@@ -1025,6 +1028,67 @@ public final class VmTest {
         assertEquals(new Run(2, null, "", "vm0: throw needs reflect.core.Throwable, which the module graph does not"
                 + " hold\n"), run(program("        newobj void reflect.core.Object::new()\n        throw\n", ""), null,
                 Map.of("reflect.core", core)));
+    }
+
+    @Test
+    public static void aCatchHandlerStartsWithTheExceptionAlone() throws Exception {
+        // The handler of a catch region starts with the exception alone on the stack (Q115), and leave empties the stack
+        // (Q116). rfla computes maxStack from the depths that these rules give, so a value left over would not fit.
+        String main = "        .try T H .catch reflect.core.Error H X\n    T:  ldc.i4 1\n        ldc.i4 2\n"
+                + "        call static void m.App::fail()\n        pop\n        pop\n        leave X\n    H:  " + PRINTLN.strip()
+                + "\n        ldc.i4 3\n        leave X\n    X:  ldstr \"x\"\n        ldstr \"y\"\n"
+                + "        call static reflect.core.String reflect.core.String::concat(reflect.core.String,"
+                + " reflect.core.String)\n" + PRINTLN + "        ret\n";
+        assertEquals(new Run(0, null, "reflect.core.Error: boom\nxy\n", ""), run(program(main, FAIL)));
+    }
+
+    @Test
+    public static void controlEntersAndLeavesRegionsByTheirRules() throws Exception {
+        // A verifier rejects these (BC-07), and VM0 stops when it meets them (Q116): ret in a try or a handler, and
+        // rethrow outside a catch handler that caught an exception, such as one that a branch reaches.
+        String invalid = "vm0: m.App::main: instruction %d: the code is invalid: %s\n";
+        String ret = "ret stands in a try or a handler";
+        assertEquals(new Run(2, null, "", invalid.formatted(0, ret)), run(program(
+                "        .try T H .catch reflect.core.Error H X\n    T:  ret\n    H:  pop\n        leave X\n    X:  ret\n",
+                "")));
+        assertEquals(new Run(2, null, "", invalid.formatted(3, ret)), run(program(
+                "        .try T H .catch reflect.core.Error H X\n    T:  call static void m.App::fail()\n"
+                + "        leave X\n    H:  pop\n        ret\n    X:  ret\n", FAIL)));
+        String rethrow = "rethrow stands outside a catch handler that caught an exception";
+        assertEquals(new Run(2, null, "", invalid.formatted(0, rethrow)), run(program("        rethrow\n", "")));
+        assertEquals(new Run(2, null, "", invalid.formatted(3, rethrow)), run(program(
+                "        .try T H .catch reflect.core.Error H X\n        ldnull\n        br H\n    T:  leave X\n"
+                + "    H:  rethrow\n    X:  ret\n", "")));
+        // leave ends the handler that it leaves, so a branch back into it finds no exception.
+        assertEquals(new Run(2, null, "", invalid.formatted(4, rethrow)), run(program(
+                "        .try T H .catch reflect.core.Error H E\n    T:  call static void m.App::fail()\n        leave E\n"
+                + "    H:  pop\n        leave E\n    R:  rethrow\n    E:  br R\n", FAIL)));
+        // A catch handler needs room for its exception.
+        assertEquals(new Run(2, null, "", invalid.formatted(0, "maxStack 0 leaves no room for the exception of a catch"
+                + " handler")), run(program("        .maxstack 0\n        .try T H .catch reflect.core.Error H X\n"
+                + "    T:  call static void m.App::fail()\n        leave X\n    H:  pop\n        leave X\n    X:  ret\n",
+                FAIL)));
+    }
+
+    @Test
+    public static void aCatchTypeLinksWhenAnExceptionFirstReachesItsRegion() throws Exception {
+        // Without an exception, the region links nothing (VM-16). A catch type that does not resolve is a
+        // TypeLoadError, until v0.0.8 makes it real a fault.
+        String region = "        .try T H .catch reflect.core.Missing H X\n    T:  %s\n        leave X\n    H:  pop\n"
+                + "        leave X\n    X:  ldstr \"end\"\n" + PRINTLN + "        ret\n";
+        assertEquals(new Run(0, null, "end\n", ""), run(program(region.formatted("nop"), "")));
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": the module reflect.core defines no type"
+                + " reflect.core.Missing\n"), run(program(region.formatted("call static void m.App::fail()"), FAIL)));
+    }
+
+    @Test
+    public static void vm0DoesNotRunFinallyRegionsYet() throws Exception {
+        // An exception that reaches a finally region, and a leave that would run its handler, stop VM0.
+        String region = "        .try T F .finally F X\n    T:  %s\n        leave X\n    F:  endfinally\n    X:  ret\n";
+        String yet = "vm0: m.App::main: instruction %d: VM0 does not run finally regions yet\n";
+        assertEquals(new Run(2, null, "", yet.formatted(1)), run(program(region.formatted("nop"), "")));
+        assertEquals(new Run(2, null, "", yet.formatted(0)), run(program(region.formatted(
+                "call static void m.App::fail()"), FAIL)));
     }
 
     // A module m whose main class m.App has this main and these other members.

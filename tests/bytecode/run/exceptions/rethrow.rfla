@@ -1,0 +1,85 @@
+// expect-output: inner rethrow.Failure: one
+// expect-output: true
+// expect-output: rethrown rethrow.Failure: two
+// expect-output: before
+// expect-throws: rethrow.Failure
+.module rethrow 0.0.0
+.main rethrow.App
+.requires reflect.core
+.requires reflect.io
+
+// rethrow throws again the exception of the innermost catch handler that holds it (BC-04, Q116): the same object, which
+// the regions whose try holds the handler then search for, and which leaves the frame when none catches it.
+.class public rethrow.Failure extends reflect.core.RuntimeException {
+    .method public void new(reflect.core.String? message) {
+        ldarg    0
+        ldarg    message
+        call     void reflect.core.RuntimeException::new(reflect.core.String?)
+        ret
+    }
+}
+
+.class public final rethrow.App {
+    .method public static void main(reflect.core.String[] args) {
+        .locals (reflect.core.Throwable caught, reflect.core.Throwable first)
+        // The outer region gets the object that the inner handler caught.
+        .try A0 A1 .catch rethrow.Failure A1 A2
+        .try A0 A2 .catch rethrow.Failure A2 A3
+    A0: ldstr    "one"
+        newobj   void rethrow.Failure::new(reflect.core.String?)
+        throw
+    A1: dup
+        stloc    first
+        stloc    caught
+        ldstr    "inner"
+        ldloc    caught
+        call     static void rethrow.App::show(reflect.core.String, reflect.core.Throwable)
+        rethrow
+    A2: ldloc    first
+        ceq.ref
+        call     static reflect.core.String reflect.core.String::valueOf(boolean)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        leave    A3
+    A3:
+        // In a handler of a handler, rethrow throws the exception of the inner one.
+        .try B0 B1 .catch rethrow.Failure B1 B6
+        .try B2 B3 .catch rethrow.Failure B3 B4
+        .try B2 B4 .catch rethrow.Failure B4 B5
+    B0: ldstr    "outer"
+        newobj   void rethrow.Failure::new(reflect.core.String?)
+        throw
+    B1: pop
+    B2: ldstr    "two"
+        newobj   void rethrow.Failure::new(reflect.core.String?)
+        throw
+    B3: rethrow
+    B4: stloc    caught
+        ldstr    "rethrown"
+        ldloc    caught
+        call     static void rethrow.App::show(reflect.core.String, reflect.core.Throwable)
+        leave    B5
+    B5: leave    B6
+    B6:
+        // Nothing catches it, so it leaves main.
+        .try C0 C1 .catch rethrow.Failure C1 C2
+    C0: ldstr    "three"
+        newobj   void rethrow.Failure::new(reflect.core.String?)
+        throw
+    C1: pop
+        ldstr    "before"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        rethrow
+    C2: ret
+    }
+    // Prints where an exception was caught, then its text.
+    .method static void show(reflect.core.String where, reflect.core.Throwable exception) {
+        ldarg    where
+        ldstr    " "
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        ldarg    exception
+        callvirt reflect.core.String reflect.core.Object::toString()
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}

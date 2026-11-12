@@ -5,14 +5,15 @@ import reflect.stage0.bytecode.Instruction;
 import reflect.stage0.bytecode.MethodBody;
 import reflect.stage0.bytecode.MethodDef;
 import reflect.stage0.bytecode.MethodHandle;
+import reflect.stage0.bytecode.Region;
 import reflect.stage0.bytecode.SigCode;
 import reflect.stage0.bytecode.TypeSig;
 import reflect.stage0.lib.Nullable;
 
 /**
  * A method that VM0 has linked: its arguments, this first unless it is static (BC-04), whether it
- * returns a value, its code or its native, and its vtable slot. Each instruction has a slot for what it
- * resolves on its first execution, such as the method that a call names (VM-16).
+ * returns a value, its code or its native, its exception regions, and its vtable slot. Each instruction
+ * has a slot for what it resolves on its first execution, such as the method that a call names (VM-16).
  */
 final class RuntimeMethod {
     private final RuntimeType type;
@@ -22,6 +23,8 @@ final class RuntimeMethod {
     private final Natives.@Nullable Native nativeCode;
     private final int maxStack;
     private final Instruction @Nullable [] code;
+    private final Region[] regions;
+    private final @Nullable RuntimeType[] catchTypes;
     private final @Nullable Object[] links;
     private @Nullable Object @Nullable [] zeros;
     private int slot = -1;
@@ -40,13 +43,19 @@ final class RuntimeMethod {
         if (body == null) {
             code = null;
             links = new Object[0];
+            regions = new Region[0];
         } else {
             code = new Instruction[body.code().size()];
             for (int i = 0; i < code.length; i++) {
                 code[i] = body.code().get(i);
             }
             links = new Object[code.length];
+            regions = new Region[body.regions().size()];
+            for (int i = 0; i < regions.length; i++) {
+                regions[i] = body.regions().get(i);
+            }
         }
+        catchTypes = new RuntimeType[regions.length];
     }
 
     RuntimeType type() {
@@ -120,6 +129,24 @@ final class RuntimeMethod {
     /** The instructions, or null for a method without a body. */
     Instruction @Nullable [] code() {
         return code;
+    }
+
+    /**
+     * The exception regions, in the order of BC-18, which the reader checks: innermost first, so the regions whose try
+     * holds an instruction come in the order in which an exception there reaches them (Q115).
+     */
+    Region[] regions() {
+        return regions;
+    }
+
+    /** The type that the catch region with this index catches, which links when an exception first reaches it (VM-16). */
+    RuntimeType catchType(Vm vm, int index) {
+        RuntimeType caught = catchTypes[index];
+        if (caught == null) {
+            caught = vm.type(type.module(), regions[index].type());
+            catchTypes[index] = caught;
+        }
+        return caught;
     }
 
     /**

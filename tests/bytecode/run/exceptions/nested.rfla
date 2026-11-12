@@ -1,0 +1,107 @@
+// expect-output: inner nested.Failure: one
+// expect-output: outer reflect.core.Error: two
+// expect-output: outer nested.Failure: three
+// expect-output: handler nested.Failure: four
+// expect-output: back in the outer handler
+.module nested 0.0.0
+.main nested.App
+.requires reflect.core
+.requires reflect.io
+
+// Regions nest (BC-18). An exception goes to the first region, in the order of BC-18, whose try holds the instruction
+// where it occurs and whose type matches, so the inner region comes first (Q115). An exception in a handler goes to the
+// regions whose try holds the handler, and replaces the exception of the handler; a try in a handler catches its own.
+.class public nested.Failure extends reflect.core.RuntimeException {
+    .method public void new(reflect.core.String? message) {
+        ldarg    0
+        ldarg    message
+        call     void reflect.core.RuntimeException::new(reflect.core.String?)
+        ret
+    }
+}
+
+.class public final nested.App {
+    .method public static void main(reflect.core.String[] args) {
+        .locals (reflect.core.Throwable caught)
+        // Both regions catch a Failure, and the inner one comes first.
+        .try A0 A1 .catch nested.Failure A1 A2
+        .try A0 A2 .catch reflect.core.Exception A2 A3
+    A0: ldstr    "one"
+        newobj   void nested.Failure::new(reflect.core.String?)
+        throw
+    A1: stloc    caught
+        ldstr    "inner"
+        ldloc    caught
+        call     static void nested.App::show(reflect.core.String, reflect.core.Throwable)
+        leave    A3
+    A2: stloc    caught
+        ldstr    "outer"
+        ldloc    caught
+        call     static void nested.App::show(reflect.core.String, reflect.core.Throwable)
+        leave    A3
+    A3:
+        // The inner region does not catch an Error, and the outer one does.
+        .try B0 B1 .catch nested.Failure B1 B2
+        .try B0 B2 .catch reflect.core.Throwable B2 B3
+    B0: ldstr    "two"
+        newobj   void reflect.core.Error::new(reflect.core.String?)
+        throw
+    B1: stloc    caught
+        ldstr    "inner"
+        ldloc    caught
+        call     static void nested.App::show(reflect.core.String, reflect.core.Throwable)
+        leave    B3
+    B2: stloc    caught
+        ldstr    "outer"
+        ldloc    caught
+        call     static void nested.App::show(reflect.core.String, reflect.core.Throwable)
+        leave    B3
+    B3:
+        // An exception in the inner handler goes to the outer region, whose try holds the handler.
+        .try C0 C1 .catch nested.Failure C1 C2
+        .try C0 C2 .catch nested.Failure C2 C3
+    C0: ldstr    "first"
+        newobj   void nested.Failure::new(reflect.core.String?)
+        throw
+    C1: pop
+        ldstr    "three"
+        newobj   void nested.Failure::new(reflect.core.String?)
+        throw
+    C2: stloc    caught
+        ldstr    "outer"
+        ldloc    caught
+        call     static void nested.App::show(reflect.core.String, reflect.core.Throwable)
+        leave    C3
+    C3:
+        // A try in a handler: its handler leaves to the rest of the outer handler.
+        .try D0 D1 .catch nested.Failure D1 D5
+        .try D2 D3 .catch nested.Failure D3 D4
+    D0: ldstr    "outside"
+        newobj   void nested.Failure::new(reflect.core.String?)
+        throw
+    D1: pop
+    D2: ldstr    "four"
+        newobj   void nested.Failure::new(reflect.core.String?)
+        throw
+    D3: stloc    caught
+        ldstr    "handler"
+        ldloc    caught
+        call     static void nested.App::show(reflect.core.String, reflect.core.Throwable)
+        leave    D4
+    D4: ldstr    "back in the outer handler"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        leave    D5
+    D5: ret
+    }
+    // Prints where an exception was caught, then its text.
+    .method static void show(reflect.core.String where, reflect.core.Throwable exception) {
+        ldarg    where
+        ldstr    " "
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        ldarg    exception
+        callvirt reflect.core.String reflect.core.Object::toString()
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}
