@@ -819,33 +819,87 @@ pass. Tag `v0.0.7`.
 
 **Design.**
 
-- `throw`, `rethrow`, `leave` and `endfinally`. Exception regions are searched innermost first in
-  each frame (BC-18, VM-06), and `finally` runs on every exit from its `try` (EXC-07).
+- The stub `reflect.core` declares the exception classes (Q112). `Throwable` has the fields
+  `message` (`String?`) and `cause` (`Throwable?`), which only its constructors `new()`,
+  `new(String?)` and `new(String?, Throwable?)` set, and `getMessage()`, `getCause()` and
+  `toString()`, which gives the qualified name of the run-time type, then `": "` and the message
+  when there is one. `Exception`, `RuntimeException`, `Error` and `ExceptionInInitializerError` have
+  the same constructors, and the others `new()` and `new(String?)`. `NullPointerException`,
+  `ArithmeticException`, `IndexOutOfBoundsException`, `NegativeArraySizeException` and
+  `ClassCastException` extend `RuntimeException`; `ExceptionInInitializerError`, `TypeLoadError`,
+  `AbstractMemberError`, `StackOverflowError` and `OutOfMemoryError` extend `Error` (EXC-01). The
+  stub `reflect.io` declares `IOException`, which `Console.write` throws, under
+  `reflect.core.Exception`.
 - A Java exception carries the Reflect `Throwable` through the Java frames of the interpreter
-  (BOOT-04).
-- VM0 raises the exceptions of EXC-05 that the R0 subset can produce: `NullPointerException`,
-  `ArithmeticException`, `IndexOutOfBoundsException`, `ClassCastException`,
-  `ExceptionInInitializerError` and `TypeLoadError`. The JVM's `StackOverflowError` and
-  `OutOfMemoryError` become the Reflect ones (BOOT-04). These exceptions replace the stops of
-  v0.0.5.
-- The first use of a class whose static initializer fails throws `ExceptionInInitializerError`;
-  every later use throws a new one with the same cause (VM-07, MEM-06).
-- A stack trace is recorded at construction as pairs of method and offset, and decoded through
-  the DEBUG line table only when printed (EXC-06, VM-21). An uncaught exception prints its trace
-  to standard error, and VM0 exits with code 1.
+  (BOOT-04). `throw` throws the object on the stack, or `NullPointerException` for null.
+- The search is one pass (BC-18, VM-06, Q115): VM0 takes the first region of the frame, in the
+  order of BC-18, whose `try` holds the instruction where the exception occurs and that is a
+  `finally`, or a `catch` of a supertype of the exception's run-time type. A `catch` handler starts
+  with the exception on the stack, a `finally` handler with an empty stack, and its `endfinally`
+  resumes the search at the next region. Without such a region, the exception leaves the frame, and
+  the caller searches from its call, so a `finally` runs even when nothing catches the exception
+  (EXC-07). An exception in a handler replaces the exception or the `leave` that the handler runs
+  for. A catch type links when an exception first reaches its region (VM-16); a failure is a
+  `TypeLoadError` that replaces the exception, and the search goes on at the next region.
+- Control at the bounds of regions follows CIL (Q116). It leaves a `try` or a `catch` handler only
+  by `leave`, `throw`, `rethrow` or an exception, and a `finally` handler only by `endfinally`,
+  `throw` or an exception; a handler starts only through its region, and `ret` stands outside every
+  `try` and handler. `leave` empties the stack, runs innermost first the `finally` handler of each
+  region whose `try` holds the `leave` but not its target, then goes to the target. `endfinally`
+  empties the stack and resumes the `leave` or the exception that started its handler. `rethrow`
+  throws again the exception of the innermost `catch` handler that holds it. The verifier checks
+  these rules (BC-07); VM0 stops with exit code 2 when it meets an `endfinally` outside a running
+  `finally` handler, a `rethrow` outside a `catch` handler that caught an exception, a `leave` out
+  of a running `finally` handler, a `ret` in a `try` or a handler, or a `throw` of a value that is
+  not a `Throwable` (Q89).
+- `Runtime.exit` ends the run at the call: no `finally` runs, and no `catch` sees it (Q114).
+- VM0 raises the exceptions of EXC-05 that the R0 subset can produce where it stopped with a
+  fault: `NullPointerException`, `ArithmeticException`, `IndexOutOfBoundsException`,
+  `NegativeArraySizeException`, `ClassCastException`, `TypeLoadError` and `AbstractMemberError`,
+  and `reflect.io.IOException`. It makes each with `new(String?)` and its message (Q112), and needs
+  these classes and constructors as it needs `reflect.core.Object`: without one, it cannot run the
+  module and stops with exit code 2. A type whose load fails is not kept, so each later use loads it
+  again and fails again, as each later resolution fails on the JVM (JVMS §5.4.3), and an
+  instruction whose link fails links again at its next execution.
+- A JVM `OutOfMemoryError` in an instruction becomes the Reflect `OutOfMemoryError`; one that VM0
+  cannot make reaches the caller of `Vm.run` (Q118).
+- VM0 counts its frames, natives included, and a call that would make more than 200,000 throws
+  `StackOverflowError` at the call, as the limit on the VM stack of VM-20, so an overflow occurs at
+  the same depth on every run, where VM0 has room to make the exception (Q118). The JVM's
+  `StackOverflowError`, which the limit keeps out of reach, stays the fault of Q94.
+- A class whose initializer ends with an exception or an error becomes failed, with it as its cause
+  (VM-07, MEM-06, Q119). The first use gets an `ExceptionInInitializerError`, which VM0 makes with
+  `new(String?, Throwable?)` and the text of the cause as its message, or the error unchanged
+  (Q102); every later use gets a new `ExceptionInInitializerError` with the same cause, after an
+  error too. A class whose base class fails becomes failed with the cause of its base, and its first
+  use gets what the base threw (JLS §12.4.2).
+- A stack trace is recorded at construction (EXC-06, VM-21, Q117): `newobj` of a class that extends
+  `reflect.core.Throwable` records the frames from its own outward, at most 1,024, each as the
+  method and the code offset of its current instruction, which the reader keeps; a native that runs
+  is a frame without an offset. VM0 records the frames of the exceptions that it raises at the
+  instruction that raises them. An uncaught exception prints to standard error its text, the
+  qualified name of its run-time type, then `": "` and its `message` field when that is not null;
+  then one line per frame, `\tat m.App::main(m/App.rfl:12)` with the file and line of the DEBUG
+  entry that holds the offset, `\tat m.App::main(offset 7)` without one, or
+  `\tat reflect.core.String::charAt(native)`; then each cause after `Caused by: `, in the same form
+  (MOD-09). VM0 reads the fields, so no Reflect code runs after the exception leaves `main`, and it
+  exits with code 1.
+- `expect-throws` names the exact type of the uncaught exception; a subtype does not match (TST-01,
+  Q113).
 
 **Commits.**
 
-1. The exception classes of the stub `reflect.core`: `Throwable`, `Exception`,
-   `RuntimeException`, `Error`, and the subset above.
-2. `throw`, the uncaught path, and `expect-throws` with real exceptions.
-3. `catch` regions and `leave`; nested regions and `rethrow`.
-4. `finally` regions and `endfinally`: exits by `leave` and by an exception, and an exception
-   thrown inside `finally`.
-5. The exceptions that VM0 raises, one test each.
-6. Stack overflow, tested with unbounded recursion.
-7. Initializer failure and `ExceptionInInitializerError`, with the state failed of VM-07.
-8. Stack traces with line numbers, and with offsets only when DEBUG is absent (VM-21).
+1. The exception classes of the stub `reflect.core`, and `IOException` of the stub `reflect.io`
+   (Q112).
+2. `throw`, the uncaught path, and `expect-throws` with real exceptions (Q113).
+3. `catch` regions and `leave`; nested regions and `rethrow` (Q115, Q116).
+4. `finally` regions and `endfinally`: exits by `leave` and by an exception, an exception thrown
+   inside `finally`, and `Runtime.exit` inside a `try` (Q114, Q115, Q116).
+5. The exceptions that VM0 raises, one test each, with `OutOfMemoryError`, and a type whose load
+   fails at each use (Q112, Q118).
+6. The limit of frames and `StackOverflowError`, tested with unbounded recursion (Q118).
+7. Initializer failure and `ExceptionInInitializerError`, with the state failed of VM-07 (Q119).
+8. Stack traces with line numbers, and with offsets only when DEBUG is absent (VM-21, Q117).
 
 **Exit check.** The programs in `run/exceptions/` pass, and the `expect-throws` tests of earlier
 stages still pass. Tag `v0.0.8`.

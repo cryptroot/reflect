@@ -13,7 +13,7 @@ log is [../sketchpad.md](../sketchpad.md).
 
 | Stage | Content | Status |
 |---|---|---|
-| plan | README and this sketchpad | written 2026-10-19; Q45 to Q56 answered 2026-10-19; Q57 to Q62 asked 2026-10-19 and answered 2026-10-20; Q63 to Q71 asked and answered 2026-10-20; Q72 to Q74 asked and answered 2026-10-21; Q75 to Q79 asked and answered 2026-10-22; Q80 to Q86 asked and answered 2026-10-23; Q87 to Q92 asked and answered 2026-10-23; Q93 and Q94 asked and answered 2026-10-23; Q95 to Q105 asked and answered 2026-10-27; Q106 to Q111 asked and answered 2026-11-10 |
+| plan | README and this sketchpad | written 2026-10-19; Q45 to Q56 answered 2026-10-19; Q57 to Q62 asked 2026-10-19 and answered 2026-10-20; Q63 to Q71 asked and answered 2026-10-20; Q72 to Q74 asked and answered 2026-10-21; Q75 to Q79 asked and answered 2026-10-22; Q80 to Q86 asked and answered 2026-10-23; Q87 to Q92 asked and answered 2026-10-23; Q93 and Q94 asked and answered 2026-10-23; Q95 to Q105 asked and answered 2026-10-27; Q106 to Q111 asked and answered 2026-11-10; Q112 to Q119 asked and answered 2026-11-12 |
 | v0.0.0 | Docker environment, skeleton, Lean in Docker | done; Linux, PowerShell 7 and native Windows checks pass (D.3); tag `v0.0.0` on `7039022`, 2026-10-20 |
 | v0.0.1 | encoding tables, constants, document test | done; `all` passes on Windows and Linux (D.4); tag `v0.0.1`, 2026-10-20 |
 | v0.0.2 | model, writer, reader | done; `all` passes with 132 tests, 0 failures; tag `v0.0.2`, 2026-10-22 |
@@ -67,6 +67,11 @@ These follow from the plan. Each is made in the stage named, or when its questio
 | [bytecode.md](../bytecode.md) §3.1, BC-08, §8.1, BC-25 | the `Constant` of an enum and its text (Q109) | done in v0.0.7 |
 | [type-system.md](../type-system.md) EXC-05, TYP-03, MEM-07, NUM-05 | `NegativeArraySizeException` (Q106), unboxing to the exact type (Q107), `Object.equals` and the comparison of strings (Q110) | done in v0.0.7, with the negative length in NUL-07 |
 | [testing.md](../testing.md) TST-01 | the `args` directive (Q111) | done in v0.0.7 |
+| [type-system.md](../type-system.md) EXC-05, EXC-07, MEM-06 | the exceptions that VM0 raises (Q112), `Runtime.exit` and `finally` (Q114), no exit from a `finally` block (Q116), and later uses of a failed class (Q119) | in v0.0.8 |
+| [bytecode.md](../bytecode.md) BC-04, BC-14, BC-18 | `throw`, `rethrow`, `leave` and `endfinally`, the search of regions, and control at their bounds (Q115, Q116) | in v0.0.8 |
+| [vm.md](../vm.md) VM-06, VM-07, VM-20, VM-21 | the search (Q115), the state failed (Q119), the limit of frames (Q118) and the traces of VM0 (Q117) | in v0.0.8 |
+| [bootstrapping.md](../bootstrapping.md) BOOT-04 | the limit of frames in place of the JVM's `StackOverflowError` (Q118) | in v0.0.8 |
+| [testing.md](../testing.md) TST-01 | `expect-throws` names the exact type (Q113) | in v0.0.8 |
 
 ### A.2 Inconsistencies found while planning
 
@@ -127,11 +132,12 @@ These follow from the plan. Each is made in the stage named, or when its questio
 20. README §6.2 makes the argument of `Runtime.exit` the exit code, but no rule says whether the
     `finally` regions of EXC-07 run before the program ends, nor the collection and finalizers of
     MOD-09. VM0 ends the run at the call, as Java's `System.exit` and .NET's `Environment.Exit` skip
-    `finally` blocks. Settle with `finally` in v0.0.8. Found 2026-10-24 in v0.0.5.
+    `finally` blocks. Settle with `finally` in v0.0.8. Found 2026-10-24 in v0.0.5. Settled
+    2026-11-12 with Q114: the run ends at the call, and no `finally` runs.
 21. TST-01 compares the type of an uncaught exception with `expect-throws`, but does not say whether
     a subtype of the type named matches, as `catch` does. The faults of v0.0.5 have no hierarchy, so
     `test` compares qualified names. Settle with the exception classes in v0.0.8. Found 2026-10-24 in
-    v0.0.5.
+    v0.0.5. Settled 2026-11-12 with Q113: the exact type.
 22. No rule says what a class with base 0 extends, and `TypeDef.base` holds one type, so an
     interface has no way to state the interfaces that it extends, although the grammar gives
     `extends` to every kind. Found 2026-10-27 while v0.0.6 was planned. Settled 2026-10-27 with Q96.
@@ -165,7 +171,8 @@ These follow from the plan. Each is made in the stage named, or when its questio
 30. README §7.9 lists the exceptions of EXC-05 that VM0 raises from v0.0.8, which commit 1 of v0.0.8
     adds to the stub `reflect.core`, but the list leaves out `AbstractMemberError` (Q101) and
     `NegativeArraySizeException` (Q106), which VM0 raises as faults since v0.0.6 and v0.0.7. Settle
-    when v0.0.8 is planned. Found 2026-11-11 in v0.0.7.
+    when v0.0.8 is planned. Found 2026-11-11 in v0.0.7. Settled 2026-11-12 with Q112: the stubs
+    declare both, and `reflect.io.IOException`, which `Console.write` throws.
 31. BC-03 makes `CLASS` name a reference type and `VALUETYPE` a value type, which the writer and the
     reader check for a type of the module, but no rule checks it for a type of another module. VM0
     reads the `TypeDef` row of a `VALUETYPE` type of another module for the storage of a field or a
@@ -174,6 +181,14 @@ These follow from the plan. Each is made in the stage named, or when its questio
     The CLR throws `TypeLoadException` for such a signature when it loads the type. Settle before
     v0.1, with item 27: a `TypeLoadError` when VM0 meets a type of another module of the other kind.
     Found 2026-11-11 in v0.0.7.
+32. BC-04 names `leave`, `endfinally` and `rethrow` but does not say what they do, and no rule says
+    how control enters and leaves a `try` or a handler, so neither VM0 nor `rflc0` knows whether a
+    `ret` may stand in a `try`, or a `leave` leave a `finally` handler. Found 2026-11-12 while
+    v0.0.8 was planned. Settled 2026-11-12 with Q116: CIL's rules.
+33. README §7.9 maps the JVM's `StackOverflowError` to the Reflect one, but the JVM can throw it
+    inside VM0's own code, such as the linking of a type, which it would leave half done, and the
+    depth of an overflow changes with the JIT (D.6). Found 2026-11-12 while v0.0.8 was planned.
+    Settled 2026-11-12 with Q118: a limit of 200,000 frames.
 
 ## B. Questions and answers
 
@@ -942,6 +957,132 @@ so an argument is not empty and holds no space, and without the directive `main`
 and `vm0 run` pass them as a `reflect.core.String[]`. Alternative: several `// args:` lines, one
 argument each, so an argument may hold spaces or be empty. **Answer:** 2026-11-10: Accepted as
 recommended.
+
+### B.13 Batch 17: the v0.0.8 exceptions (asked and answered 2026-11-12)
+
+Found while v0.0.8 was planned. Q112 settles A.2 item 30, Q113 item 21, Q114 item 20, Q116 item 32
+and Q118 item 33.
+
+**Q112 (EXC-01, EXC-05, Q101, Q106; README §7.9; A.2 item 30). The exception classes of the
+stubs.** README §7.9 lists `Throwable`, `Exception`, `RuntimeException`, `Error` and six exceptions
+that VM0 raises, but VM0 also raises `AbstractMemberError` (Q101) and `NegativeArraySizeException`
+(Q106), `Console.write` raises `reflect.io.IOException`, and no rule names their members.
+*Recommendation:* the stub `reflect.core` declares `Throwable` with the fields `message` (`String?`)
+and `cause` (`Throwable?`), which only its constructors `new()`, `new(String?)` and
+`new(String?, Throwable?)` set, and `getMessage()`, `getCause()` and `toString()`, which gives the
+qualified name of the run-time type, then `": "` and the message when there is one, as Java's does.
+`Exception`, `RuntimeException`, `Error` and `ExceptionInInitializerError` have the same
+constructors, and the others `new()` and `new(String?)`. `NullPointerException`,
+`ArithmeticException`, `IndexOutOfBoundsException`, `NegativeArraySizeException` and
+`ClassCastException` extend `RuntimeException`, and `ExceptionInInitializerError`, `TypeLoadError`,
+`AbstractMemberError`, `StackOverflowError` and `OutOfMemoryError` extend `Error`: the hierarchy of
+EXC-01 without Java's intermediate classes, such as `LinkageError`. The stub `reflect.io` declares
+`IOException` under `reflect.core.Exception`. VM0 makes each exception that it raises with
+`new(String?)` and its message, and an `ExceptionInInitializerError` with
+`new(String?, Throwable?)`, whose message is the text of the cause, as Java's `Throwable(Throwable)`
+gives it, so the first line still names the failure, as in v0.0.6. VM0 needs these classes and
+constructors as it needs `reflect.core.Object`; without one, it cannot run the module and stops with
+exit code 2 (Q89).
+Alternatives: Java's intermediate classes too (`LinkageError`, `VirtualMachineError`); or an
+`ExceptionInInitializerError` without a message, as Java's has. **Answer:** 2026-11-12: Accepted as
+recommended.
+
+**Q113 (TST-01; A.2 item 21). `expect-throws` and subtypes.** TST-01 compares the qualified name of
+the type of the uncaught exception with `expect-throws`, and from v0.0.8 exceptions have a
+hierarchy, in which a `catch` matches subtypes. *Recommendation:* the names are equal, as TST-01
+states: a subtype does not match, so a test names the exact type that the program throws, and a VM
+that raises a subtype fails the test. Alternative: a subtype matches, as a `catch` does.
+**Answer:** 2026-11-12: Accepted as recommended.
+
+**Q114 (EXC-07, MOD-09; README §6.2; A.2 item 20). `Runtime.exit` and `finally`.**
+*Recommendation:* `Runtime.exit` ends the run at the call: no `finally` region runs and no `catch`
+region sees it, as Java's `System.exit` and .NET's `Environment.Exit` give. EXC-07 covers the exits
+from a `try`, and here the run ends instead. Alternative: the `finally` regions run on the way out,
+as with Python's `sys.exit`, which raises `SystemExit`. **Answer:** 2026-11-12: Accepted as
+recommended.
+
+**Q115 (BC-18, VM-06, VM-16, EXC-07). How VM0 searches the regions.** *Recommendation:* one pass,
+as the JVM gives. VM0 searches the regions of the frame in the order of BC-18, and takes the first
+whose `try` holds the instruction where the exception occurs and that is a `finally`, or a `catch`
+of a supertype of the run-time type of the exception. A `catch` handler starts with the exception on
+the stack; a `finally` handler starts with an empty stack, and its `endfinally` resumes the search
+at the next region. Without such a region, the exception leaves the frame, and the caller searches
+from its call instruction, so a `finally` runs even when nothing catches the exception, as in Java
+(EXC-07). An exception in a handler replaces the exception or the `leave` that the handler runs for,
+as in Java and C#. A catch type links when an exception first reaches its region (VM-16); if the
+link fails, a `TypeLoadError` replaces the exception, and the search goes on at the next region.
+Alternative: two passes, as CIL gives: the first finds the `catch`, and the second runs the
+`finally` handlers before it, so without a `catch` no `finally` runs, as in .NET. **Answer:**
+2026-11-12: Accepted as recommended.
+
+**Q116 (BC-04, BC-07, BC-14, BC-18, EXC-07; A.2 item 32). Control at the bounds of regions.** No
+rule says how control enters and leaves a `try` or a handler, and BC-04 does not say what `leave`,
+`endfinally` and `rethrow` do. *Recommendation:* CIL's rules (ECMA-335 I.12.4.2.8). Control leaves a
+`try` or a `catch` handler only by `leave`, `throw`, `rethrow` or an exception, and a `finally`
+handler only by `endfinally`, `throw` or an exception; a handler starts only through its region,
+and `ret` stands outside every `try` and handler. `leave` empties the stack, runs innermost first
+the `finally` handler of each region whose `try` holds the `leave` but not its target, and then goes
+to the target. `endfinally` empties the stack and resumes the `leave` or the exception that started
+its handler. `rethrow` throws again the exception of the innermost `catch` handler that holds it.
+`throw` of null throws `NullPointerException`, as the JVM's `athrow` does. No `leave` leaves a
+`finally` handler, so in source `return`, `break` and `continue` cannot leave a `finally` block, as
+C# rejects them (CS0157); this binds `rflc0` in v0.1. The verifier checks the rules (BC-07, v0.7);
+until then VM0 stops with exit code 2 (Q89) when it meets an `endfinally` outside a running
+`finally` handler, a `rethrow` outside a `catch` handler that caught an exception, a `leave` out of
+a running `finally` handler, a `ret` in a `try` or a handler, or a `throw` of a value that is not a
+`Throwable`. Alternatives: Java's semantics, in which a `leave` may leave a `finally` handler and
+discards what the handler runs for (JLS §14.20.2); or a `ret` in a `try` runs the `finally` handlers
+that it leaves, as a `leave` to the end of the method would. **Answer:** 2026-11-12: Accepted as
+recommended.
+
+**Q117 (VM-21, EXC-06, MOD-09, Q89). Stack traces of VM0.** *Recommendation:* `newobj` of a class
+that extends `reflect.core.Throwable` records the frames from its own outward, at most 1,024, as
+HotSpot's default `MaxJavaStackTraceDepth`; a frame is the method and the code offset of its current
+instruction, which the reader keeps for each instruction, and a native that runs is a frame without
+an offset. VM0 records the frames of the exceptions that it raises in the same way. An uncaught
+exception prints its text, then one line per frame, then each cause after `Caused by: ` in the same
+form, as Java prints them. A frame shows the file and line of the DEBUG entry that holds its offset,
+or else the offset (VM-21), or `native`. The text is the qualified name of the run-time type, then
+`": "` and the `message` field when it is not null (Q89); VM0 reads the fields, so no Reflect code
+runs after the exception leaves `main`:
+
+```text
+reflect.core.ExceptionInInitializerError: reflect.core.ArithmeticException: division by zero
+	at m.App::main(m/App.rfl:12)
+Caused by: reflect.core.ArithmeticException: division by zero
+	at m.Broken::static(offset 7)
+	at m.App::main(m/App.rfl:12)
+```
+
+Alternatives: the index of the instruction in place of the offset, as VM0's other messages give it;
+or a native that the constructors of `Throwable` call, as Java's `fillInStackTrace`. **Answer:**
+2026-11-12: Accepted as recommended.
+
+**Q118 (BOOT-04, VM-20, VM-21, Q93, Q94; A.2 item 33). `StackOverflowError` and
+`OutOfMemoryError`.** README §7.9 maps the JVM's errors to the Reflect ones. The JVM's
+`StackOverflowError` can occur inside VM0's own code, such as the linking of a type, which it then
+leaves half done, and its depth changes with the JIT: the stack of 256 MiB holds 860,000 calls with
+`-Xint` and 1,416,000 with the default JIT (D.6), so a recursion of 1,000,000 calls overflows on
+some runs only. *Recommendation:* VM0 counts its frames, natives included, and a call that would
+make more than 200,000 throws `StackOverflowError` at the call, as the limit on the VM stack of
+VM-20 does, so an overflow occurs at the same depth on every run, at a call, where VM0 has room to
+make the exception. D.6 measured about 310 bytes per call with `-Xint`, so 200,000 frames need
+about 60 MiB and leave room for frames four times as large, such as natives that call back;
+`run/core/deep.rfla` needs 100,002 frames. The JVM's `StackOverflowError`, which the limit keeps out
+of reach, stays the fault of Q94 at the bottom of the thread. A JVM `OutOfMemoryError` in an
+instruction, such as `newarr` of 2^31 − 1 longs, becomes the Reflect `OutOfMemoryError`, which VM0
+makes as it makes its other exceptions, and one that VM0 cannot make reaches the caller of
+`Vm.run`, as now. Alternative: each frame of VM0 maps the JVM's `StackOverflowError`, as README
+§7.9 states, with an instance made before `main` runs (VM-21). **Answer:** 2026-11-12: Accepted as
+recommended.
+
+**Q119 (VM-07, MEM-06, Q102). The state failed of a class.** *Recommendation:* a class whose
+initializer ends with an exception or an error becomes failed, with that exception or error as its
+cause. The first use gets an `ExceptionInInitializerError` with that cause, or the error unchanged
+(Q102), and every later use a new `ExceptionInInitializerError` with the same cause, after an error
+too, as VM-07 states. A class whose base class fails becomes failed with the cause of its base, and
+its first use gets what the initialization of the base threw (JLS §12.4.2, step 7). Alternative: a
+later use after an error throws that error again. **Answer:** 2026-11-12: Accepted as recommended.
 
 <!-- questions:end -->
 
