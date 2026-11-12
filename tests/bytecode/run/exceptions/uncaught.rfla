@@ -1,0 +1,34 @@
+// expect-output: before
+// expect-throws: uncaught.Failure
+.module uncaught 0.0.0
+.main uncaught.App
+.requires reflect.core
+.requires reflect.io
+
+// throw throws the Throwable on the stack (BC-04). Nothing catches it, so it leaves fail and main, and ends the run: VM0
+// prints its text to standard error and exits with 1 (Q89). expect-throws names its exact type, a subclass of
+// RuntimeException (TST-01, Q113).
+.class public uncaught.Failure extends reflect.core.RuntimeException {
+    .method public void new(reflect.core.String? message) {
+        ldarg    0
+        ldarg    message
+        call     void reflect.core.RuntimeException::new(reflect.core.String?)
+        ret
+    }
+}
+
+.class public final uncaught.App {
+    .method public static void main(reflect.core.String[] args) {
+        ldstr    "before"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        call     static void uncaught.App::fail()
+        ldstr    "after"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+    .method static void fail() {
+        ldstr    "boom"
+        newobj   void uncaught.Failure::new(reflect.core.String?)
+        throw
+    }
+}

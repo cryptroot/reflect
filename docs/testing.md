@@ -19,7 +19,8 @@ fuzzing against the Lean model, and examples.md itself. Conventions:
 
 ## 2. Conformance tests
 
-- **TST-01 [Decided, details Proposed; comparisons Decided, Q90; `args` Decided, Q111]** A test is a
+- **TST-01 [Decided, details Proposed; comparisons Decided, Q90; `args` Decided, Q111;
+  `expect-throws` Decided, Q113]** A test is a
   source file whose leading comments state the expectations (ex §12.1):
 
   | Directive | Meaning |
@@ -42,9 +43,10 @@ fuzzing against the Lean model, and examples.md itself. Conventions:
   prints nothing. The low 8 bits of the exit code, as Linux gives them, must equal `expect-exit`, a
   number from 0 to 255, or else 1 with `expect-throws` and 0 without it. The qualified name of the
   type of the uncaught exception must equal `expect-throws`, so a test without `expect-throws`
-  throws none. Standard error is not compared (Q90). A test holds at most one `args`, whose words,
-  which spaces separate, are the arguments of `main`, so an argument is neither empty nor holds a
-  space; without it, `main` gets none (Q111).
+  throws none, and a subtype of the type that a test names does not match, though a `catch` of the
+  type catches it (Q113). Standard error is not compared (Q90). A test holds at most one `args`,
+  whose words, which spaces separate, are the arguments of `main`, so an argument is neither empty
+  nor holds a space; without it, `main` gets none (Q111).
 
   ```reflect
   // file: tests/lang/nullability/cast-null.rfl

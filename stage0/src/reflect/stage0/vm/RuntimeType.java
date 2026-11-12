@@ -183,8 +183,8 @@ final class RuntimeType {
      * initializer. Every later request, one from that initializer included, proceeds and sees the values
      * that the fields hold. With one thread, the states running and done behave alike, and until v0.0.8 a
      * failure ends the run, so the type records only that its initialization has started. Until then, a
-     * fault that is an exception ends the initializer as ExceptionInInitializerError, with the fault as its
-     * message, and an error ends it unchanged (Q102).
+     * fault or a thrown exception that is an exception ends the initializer as ExceptionInInitializerError,
+     * with its text as the message, and an error ends it unchanged (Q102).
      */
     void initialize(Vm vm) {
         if (started) {
@@ -203,6 +203,11 @@ final class RuntimeType {
                     throw fault;
                 }
                 throw new Fault(Fault.EXCEPTION_IN_INITIALIZER_ERROR, fault.type() + ": " + fault.getMessage());
+            } catch (Thrown thrown) {
+                if (vm.isError(thrown.exception())) {
+                    throw thrown;
+                }
+                throw new Fault(Fault.EXCEPTION_IN_INITIALIZER_ERROR, vm.describe(thrown.exception()));
             }
         }
     }

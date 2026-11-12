@@ -610,6 +610,19 @@ final class Interpreter {
                     case Opcode.RET -> {
                         return method.returnsValue() ? stack[--sp] : null;
                     }
+                    // throw throws the Throwable on the stack, and NullPointerException for null (BC-04, BC-14, Q116). A
+                    // value that is no Throwable is code that a verifier would reject (BC-07).
+                    case Opcode.THROW -> {
+                        Object value = reference(stack[--sp], method, pc);
+                        if (value == null) {
+                            throw new Fault(Fault.NULL_POINTER_EXCEPTION, "throw: the exception is null");
+                        }
+                        if (!(value instanceof Instance exception) || !vm.isThrowable(exception)) {
+                            throw new Stop(where(method, pc) + ": the code is invalid: throw takes a"
+                                    + " reflect.core.Throwable, not a " + vm.typeOf(value).name());
+                        }
+                        throw new Thrown(exception);
+                    }
                     default -> throw new Stop(where(method, pc) + ": " + unsupported(instruction.opcode()));
                 }
                 pc++;

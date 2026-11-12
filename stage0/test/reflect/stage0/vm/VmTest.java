@@ -321,12 +321,17 @@ public final class VmTest {
 
     @Test
     public static void aFaultOfAStaticInitializer() throws Exception {
-        // Until v0.0.8, a fault that is an exception ends the initializer as ExceptionInInitializerError, with
-        // the fault as its message; an error, and Runtime.exit, end it unchanged (Q102).
+        // Until v0.0.8, a fault or a thrown exception that is an exception ends the initializer as
+        // ExceptionInInitializerError, with its text as the message; an error, and Runtime.exit, end it unchanged (Q102).
         String use = "        ldstr \"before\"\n" + PRINTLN + "        ldsfld int m.B::x\n        pop\n        ret\n";
         String eiie = "reflect.core.ExceptionInInitializerError";
         assertEquals(new Run(1, eiie, "before\n", eiie + ": " + ARITHMETIC_EXCEPTION + ": division by zero\n"),
                 run(program(use, "") + initializer("        ldc.i4 1\n        ldc.i4 0\n        div.i32\n        pop\n")));
+        String boom = "        ldstr \"boom\"\n        newobj void reflect.core.%s::new(reflect.core.String?)\n        throw\n";
+        assertEquals(new Run(1, eiie, "before\n", eiie + ": reflect.core.RuntimeException: boom\n"),
+                run(program(use, "") + initializer(boom.formatted("RuntimeException"))));
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "before\n", TYPE_LOAD_ERROR + ": boom\n"),
+                run(program(use, "") + initializer(boom.formatted("TypeLoadError"))));
         assertEquals(new Run(1, eiie, "before\n", eiie + ": reflect.io.IOException: VM0 writes to file descriptors 1 and"
                 + " 2 only, not 3\n"), run(program(use, "") + initializer("        ldc.i4 3\n        ldstr \"x\"\n"
                 + "        call static void reflect.io.Console::write(int, reflect.core.String)\n")));
@@ -968,6 +973,58 @@ public final class VmTest {
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": m.App needs reflect.core.Object, which the module"
                 + " graph does not hold\n"), new Run(result.exitCode(), result.uncaught(), out.toString(StandardCharsets.UTF_8),
                 err.toString(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    public static void anExceptionThatNothingCatchesEndsTheRun() throws Exception {
+        // The exception leaves each frame, and the run ends with exit code 1. VM0 prints the text of the exception, the
+        // qualified name of its run-time type, then ": " and its message when there is one, and gives the exact type as
+        // the uncaught one (Q89, Q112, Q113).
+        String fail = "    .method static void fail(reflect.core.Throwable exception) {\n        ldarg 0\n        throw\n"
+                + "    }\n";
+        String call = "        call static void m.App::fail(reflect.core.Throwable)\n";
+        String failure = ".class public m.Failure extends reflect.core.RuntimeException {\n"
+                + "    .method public void new(reflect.core.String? message) {\n        ldarg 0\n        ldarg message\n"
+                + "        call void reflect.core.RuntimeException::new(reflect.core.String?)\n        ret\n    }\n}\n";
+        assertEquals(new Run(1, "m.Failure", "before\n", "m.Failure: boom\n"), run(program("        ldstr \"before\"\n"
+                + PRINTLN + "        ldstr \"boom\"\n        newobj void m.Failure::new(reflect.core.String?)\n" + call
+                + "        ldstr \"after\"\n" + PRINTLN + "        ret\n", fail) + failure));
+        assertEquals(new Run(1, "reflect.core.Error", "", "reflect.core.Error\n"), run(program(
+                "        newobj void reflect.core.Error::new()\n" + call + "        ret\n", fail)));
+        // VM0 reads the message from the field of reflect.core.Throwable, which it needs as it needs the class.
+        String core = Files.readString(Path.of("tests/bytecode/lib/reflect.core.rfla"))
+                .replace("    .field private final reflect.core.String? message\n",
+                        "    .field private final reflect.core.String? text\n")
+                .replace("reflect.core.Throwable::message", "reflect.core.Throwable::text");
+        assertEquals(new Run(2, null, "", "vm0: the module reflect.core defines no field reflect.core.String?"
+                + " reflect.core.Throwable::message, which VM0 reads\n"), run(program(
+                "        newobj void reflect.core.Error::new()\n" + call + "        ret\n", fail), null,
+                Map.of("reflect.core", core)));
+    }
+
+    @Test
+    public static void throwTakesAThrowable() throws Exception {
+        // throw of null throws NullPointerException (BC-14, Q116), until v0.0.8 makes it real a fault.
+        assertEquals(new Run(1, NULL_POINTER_EXCEPTION, "", NULL_POINTER_EXCEPTION + ": throw: the exception is null\n"),
+                run(program("        ldnull\n        throw\n", "")));
+        // Another value is code that a verifier would reject (BC-07), and VM0 stops (Q116).
+        String invalid = "vm0: m.App::main: instruction %d: the code is invalid: ";
+        String takes = invalid + "throw takes a reflect.core.Throwable, not a %s\n";
+        assertEquals(new Run(2, null, "", takes.formatted(1, "reflect.core.String")), run(program("        ldstr \"x\"\n"
+                + "        throw\n", "")));
+        assertEquals(new Run(2, null, "", takes.formatted(1, "reflect.core.Object")), run(program(
+                "        newobj void reflect.core.Object::new()\n        throw\n", "")));
+        assertEquals(new Run(2, null, "", takes.formatted(2, "reflect.core.Int32")), run(program("        ldc.i4 1\n"
+                + "        box int\n        throw\n", "")));
+        assertEquals(new Run(2, null, "", invalid.formatted(1) + "a number stands where a reference does\n"), run(program(
+                "        ldc.i4 1\n        throw\n", "")));
+        // VM0 needs reflect.core.Throwable as it needs reflect.core.Object (Q112).
+        String core = ".module reflect.core 0.0.0\n.exports reflect.core\n.class public reflect.core.Object {\n"
+                + "    .method public void new() {\n        ret\n    }\n}\n.class public final reflect.core.String {\n}\n"
+                + ".class public abstract reflect.core.Array {\n}\n";
+        assertEquals(new Run(2, null, "", "vm0: throw needs reflect.core.Throwable, which the module graph does not"
+                + " hold\n"), run(program("        newobj void reflect.core.Object::new()\n        throw\n", ""), null,
+                Map.of("reflect.core", core)));
     }
 
     // A module m whose main class m.App has this main and these other members.

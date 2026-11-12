@@ -1,0 +1,17 @@
+// expect-output: before
+// expect-throws: reflect.core.NullPointerException
+.module nullthrow 0.0.0
+.main nullthrow.App
+.requires reflect.core
+.requires reflect.io
+
+// throw of null throws NullPointerException, as the JVM's athrow does (BC-14, Q116).
+.class public final nullthrow.App {
+    .method public static void main(reflect.core.String[] args) {
+        .locals (reflect.core.RuntimeException? none)
+        ldstr    "before"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldloc    none
+        throw
+    }
+}

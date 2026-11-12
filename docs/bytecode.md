@@ -434,7 +434,8 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
 
 - **BC-04 [Proposed; encoding Decided, Q67, Q68; shift counts and NaN Decided, Q91, Q92; small
   fields Decided, Q104; `ldconst` Decided, Q98, Q109; arrays Decided, Q106; enums and boxes
-  Decided, Q107, Q108]** Opcodes are one byte; `0xFE` prefixes a second byte. Arithmetic is typed
+  Decided, Q107, Q108; `throw` Decided, Q116]** Opcodes are one byte; `0xFE` prefixes a second
+  byte. Arithmetic is typed
   like the JVM's, so the interpreter never inspects stack types; `boolean`, `byte`, `short` and
   `char` values widen to `i32` on the stack and narrow with `conv` on store, and unsigned values
   share the slots of their signed widths. A field of type `boolean`, `byte`, `ubyte`, `short`,
@@ -481,17 +482,19 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
   | value types | `C8`-`CF` | `box <tok>` (value → box, whose run-time type is the enum or the struct of the primitive that `<tok>` names, TYP-03, Q107); `unbox <tok>` (box of exactly that type → a copy of its value, never a reference into the box, DAT-09, Q107); `ldobj`, `stobj`, `cpobj`, `initobj <tok>`; `sizeof <tok>` → `i32` |
   | arrays | `D0`-`E7` | `newarr <tok>` (length → array of the element type that `<tok>` names, each element at its zero value, of an array type that extends `reflect.core.Array`, NUL-07, Q106); `ldlen` → `i32`; `ldelem.k`, or `ldelem <tok>` for structs and type parameters; `stelem.k`, `stelem <tok>`; `ldelema <tok>` |
   | calls | `E8`-`EF` | `call <tok>`; `call.recv <tok>`; `callvirt <tok>`; `call.svirt <tok>`; `call.constrained <tok> <tok>`; `ldrecv` → `Class<?>` |
-  | exceptions | `F0`-`F3` | `throw`; `rethrow` |
+  | exceptions | `F0`-`F3` | `throw` (`Throwable` →; throws it, or `NullPointerException` for null, Q116); `rethrow` |
   | checked arithmetic | `FE 00`-`FE 1F` | `add.ovf sub.ovf mul.ovf` over `i32 i64 u32 u64`; `div.ovf` and `neg.ovf` over `i32 i64`; overflow throws `ArithmeticException` (NUM-03) |
   | checked conversion | `FE 20`-`FE 3F` | `conv.ovf.<from>.<to>` where a value can fail to fit; throws `ArithmeticException` instead of wrapping or saturating |
   | references | `FE 40`-`FE 5F` | `ldind.k`, `stind.k`, `ldind <tok>`, `stind <tok>` through `ref` values and pointers |
   | unsafe only | `FE 60`-`FE 6F` | `localloc` (size → pointer); `ptradd <tok>`, `ptrdiff <tok>` (scaled by the element size); `conv.ptr.i64`, `conv.i64.ptr`; `syscall <n> <n>`, the call number and the argument count (UNS-04) |
   | reserved | `FF` | `breakpoint` for debuggers |
 
-- **BC-14 [Proposed; `call` Decided, Q100; array checks Decided, Q106; `unbox` Decided, Q107]**
+- **BC-14 [Proposed; `call` Decided, Q100; array checks Decided, Q106; `unbox` Decided, Q107;
+  `throw` Decided, Q116]**
   Checks performed by instructions: every dereference checks null (`NullPointerException`), and so
   does `call` of an instance method with its receiver, before the method runs, as the JVM's
-  `invokespecial` does (Q100); `ldelem`, `stelem` and `ldelema` then check the index against the
+  `invokespecial` does (Q100), and `throw` with its exception, as the JVM's `athrow` does (Q116);
+  `ldelem`, `stelem` and `ldelema` then check the index against the
   length of the array (`IndexOutOfBoundsException`), and `newarr` throws
   `NegativeArraySizeException` for a negative length, as the JVM does (Q106); `unbox` throws
   `ClassCastException` for a reference that is not a box of exactly its type (Q107); `stfld`,

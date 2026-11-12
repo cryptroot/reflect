@@ -203,6 +203,9 @@ public final class SuiteTest {
             write(root, "run/h.rfla", program("h", arithmetic + arithmetic, divide));
             // The qualified name, not the simple one.
             write(root, "run/i.rfla", program("i", "// expect-throws: ArithmeticException\n", divide));
+            // The exact type: a subtype does not match, though a catch of the type catches it (Q113).
+            write(root, "run/j.rfla", program("j", "// expect-throws: reflect.core.RuntimeException\n",
+                    "        newobj void reflect.core.ArithmeticException::new()\n        throw\n"));
             assertEquals(new Result(1, "FAIL " + root.resolve("format/a.rfla") + ": only a file in run/ holds an"
                     + " expect-throws\nPASS " + root.resolve("lib/reflect.core.rfla") + "\nPASS "
                     + root.resolve("lib/reflect.io.rfla") + "\nPASS " + root.resolve("run/b.rfla") + "\nFAIL "
@@ -214,8 +217,9 @@ public final class SuiteTest {
                     + root.resolve("run/g.rfla") + ": the exit code is 1, expected 3" + fault + "\nFAIL "
                     + root.resolve("run/h.rfla") + ": a file in run/ holds at most one expect-throws, not 2\nFAIL "
                     + root.resolve("run/i.rfla") + ": the uncaught exception is reflect.core.ArithmeticException, expected"
-                    + " ArithmeticException\n11 files, 8 failures\n" + report("ldc.i4", "div.i32", "ret")),
-                    test(root.toString()));
+                    + " ArithmeticException\nFAIL " + root.resolve("run/j.rfla") + ": the uncaught exception is"
+                    + " reflect.core.ArithmeticException, expected reflect.core.RuntimeException\n12 files, 9 failures\n"
+                    + report("ldarg", "ldc.i4", "div.i32", "call", "newobj", "ret", "throw")), test(root.toString()));
         } finally {
             delete(root);
         }

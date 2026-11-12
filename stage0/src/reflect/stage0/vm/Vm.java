@@ -68,8 +68,8 @@ public final class Vm {
     /**
      * Runs the main module with the modules of the source: the main class is mainClass, a qualified name
      * of GEN-12, or else that of the module (.main). main runs on a new thread with a stack of 256 MiB
-     * (Q93). The run exits with the result of int main, the argument of Runtime.exit, or 0; a Stop exits
-     * with 2 and a fault with 1 (Q89).
+     * (Q93). The run exits with the result of int main, the argument of Runtime.exit, or 0; an uncaught
+     * exception and a fault exit with 1, and a Stop with 2 (Q89).
      */
     public static Result run(ModuleData main, ModuleSource source, @Nullable String mainClass, List<String> args,
             PrintStream out, PrintStream err) {
@@ -89,17 +89,27 @@ public final class Vm {
 
     private Result start(ModuleData main, ModuleSource source, @Nullable String mainClass, List<String> args) {
         try {
-            Modules graph = resolve(main, source);
-            RuntimeMethod entry = entry(graph.main(), mainClass);
-            // main receives its arguments as a reflect.core.String[] (Q111).
-            ArrayInstance strings = array(new RuntimeType.Element(0, core("String", "main"), false)).allocate(args.size());
-            for (int i = 0; i < args.size(); i++) {
-                ((Object[]) strings.elements())[i] = args.get(i);
+            Thrown uncaught;
+            try {
+                Modules graph = resolve(main, source);
+                RuntimeMethod entry = entry(graph.main(), mainClass);
+                // main receives its arguments as a reflect.core.String[] (Q111).
+                ArrayInstance strings = array(new RuntimeType.Element(0, core("String", "main"), false))
+                        .allocate(args.size());
+                for (int i = 0; i < args.size(); i++) {
+                    ((Object[]) strings.elements())[i] = args.get(i);
+                }
+                // The call of main is a static call, an active use of the main class (VM-07).
+                entry.type().initialize(this);
+                Object value = Interpreter.invoke(this, entry, new Object[] {strings});
+                return result(value == null ? 0 : (Integer) value, null);
+            } catch (Thrown e) {
+                uncaught = e;
             }
-            // The call of main is a static call, an active use of the main class (VM-07).
-            entry.type().initialize(this);
-            Object value = Interpreter.invoke(this, entry, new Object[] {strings});
-            return result(value == null ? 0 : (Integer) value, null);
+            // An exception that leaves main ends the run with exit code 1 (Q89). VM0 reads its fields, so no Reflect
+            // code runs after it leaves main (Q117).
+            report(describe(uncaught.exception()));
+            return result(1, uncaught.exception().type().name());
         } catch (Exit e) {
             return result(e.code(), null);
         } catch (Stop e) {
@@ -213,6 +223,49 @@ public final class Vm {
                     + " does not hold");
         }
         return type(core, definition);
+    }
+
+    // A class of reflect.core that VM0 needs to throw exceptions (Q112), as it needs reflect.core.Object: without it, VM0
+    // cannot run the module.
+    private RuntimeType needed(String name, String user) {
+        @Nullable Modules graph = modules;
+        @Nullable RuntimeModule core = graph == null ? null : graph.named(CORE);
+        if (core == null || core.type(CORE + "." + name) == null) {
+            throw new Stop(user + " needs " + CORE + "." + name + ", which the module graph does not hold");
+        }
+        return core(name, user);
+    }
+
+    /** Whether an object is a reflect.core.Throwable, which throw takes (BC-04, Q116). */
+    boolean isThrowable(Instance object) {
+        return object.type().isSubtypeOf(needed("Throwable", "throw"));
+    }
+
+    /** Whether an exception is a reflect.core.Error, which a static initializer passes on unchanged (Q102). */
+    boolean isError(Instance exception) {
+        return exception.type().isSubtypeOf(needed("Error", "a static initializer"));
+    }
+
+    /**
+     * The text of an exception, as Throwable.toString gives it: the qualified name of its run-time type, then ": " and
+     * its message when that is not null (Q112). VM0 reads the field, so no Reflect code runs (Q117).
+     */
+    String describe(Instance exception) {
+        @Nullable Object message = exception.fields()[throwableField("reflect.core.String?", "message").slot()];
+        return exception.type().name() + (message == null ? "" : ": " + message);
+    }
+
+    // An instance field of reflect.core.Throwable that VM0 reads (Q112, Q117), which it needs as it needs the class.
+    private RuntimeField throwableField(String type, String name) {
+        RuntimeType throwable = needed("Throwable", "an exception");
+        String wanted = type + " " + throwable.name() + "::" + name;
+        for (FieldDef definition : throwable.definition().fields()) {
+            RuntimeField field = throwable.field(definition);
+            if (!field.isStatic() && field.name().equals(wanted)) {
+                return field;
+            }
+        }
+        throw new Stop("the module " + CORE + " defines no field " + wanted + ", which VM0 reads");
     }
 
     /**
