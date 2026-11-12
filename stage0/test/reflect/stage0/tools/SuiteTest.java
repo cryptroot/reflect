@@ -191,7 +191,7 @@ public final class SuiteTest {
             }
             String divide = "        ldc.i4 1\n        ldc.i4 0\n        div.i32\n        pop\n";
             String arithmetic = "// expect-throws: reflect.core.ArithmeticException\n";
-            String fault = ": reflect.core.ArithmeticException: division by zero";
+            String text = ": reflect.core.ArithmeticException: division by zero";
             write(root, "format/a.rfla", arithmetic + ".module a 0.0.0\n");
             write(root, "run/b.rfla", program("b", arithmetic, divide));
             write(root, "run/c.rfla", program("c", "", divide));
@@ -209,17 +209,17 @@ public final class SuiteTest {
             assertEquals(new Result(1, "FAIL " + root.resolve("format/a.rfla") + ": only a file in run/ holds an"
                     + " expect-throws\nPASS " + root.resolve("lib/reflect.core.rfla") + "\nPASS "
                     + root.resolve("lib/reflect.io.rfla") + "\nPASS " + root.resolve("run/b.rfla") + "\nFAIL "
-                    + root.resolve("run/c.rfla") + ": the exit code is 1, expected 0" + fault + "\nFAIL "
+                    + root.resolve("run/c.rfla") + ": the exit code is 1, expected 0" + text + "\nFAIL "
                     + root.resolve("run/d.rfla") + ": the uncaught exception is reflect.core.ArithmeticException, expected"
                     + " reflect.core.NullPointerException\nFAIL " + root.resolve("run/e.rfla") + ": no exception is"
                     + " uncaught, expected reflect.core.ArithmeticException\nFAIL " + root.resolve("run/f.rfla")
                     + ": the uncaught exception is reflect.core.ArithmeticException, expected none\nFAIL "
-                    + root.resolve("run/g.rfla") + ": the exit code is 1, expected 3" + fault + "\nFAIL "
+                    + root.resolve("run/g.rfla") + ": the exit code is 1, expected 3" + text + "\nFAIL "
                     + root.resolve("run/h.rfla") + ": a file in run/ holds at most one expect-throws, not 2\nFAIL "
                     + root.resolve("run/i.rfla") + ": the uncaught exception is reflect.core.ArithmeticException, expected"
                     + " ArithmeticException\nFAIL " + root.resolve("run/j.rfla") + ": the uncaught exception is"
                     + " reflect.core.ArithmeticException, expected reflect.core.RuntimeException\n12 files, 9 failures\n"
-                    + report("ldarg", "ldc.i4", "div.i32", "call", "newobj", "ret", "throw")), test(root.toString()));
+                    + report("ldarg", "ldc.i4", "div.i32", "call", "stfld", "newobj", "ret", "throw")), test(root.toString()));
         } finally {
             delete(root);
         }

@@ -85,8 +85,8 @@ final class Natives {
         return value == null ? "null" : vm.text(value);
     }
 
-    // String.charAt(int): the code unit at the index as a char, and outside the string an IndexOutOfBoundsException,
-    // until v0.0.8 a fault (Q110).
+    // String.charAt(int): the code unit at the index as a char, and outside the string an IndexOutOfBoundsException
+    // (Q110).
     private static @Nullable Object charAt(Vm vm, Object[] arguments) {
         String text = (String) arguments[0];
         int index = (Integer) arguments[1];

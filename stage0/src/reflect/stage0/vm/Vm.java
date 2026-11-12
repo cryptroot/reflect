@@ -59,6 +59,9 @@ public final class Vm {
     private final long[] counts = new long[0x200];
     private @Nullable Modules modules;
     private @Nullable RuntimeMethod toString;
+    // How many exceptions VM0 is making (Q112), and whether a JVM OutOfMemoryError has passed every frame (Q118).
+    private int making;
+    private boolean exhausted;
 
     Vm(PrintStream out, PrintStream err) {
         this.out = out;
@@ -89,7 +92,7 @@ public final class Vm {
 
     private Result start(ModuleData main, ModuleSource source, @Nullable String mainClass, List<String> args) {
         try {
-            Thrown uncaught;
+            Instance uncaught;
             try {
                 Modules graph = resolve(main, source);
                 RuntimeMethod entry = entry(graph.main(), mainClass);
@@ -104,20 +107,20 @@ public final class Vm {
                 Object value = Interpreter.invoke(this, entry, new Object[] {strings});
                 return result(value == null ? 0 : (Integer) value, null);
             } catch (Thrown e) {
-                uncaught = e;
+                uncaught = e.exception();
+            } catch (Fault e) {
+                // A fault outside every frame, such as a main class that does not load, is raised there (Q112).
+                uncaught = raise(e);
             }
             // An exception that leaves main ends the run with exit code 1 (Q89). VM0 reads its fields, so no Reflect
             // code runs after it leaves main (Q117).
-            report(describe(uncaught.exception()));
-            return result(1, uncaught.exception().type().name());
+            report(describe(uncaught));
+            return result(1, uncaught.type().name());
         } catch (Exit e) {
             return result(e.code(), null);
         } catch (Stop e) {
             report("vm0: " + e.getMessage());
             return result(2, null);
-        } catch (Fault e) {
-            report(e.type() + ": " + e.getMessage());
-            return result(1, e.type());
         } catch (StackOverflowError e) {
             // A fault until v0.0.8 (Q94). The JVM has unwound the stack to here, so the report has room.
             report(Fault.STACK_OVERFLOW_ERROR + ": the calls fill the " + (STACK_SIZE >> 20) + " MiB stack of VM0");
@@ -178,7 +181,8 @@ public final class Vm {
 
     /**
      * The run-time type of a type of the module, which loads at its first use, after its base class, and
-     * then builds its vtable (VM-13).
+     * then builds its vtable (VM-13). A type whose load fails is not kept, so each later use loads it again and
+     * fails again, as each later resolution fails on the JVM (JVMS §5.4.3); nor is a subtype that its checks load.
      */
     RuntimeType type(RuntimeModule module, TypeDef definition) {
         RuntimeType type = types.get(definition);
@@ -186,7 +190,13 @@ public final class Vm {
             load(module, definition);
             type = new RuntimeType(this, module, definition, base(module, definition));
             types.put(definition, type);
-            type.link(this);
+            try {
+                type.link(this);
+            } catch (Fault e) {
+                RuntimeType failed = type;
+                types.values().removeIf(loaded -> loaded.isSubtypeOf(failed));
+                throw e;
+            }
         }
         return type;
     }
@@ -253,6 +263,66 @@ public final class Vm {
     String describe(Instance exception) {
         @Nullable Object message = exception.fields()[throwableField("reflect.core.String?", "message").slot()];
         return exception.type().name() + (message == null ? "" : ": " + message);
+    }
+
+    /**
+     * The exception that VM0 raises for a fault (Q112): a new object of the class that the fault names, of
+     * reflect.core or reflect.io, made with the constructor new(String?) and the message of the fault. VM0 needs these
+     * classes and constructors as it needs reflect.core.Object, so without one, or when making the exception fails,
+     * VM0 cannot run the module.
+     */
+    Instance raise(Fault fault) {
+        if (making > 0) {
+            // A fault in the constructor of an exception that VM0 makes passes to that making, which stops VM0.
+            throw fault;
+        }
+        String type = fault.type();
+        String cannot = type + ": " + fault.getMessage() + ", and VM0 cannot make the exception: ";
+        @Nullable Modules graph = modules;
+        @Nullable RuntimeModule module = graph == null ? null : graph.named(type.substring(0, type.lastIndexOf('.')));
+        @Nullable TypeDef definition = module == null ? null : module.type(type);
+        if (module == null || definition == null) {
+            throw new Stop(cannot + "the module graph does not hold " + type);
+        }
+        making++;
+        try {
+            RuntimeType exception = type(module, definition);
+            String wanted = "void " + type + "::new(reflect.core.String?)";
+            for (MethodDef method : definition.methods()) {
+                RuntimeMethod constructor = exception.method(method);
+                if (constructor.isConstructor() && !constructor.isStatic() && constructor.signature().equals(wanted)) {
+                    exception.initialize(this);
+                    Instance object = exception.allocate();
+                    Interpreter.invoke(this, constructor, new Object[] {object, fault.getMessage()});
+                    return object;
+                }
+            }
+            throw new Stop(cannot + type + " has no constructor new(reflect.core.String?)");
+        } catch (Fault e) {
+            throw new Stop(cannot + e.type() + ": " + e.getMessage());
+        } catch (Thrown e) {
+            throw new Stop(cannot + describe(e.exception()));
+        } finally {
+            making--;
+        }
+    }
+
+    /**
+     * The exception that VM0 raises for an OutOfMemoryError of the JVM in an instruction (Q118): the Reflect
+     * OutOfMemoryError, made as VM0 makes its other exceptions. One that occurs while VM0 makes an exception, or that it
+     * cannot make, reaches the caller of run, past every frame.
+     */
+    Instance outOfMemory(OutOfMemoryError error, String mnemonic) {
+        if (making > 0 || exhausted) {
+            exhausted = true;
+            throw error;
+        }
+        try {
+            return raise(new Fault(Fault.OUT_OF_MEMORY_ERROR, mnemonic + ": the memory of VM0 is exhausted"));
+        } catch (OutOfMemoryError again) {
+            exhausted = true;
+            throw again;
+        }
     }
 
     // An instance field of reflect.core.Throwable that VM0 reads (Q112, Q117), which it needs as it needs the class.

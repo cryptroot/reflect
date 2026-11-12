@@ -62,10 +62,11 @@ public final class Vm0Test {
     }
 
     @Test
-    public static void vm0ExitsWith1AfterAFault() throws Exception {
+    public static void vm0ExitsWith1AfterAnUncaughtException() throws Exception {
         Path root = Files.createTempDirectory("reflect-vm0-");
         try {
             Path lib = stubs(root);
+            // The main class does not load, so VM0 raises a TypeLoadError before main runs (Q112).
             Path hello = module(root, "hello", HELLO.replace("@C4@", "x").replace("        ret\n    }\n",
                     "        ret\n    }\n    .method static native void f() {\n    }\n"));
             assertEquals(new Result(1, "", "reflect.core.TypeLoadError: the module hello declares the native static"

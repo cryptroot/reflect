@@ -1,0 +1,61 @@
+// expect-output: caught reflect.core.TypeLoadError: typeload.Broken implements reflect.core.String, which is not an interface (Q96)
+// expect-output: caught reflect.core.TypeLoadError: typeload.Broken implements reflect.core.String, which is not an interface (Q96)
+// expect-output: caught reflect.core.TypeLoadError: the module reflect.io defines no method static void reflect.io.Console::missing()
+// expect-output: caught reflect.core.TypeLoadError: the module reflect.io defines no method static void reflect.io.Console::missing()
+.module typeload 0.0.0
+.main typeload.App
+.requires reflect.core
+.requires reflect.io
+
+// A type whose load fails is not kept, so each later use loads it again and fails again, as each later resolution fails
+// on the JVM (JVMS §5.4.3); and an instruction whose link fails links again at its next execution (Q112).
+.class public typeload.Broken implements reflect.core.String {
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Object::new()
+        ret
+    }
+}
+
+.class public final typeload.App {
+    .method public static void main(reflect.core.String[] args) {
+        .locals (int n)
+        .try T1 H1 .catch reflect.core.TypeLoadError H1 X1
+    T1: newobj   void typeload.Broken::new()
+        pop
+        leave    X1
+    H1: call     static void typeload.App::caught(reflect.core.Throwable)
+        leave    X1
+    X1: ldloc    n
+        ldc.i4   1
+        add.i32
+        dup
+        stloc    n
+        ldc.i4   2
+        blt.i32  T1
+        ldc.i4   0
+        stloc    n
+        .try T2 H2 .catch reflect.core.TypeLoadError H2 X2
+    T2: call     static void reflect.io.Console::missing()
+        leave    X2
+    H2: call     static void typeload.App::caught(reflect.core.Throwable)
+        leave    X2
+    X2: ldloc    n
+        ldc.i4   1
+        add.i32
+        dup
+        stloc    n
+        ldc.i4   2
+        blt.i32  T2
+        ret
+    }
+    // Prints the text of an exception that a handler caught.
+    .method static void caught(reflect.core.Throwable exception) {
+        ldstr    "caught "
+        ldarg    exception
+        callvirt reflect.core.String reflect.core.Object::toString()
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}

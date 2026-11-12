@@ -41,7 +41,7 @@ final class Interpreter {
         Instruction[] instructions = method.code();
         if (instructions == null) {
             if (method.isAbstract()) {
-                // Until v0.0.8, a fault (Q101).
+                // An AbstractMemberError (Q101).
                 throw new Fault(Fault.ABSTRACT_MEMBER_ERROR, "a call reaches the abstract method " + method.signature());
             }
             throw new Stop("VM0 does not run " + method.name() + ", which has no body and no native");
@@ -707,19 +707,20 @@ final class Interpreter {
                     default -> throw new Stop(where(method, pc) + ": " + unsupported(instruction.opcode()));
                 }
                 pc++;
-            } catch (Thrown thrown) {
+            } catch (Thrown | Fault | OutOfMemoryError problem) {
                 // The search (BC-18, Q115): the first region whose try holds the instruction where the exception
                 // occurs, and that is a finally or a catch of a supertype of the exception's run-time type. Without
-                // one, the exception leaves the frame, and the caller searches from its call.
-                Instance exception = thrown.exception();
+                // one, the exception leaves the frame, and the caller searches from its call. VM0 raises a fault or an
+                // OutOfMemoryError of the JVM as an exception of its own at the instruction (Q112, Q118).
                 int origin = at < 0 ? pc : at;
-                int index = search(vm, method, exception, origin, from);
+                Found found = search(vm, method, exception(vm, problem, code[pc]), origin, from);
                 from = 0;
                 at = -1;
-                if (index < 0) {
-                    throw thrown;
+                Instance exception = found.exception();
+                if (found.index() < 0) {
+                    throw new Thrown(exception);
                 }
-                Region region = method.regions()[index];
+                Region region = method.regions()[found.index()];
                 boolean caught = region.kind() == Flags.REGION_CATCH;
                 if (caught && stack.length == 0) {
                     throw new Stop(where(method, pc) + ": the code is invalid: maxStack 0 leaves no room for the"
@@ -727,7 +728,7 @@ final class Interpreter {
                 }
                 // A catch handler starts with the exception alone on the stack, and a finally handler with an empty
                 // stack (Q115).
-                running = start(running, new Running(region, index, exception, origin, -1));
+                running = start(running, new Running(region, found.index(), exception, origin, -1));
                 Arrays.fill(stack, null);
                 sp = 0;
                 if (caught) {
@@ -742,19 +743,38 @@ final class Interpreter {
         }
     }
 
-    // The index of the first region of the method from the index from, in the order of BC-18, whose try holds the
-    // instruction at pc and that is a finally or a catch of a supertype of the run-time type of the exception, or -1
-    // (Q115). The type of a catch links when an exception first reaches its region (VM-16).
-    private static int search(Vm vm, RuntimeMethod method, Instance exception, int pc, int from) {
+    // The exception of what an instruction throws: the Throwable of Reflect that it carries, or the exception that VM0
+    // raises for a fault (Q112) or for an OutOfMemoryError of the JVM (Q118).
+    private static Instance exception(Vm vm, Throwable problem, Instruction instruction) {
+        return switch (problem) {
+            case Thrown thrown -> thrown.exception();
+            case Fault fault -> vm.raise(fault);
+            default -> vm.outOfMemory((OutOfMemoryError) problem, Opcode.mnemonic(instruction.opcode()));
+        };
+    }
+
+    // The first region of the method from the index from, in the order of BC-18, whose try holds the instruction at pc
+    // and that is a finally or a catch of a supertype of the run-time type of the exception, with the exception that
+    // reaches it; or the index -1, with the exception that leaves the frame (Q115). The type of a catch links when an
+    // exception first reaches its region (VM-16): a failure is a TypeLoadError that replaces the exception, and the
+    // search goes on at the next region.
+    private static Found search(Vm vm, RuntimeMethod method, Instance exception, int pc, int from) {
         Region[] regions = method.regions();
+        Instance current = exception;
         for (int i = from; i < regions.length; i++) {
             Region region = regions[i];
-            if (holds(region.tryStart(), region.tryEnd(), pc) && (region.kind() == Flags.REGION_FINALLY
-                    || exception.type().isSubtypeOf(method.catchType(vm, i)))) {
-                return i;
+            if (!holds(region.tryStart(), region.tryEnd(), pc)) {
+                continue;
+            }
+            try {
+                if (region.kind() == Flags.REGION_FINALLY || current.type().isSubtypeOf(method.catchType(vm, i))) {
+                    return new Found(i, current);
+                }
+            } catch (Fault fault) {
+                current = vm.raise(fault);
             }
         }
-        return -1;
+        return new Found(-1, current);
     }
 
     // The index of the first finally region of the method from the index from, in the order of BC-18, whose try holds the
@@ -1097,7 +1117,7 @@ final class Interpreter {
         return (Long) value;
     }
 
-    // An integer division or remainder by zero throws (BC-04, EXC-05): until v0.0.8, a fault (Q89).
+    // An integer division or remainder by zero throws ArithmeticException (BC-04, EXC-05).
     private static int divisor(int value) {
         if (value == 0) {
             throw new Fault(Fault.ARITHMETIC_EXCEPTION, "division by zero");
@@ -1148,6 +1168,10 @@ final class Interpreter {
 
     // The value type that box or unbox names, and the storage of its values that Vm.storage gives.
     private record Boxed(RuntimeType type, int storage) {
+    }
+
+    // What the search finds: the index of a region, or -1, and the exception, which a TypeLoadError may replace.
+    private record Found(int index, Instance exception) {
     }
 
     // A handler that runs (Q115, Q116): its region, by index too, and what it runs for. A catch handler holds the

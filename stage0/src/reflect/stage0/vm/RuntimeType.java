@@ -181,10 +181,10 @@ final class RuntimeType {
     /**
      * Initializes the type at its first active use, once (VM-07): its base class first, then its static
      * initializer. Every later request, one from that initializer included, proceeds and sees the values
-     * that the fields hold. With one thread, the states running and done behave alike, and until v0.0.8 a
-     * failure ends the run, so the type records only that its initialization has started. Until then, a
-     * fault or a thrown exception that is an exception ends the initializer as ExceptionInInitializerError,
-     * with its text as the message, and an error ends it unchanged (Q102).
+     * that the fields hold. With one thread, the states running and done behave alike, and until the state
+     * failed arrives, the type records only that its initialization has started. Until then, an exception,
+     * raised or thrown, ends the initializer as ExceptionInInitializerError, with its text as the message,
+     * and an error ends it unchanged (Q102).
      */
     void initialize(Vm vm) {
         if (started) {

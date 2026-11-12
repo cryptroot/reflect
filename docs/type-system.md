@@ -715,8 +715,8 @@ static access has a **receiver class** `R`, and virtual statics dispatch on it.
   reverse order, a failing `close()` becomes a suppressed exception, existing variables may be
   resources.
 - **EXC-05 [Decided, kinds Proposed; `AbstractMemberError` Decided, Q101;
-  `NegativeArraySizeException` Decided, Q106]** Exceptions raised by the language and the VM
-  (ex §7.8):
+  `NegativeArraySizeException` Decided, Q106; construction Decided, Q112]** Exceptions raised by
+  the language and the VM (ex §7.8):
 
   | Exception | Kind | Raised by |
   |---|---|---|
@@ -736,6 +736,11 @@ static access has a **receiver class** `R`, and virtual statics dispatch on it.
   | `StackOverflowError`, `OutOfMemoryError` | error | exhausted resources |
   | `InvocationTargetException` | checked | a reflectively called member threw |
   | `IllegalAccessException` | checked | reflective access denied (ex §10.3) |
+
+  The VM makes each with the constructor `new(String?)` of its class and a message that names the
+  failure, and the errors extend `Error` directly, without Java's intermediate classes such as
+  `LinkageError` (Q112). A native raises the exceptions of its library in the same way, such as
+  `reflect.io.IOException` for a failed write to the console.
 
 - **EXC-06 [Proposed]** Stack traces are recorded when an exception is constructed (Java) as raw
   method and offset pairs, decoded to source lines only when printed.

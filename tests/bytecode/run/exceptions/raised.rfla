@@ -1,0 +1,136 @@
+// expect-output: caught reflect.core.NullPointerException: callvirt reflect.core.String reflect.core.Object::toString(): the receiver is null
+// expect-output: caught reflect.core.ArithmeticException: division by zero
+// expect-output: caught reflect.core.IndexOutOfBoundsException: ldelem.i32: index 1 out of bounds for length 1
+// expect-output: caught reflect.core.IndexOutOfBoundsException: charAt: index 3 out of bounds for length 3
+// expect-output: caught reflect.core.NegativeArraySizeException: newarr: the length -1 is negative
+// expect-output: caught reflect.core.ClassCastException: reflect.core.String cannot be cast to raised.Blob
+// expect-output: caught reflect.core.TypeLoadError: the module reflect.io defines no method static void reflect.io.Console::missing()
+// expect-output: caught reflect.core.AbstractMemberError: raised.Blob does not implement int raised.Shape::area()
+// expect-output: caught reflect.io.IOException: VM0 writes to file descriptors 1 and 2 only, not 3
+// expect-output: division by zero
+// expect-output: true
+.module raised 0.0.0
+.main raised.App
+.requires reflect.core
+.requires reflect.io
+
+// VM0 raises the exceptions of EXC-05 that R0 code can cause, and reflect.io.IOException, as Reflect objects that it
+// makes with new(String?) and its message, so a catch region of their type catches them (Q112): in the instruction,
+// or in a native that it calls.
+.class public abstract raised.Shape {
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Object::new()
+        ret
+    }
+    .method public virtual abstract int area() {
+    }
+}
+
+.class public raised.Blob extends raised.Shape {
+    .method public void new() {
+        ldarg    0
+        call     void raised.Shape::new()
+        ret
+    }
+}
+
+.class public final raised.App {
+    .method public static void main(reflect.core.String[] args) {
+        .locals (raised.Blob? none, reflect.core.Throwable caught)
+        .try T1 H1 .catch reflect.core.NullPointerException H1 X1
+    T1: ldloc    none
+        callvirt reflect.core.String reflect.core.Object::toString()
+        pop
+        leave    X1
+    H1: call     static void raised.App::caught(reflect.core.Throwable)
+        leave    X1
+    X1:
+        .try T2 H2 .catch reflect.core.ArithmeticException H2 X2
+    T2: ldc.i4   1
+        ldc.i4   0
+        div.i32
+        pop
+        leave    X2
+    H2: dup
+        stloc    caught
+        call     static void raised.App::caught(reflect.core.Throwable)
+        leave    X2
+    X2:
+        .try T3 H3 .catch reflect.core.IndexOutOfBoundsException H3 X3
+    T3: ldc.i4   1
+        newarr   int
+        ldc.i4   1
+        ldelem.i32
+        pop
+        leave    X3
+    H3: call     static void raised.App::caught(reflect.core.Throwable)
+        leave    X3
+    X3:
+        .try T4 H4 .catch reflect.core.IndexOutOfBoundsException H4 X4
+    T4: ldstr    "abc"
+        ldc.i4   3
+        callvirt char reflect.core.String::charAt(int)
+        pop
+        leave    X4
+    H4: call     static void raised.App::caught(reflect.core.Throwable)
+        leave    X4
+    X4:
+        .try T5 H5 .catch reflect.core.NegativeArraySizeException H5 X5
+    T5: ldc.i4   -1
+        newarr   int
+        pop
+        leave    X5
+    H5: call     static void raised.App::caught(reflect.core.Throwable)
+        leave    X5
+    X5:
+        .try T6 H6 .catch reflect.core.ClassCastException H6 X6
+    T6: ldstr    "x"
+        castclass raised.Blob
+        pop
+        leave    X6
+    H6: call     static void raised.App::caught(reflect.core.Throwable)
+        leave    X6
+    X6:
+        .try T7 H7 .catch reflect.core.TypeLoadError H7 X7
+    T7: call     static void reflect.io.Console::missing()
+        leave    X7
+    H7: call     static void raised.App::caught(reflect.core.Throwable)
+        leave    X7
+    X7:
+        .try T8 H8 .catch reflect.core.AbstractMemberError H8 X8
+    T8: newobj   void raised.Blob::new()
+        callvirt int raised.Shape::area()
+        pop
+        leave    X8
+    H8: call     static void raised.App::caught(reflect.core.Throwable)
+        leave    X8
+    X8:
+        .try T9 H9 .catch reflect.io.IOException H9 X9
+    T9: ldc.i4   3
+        ldstr    "x"
+        call     static void reflect.io.Console::write(int, reflect.core.String)
+        leave    X9
+    H9: call     static void raised.App::caught(reflect.core.Throwable)
+        leave    X9
+    X9:
+        // The exception is an object of its class, with its message.
+        ldloc    caught
+        call     reflect.core.String? reflect.core.Throwable::getMessage()
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldloc    caught
+        instanceof reflect.core.RuntimeException
+        call     static reflect.core.String reflect.core.String::valueOf(boolean)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+    // Prints the text of an exception that a handler caught.
+    .method static void caught(reflect.core.Throwable exception) {
+        ldstr    "caught "
+        ldarg    exception
+        callvirt reflect.core.String reflect.core.Object::toString()
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}

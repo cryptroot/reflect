@@ -1,0 +1,25 @@
+// expect-output: caught reflect.core.OutOfMemoryError: newarr: the memory of VM0 is exhausted
+// expect-output: after
+.module memory 0.0.0
+.main memory.App
+.requires reflect.core
+.requires reflect.io
+
+// An OutOfMemoryError of the JVM in an instruction becomes the Reflect OutOfMemoryError, which VM0 makes as it makes its
+// other exceptions (Q118): no JVM holds an array of 2^31 - 1 longs.
+.class public final memory.App {
+    .method public static void main(reflect.core.String[] args) {
+        .try T H .catch reflect.core.OutOfMemoryError H X
+    T:  ldc.i4   2147483647
+        newarr   long
+        pop
+        leave    X
+    H:  ldstr    "caught "
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        leave    X
+    X:  ldstr    "after"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}
