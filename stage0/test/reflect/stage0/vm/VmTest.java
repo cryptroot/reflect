@@ -1063,6 +1063,19 @@ public final class VmTest {
         assertEquals(new Run(2, null, "", invalid.formatted(4, rethrow)), run(program(
                 "        .try T H .catch reflect.core.Error H E\n    T:  call static void m.App::fail()\n        leave E\n"
                 + "    H:  pop\n        leave E\n    R:  rethrow\n    E:  br R\n", FAIL)));
+        // rethrow in a finally handler, though a catch handler holds it, endfinally outside a finally handler that runs,
+        // and a leave out of one.
+        assertEquals(new Run(2, null, "", invalid.formatted(4, rethrow)), run(program(
+                "        .try T H .catch reflect.core.Error H X\n        .try A B .finally B C\n"
+                + "    T:  call static void m.App::fail()\n        leave X\n    H:  pop\n    A:  leave C\n    B:  rethrow\n"
+                + "    C:  leave X\n    X:  ret\n", FAIL)));
+        String endfinally = "endfinally stands outside a running finally handler";
+        assertEquals(new Run(2, null, "", invalid.formatted(0, endfinally)), run(program("        endfinally\n", "")));
+        assertEquals(new Run(2, null, "", invalid.formatted(3, endfinally)), run(program(
+                "        .try T H .catch reflect.core.Error H X\n    T:  call static void m.App::fail()\n        leave X\n"
+                + "    H:  pop\n        endfinally\n    X:  ret\n", FAIL)));
+        assertEquals(new Run(2, null, "", invalid.formatted(1, "leave leaves a running finally handler")),
+                run(program("        .try T F .finally F X\n    T:  leave X\n    F:  leave X\n    X:  ret\n", "")));
         // A catch handler needs room for its exception.
         assertEquals(new Run(2, null, "", invalid.formatted(0, "maxStack 0 leaves no room for the exception of a catch"
                 + " handler")), run(program("        .maxstack 0\n        .try T H .catch reflect.core.Error H X\n"
@@ -1082,13 +1095,35 @@ public final class VmTest {
     }
 
     @Test
-    public static void vm0DoesNotRunFinallyRegionsYet() throws Exception {
-        // An exception that reaches a finally region, and a leave that would run its handler, stop VM0.
-        String region = "        .try T F .finally F X\n    T:  %s\n        leave X\n    F:  endfinally\n    X:  ret\n";
-        String yet = "vm0: m.App::main: instruction %d: VM0 does not run finally regions yet\n";
-        assertEquals(new Run(2, null, "", yet.formatted(1)), run(program(region.formatted("nop"), "")));
-        assertEquals(new Run(2, null, "", yet.formatted(0)), run(program(region.formatted(
-                "call static void m.App::fail()"), FAIL)));
+    public static void aFinallyHandlerStartsWithAnEmptyStack() throws Exception {
+        // A finally handler starts with an empty stack, whether an exception or a leave runs it, and endfinally empties
+        // the stack (Q115, Q116). rfla computes maxStack from these depths, so a value left over would not fit.
+        String concat = "        call static reflect.core.String reflect.core.String::concat(reflect.core.String,"
+                + " reflect.core.String)\n";
+        String main = "        .try T F .finally F H\n        .try T H .catch reflect.core.Error H X\n    T:  ldc.i4 1\n"
+                + "        ldc.i4 2\n        call static void m.App::fail()\n        pop\n        pop\n        leave X\n"
+                + "    F:  ldstr \"a\"\n        ldstr \"b\"\n" + concat + PRINTLN + "        endfinally\n    H:  "
+                + PRINTLN.strip() + "\n        leave X\n    X:  nop\n        .try U G .finally G Y\n    U:  ldc.i4 3\n"
+                + "        leave Y\n    G:  ldc.i4 7\n        endfinally\n    Y:  ldstr \"x\"\n        ldstr \"y\"\n" + concat
+                + PRINTLN + "        ret\n";
+        assertEquals(new Run(0, null, "ab\nreflect.core.Error: boom\nxy\n", ""), run(program(main, FAIL)));
+    }
+
+    @Test
+    public static void endfinallyResumesTheSearchAtTheNextRegion() throws Exception {
+        // The search goes on at the region after the finally, for the instruction where the exception occurred (Q115),
+        // so a region whose try holds only the finally handler does not catch the exception.
+        assertEquals(new Run(1, "reflect.core.Error", "", "reflect.core.Error: boom\n"), run(program(
+                "        .try T F .finally F E\n        .try F E .catch reflect.core.Error E H\n"
+                + "    T:  call static void m.App::fail()\n        leave H\n    F:  endfinally\n    E:  pop\n"
+                + "        ldstr \"wrong\"\n" + PRINTLN + "        leave H\n    H:  ret\n", FAIL)));
+        // The next exception searches from the first region again.
+        String twice = "        .locals (int n)\n        .try T F .finally F H\n        .try T H .catch reflect.core.Error H X\n"
+                + "    T:  call static void m.App::fail()\n        leave X\n    F:  ldstr \"finally\"\n" + PRINTLN
+                + "        endfinally\n    H:  " + PRINTLN.strip() + "\n        leave X\n    X:  ldloc n\n        ldc.i4 1\n"
+                + "        add.i32\n        dup\n        stloc n\n        ldc.i4 2\n        blt.i32 T\n        ret\n";
+        assertEquals(new Run(0, null, "finally\nreflect.core.Error: boom\nfinally\nreflect.core.Error: boom\n", ""),
+                run(program(twice, FAIL)));
     }
 
     // A module m whose main class m.App has this main and these other members.

@@ -151,7 +151,8 @@ VM guarantees.
 
 - **VM-06 [Proposed; the search Decided, Q115]** Unwinding is table-driven and takes one pass, as
   on the JVM (Q115): the interpreter searches each frame's exception regions innermost first, and
-  runs the handler of the first that takes the exception (BC-18); compiled code has unwind tables,
+  runs the handler of the first that takes the exception (BC-18), so a `finally` runs even when
+  nothing catches the exception; compiled code has unwind tables,
   and catch types relative to the type context (`VAR`, `MVAR`) are resolved through the frame's
   dictionary (BC-18). `finally` regions run on every exit.
 - **VM-21 [Proposed]** A stack trace is recorded at construction as pairs of method and code

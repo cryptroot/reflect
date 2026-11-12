@@ -434,8 +434,8 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
 
 - **BC-04 [Proposed; encoding Decided, Q67, Q68; shift counts and NaN Decided, Q91, Q92; small
   fields Decided, Q104; `ldconst` Decided, Q98, Q109; arrays Decided, Q106; enums and boxes
-  Decided, Q107, Q108; `throw`, `leave` and `rethrow` Decided, Q116]** Opcodes are one byte; `0xFE`
-  prefixes a second byte. Arithmetic is typed
+  Decided, Q107, Q108; `throw`, `rethrow`, `leave` and `endfinally` Decided, Q116]** Opcodes are one
+  byte; `0xFE` prefixes a second byte. Arithmetic is typed
   like the JVM's, so the interpreter never inspects stack types; `boolean`, `byte`, `short` and
   `char` values widen to `i32` on the stack and narrow with `conv` on store, and unsigned values
   share the slots of their signed widths. A field of type `boolean`, `byte`, `ubyte`, `short`,
@@ -477,7 +477,7 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
   | arithmetic | `18`-`47` | `add.t sub.t mul.t` (integers wrap); `div` and `rem` over `t` and `u` (integer division by zero throws); `neg.t`; `and or xor not` over `i32 i64`; `shl`, `shr` (arithmetic), `shr.un` (logical) over `i32 i64`, with an `i32` count masked to 5 or 6 bits, the width of the value (Q91) |
   | comparison | `48`-`67` | `ceq.t`; `clt cle cgt cge` over `t` and `u` → `i32` 0 or 1 (floats per IEEE); `ceq.ref` identity, or class and contents for two boxes without identity (DAT-09) |
   | conversion | `68`-`87` | `conv.<from>.<to>` from `i32 u32 i64 u64 f32 f64` where bits change (wrapping, float to integer saturating) |
-  | control | `88`-`B7` | `br <off>`; `brtrue`, `brfalse`, `brnull`, `brnonnull` `<off>`; fused `beq.t bne.t`, and `blt ble bgt bge` over `t` and `u`, `<off>`; `switch <count> <off>...`; `leave <off>` (empties the stack, ends each `catch` handler that holds it but not its target, and goes to the target, Q116); `endfinally`; `ret` |
+  | control | `88`-`B7` | `br <off>`; `brtrue`, `brfalse`, `brnull`, `brnonnull` `<off>`; fused `beq.t bne.t`, and `blt ble bgt bge` over `t` and `u`, `<off>`; `switch <count> <off>...`; `leave <off>` (empties the stack, ends each `catch` handler that holds it but not its target, runs innermost first the `finally` handler of each region whose `try` holds it but not its target, and goes to the target, Q116); `endfinally` (empties the stack, and resumes the `leave` or the exception that started its `finally` handler, Q116); `ret` |
   | objects | `B8`-`C7` | `newobj <tok>` (args → object); `newobj.svirt <tok>` (class, args → object, virtual constructor of the class); `ldfld <tok>`; `stfld <tok>`; `ldflda <tok>`; `ldsfld`, `stsfld`, `ldsflda <tok>` (a static field that is not `const`, Q98); `getclass` (object → `Class<?>`); `instanceof <tok>` (false for null; a box is an instance of its value type, of the interfaces of that type and of `Object`, Q108); `castclass <tok>` (of a reference type, since `unbox` casts to a value type, Q108); `checkalive` (object → object, DAT-08) |
   | value types | `C8`-`CF` | `box <tok>` (value → box, whose run-time type is the enum or the struct of the primitive that `<tok>` names, TYP-03, Q107); `unbox <tok>` (box of exactly that type → a copy of its value, never a reference into the box, DAT-09, Q107); `ldobj`, `stobj`, `cpobj`, `initobj <tok>`; `sizeof <tok>` → `i32` |
   | arrays | `D0`-`E7` | `newarr <tok>` (length → array of the element type that `<tok>` names, each element at its zero value, of an array type that extends `reflect.core.Array`, NUL-07, Q106); `ldlen` → `i32`; `ldelem.k`, or `ldelem <tok>` for structs and type parameters; `stelem.k`, `stelem <tok>`; `ldelema <tok>` |
@@ -841,11 +841,14 @@ returns a value; `all` is every value on the stack; `n` is the second operand.
   an exception goes to the first region, in this order, whose `try` holds the instruction where the
   exception occurs and that is a `finally`, or a `catch` of a supertype of the exception's run-time
   type, whose type links when an exception first reaches the region (VM-16). A `catch` handler
-  starts with the exception alone on the stack. Without such a region, the exception leaves the
+  starts with the exception alone on the stack. A `finally` handler starts with an empty stack, and
+  its `endfinally` resumes the search at the next region, so a `finally` runs even when nothing
+  catches the exception (EXC-07). Without such a region, the exception leaves the
   frame, and the caller searches from its call. An exception in a handler replaces the exception or
   the `leave` that the handler runs for. Control leaves a `try` or a `catch` handler only by
-  `leave`, `throw`, `rethrow` or an exception; a handler starts only through its region, and `ret`
-  stands outside every `try` and handler (Q116).
+  `leave`, `throw`, `rethrow` or an exception, and a `finally` handler only by `endfinally`, `throw`
+  or an exception; a handler starts only through its region, and `ret` stands outside every `try`
+  and handler (Q116).
 
   | Region field | Encoding | Content |
   |---|---|---|

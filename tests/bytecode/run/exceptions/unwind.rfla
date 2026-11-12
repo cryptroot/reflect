@@ -1,0 +1,40 @@
+// expect-output: finally in fail
+// expect-output: finally in main
+// expect-throws: unwind.Failure
+.module unwind 0.0.0
+.main unwind.App
+.requires reflect.core
+.requires reflect.io
+
+// The search takes one pass, as on the JVM (Q115): each finally handler runs as the exception leaves its frame, even
+// though nothing catches it, and the exception then leaves main (EXC-07).
+.class public unwind.Failure extends reflect.core.RuntimeException {
+    .method public void new(reflect.core.String? message) {
+        ldarg    0
+        ldarg    message
+        call     void reflect.core.RuntimeException::new(reflect.core.String?)
+        ret
+    }
+}
+
+.class public final unwind.App {
+    .method public static void main(reflect.core.String[] args) {
+        .try T F .finally F X
+    T:  call     static void unwind.App::fail()
+        leave    X
+    F:  ldstr    "finally in main"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        endfinally
+    X:  ret
+    }
+    .method static void fail() {
+        .try T F .finally F E
+    T:  ldstr    "boom"
+        newobj   void unwind.Failure::new(reflect.core.String?)
+        throw
+    F:  ldstr    "finally in fail"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        endfinally
+    E:
+    }
+}

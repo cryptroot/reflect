@@ -1,0 +1,78 @@
+// expect-output: finally
+// expect-output: caught replaced.Failure: from finally
+// expect-output: caught replaced.Failure: second
+// expect-output: caught replaced.Failure: inside
+// expect-output: caught replaced.Failure: original
+.module replaced 0.0.0
+.main replaced.App
+.requires reflect.core
+.requires reflect.io
+
+// An exception in a handler replaces the exception or the leave that the handler runs for (BC-18, Q115): the leave does
+// not reach its target, and the first exception is lost. An exception that a try in the finally handler catches
+// replaces nothing, and endfinally resumes the search for the first one.
+.class public replaced.Failure extends reflect.core.RuntimeException {
+    .method public void new(reflect.core.String? message) {
+        ldarg    0
+        ldarg    message
+        call     void reflect.core.RuntimeException::new(reflect.core.String?)
+        ret
+    }
+}
+
+.class public final replaced.App {
+    .method public static void main(reflect.core.String[] args) {
+        // The finally handler that runs for the leave throws.
+        .try A0 A1 .finally A1 A2
+        .try A0 A2 .catch replaced.Failure A2 A3
+    A0: leave    A3
+    A1: ldstr    "finally"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldstr    "from finally"
+        newobj   void replaced.Failure::new(reflect.core.String?)
+        throw
+    A2: call     static void replaced.App::caught(reflect.core.Throwable)
+        leave    A4
+    A3: ldstr    "the leave goes on"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+    A4:
+        // The finally handler that runs for an exception throws another.
+        .try B0 B1 .finally B1 B2
+        .try B0 B2 .catch replaced.Failure B2 B3
+    B0: ldstr    "first"
+        newobj   void replaced.Failure::new(reflect.core.String?)
+        throw
+    B1: ldstr    "second"
+        newobj   void replaced.Failure::new(reflect.core.String?)
+        throw
+    B2: call     static void replaced.App::caught(reflect.core.Throwable)
+        leave    B3
+    B3:
+        // A try in the finally handler catches its own exception, and endfinally resumes the first one.
+        .try C0 C1 .finally C1 C5
+        .try C2 C3 .catch replaced.Failure C3 C4
+        .try C0 C5 .catch replaced.Failure C5 C6
+    C0: ldstr    "original"
+        newobj   void replaced.Failure::new(reflect.core.String?)
+        throw
+    C1: nop
+    C2: ldstr    "inside"
+        newobj   void replaced.Failure::new(reflect.core.String?)
+        throw
+    C3: call     static void replaced.App::caught(reflect.core.Throwable)
+        leave    C4
+    C4: endfinally
+    C5: call     static void replaced.App::caught(reflect.core.Throwable)
+        leave    C6
+    C6: ret
+    }
+    // Prints the text of an exception that a handler caught.
+    .method static void caught(reflect.core.Throwable exception) {
+        ldstr    "caught "
+        ldarg    exception
+        callvirt reflect.core.String reflect.core.Object::toString()
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}

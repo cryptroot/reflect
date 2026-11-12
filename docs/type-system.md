@@ -739,8 +739,12 @@ static access has a **receiver class** `R`, and virtual statics dispatch on it.
 
 - **EXC-06 [Proposed]** Stack traces are recorded when an exception is constructed (Java) as raw
   method and offset pairs, decoded to source lines only when printed.
-- **EXC-07 [Proposed]** No catch filters in v1; `finally` runs on every exit from its `try`,
-  including `break`, `continue` and `return`.
+- **EXC-07 [Proposed; `Runtime.exit` and exits from `finally` Decided, Q114, Q116]** No catch
+  filters in v1; `finally` runs on every exit from its `try`, including `break`, `continue` and
+  `return`, and an exception in it replaces the exception or the exit that it runs for (Q115).
+  `Runtime.exit` ends the run at the call, so no `finally` runs and no `catch` sees it, as with
+  Java's `System.exit` (Q114). `return`, `break` and `continue` cannot leave a `finally` block, as
+  C# rejects them (CS0157), since no `leave` leaves a `finally` handler (BC-18, Q116).
 
 ## 13. Lambdas and functional interfaces (FUN)
 

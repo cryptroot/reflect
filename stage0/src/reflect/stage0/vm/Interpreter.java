@@ -85,6 +85,10 @@ final class Interpreter {
         @Nullable Object self = arguments.length > 0 ? arguments[0] : null;
         // The handlers that run, the innermost first (Q116), from the start of the first one.
         @Nullable ArrayDeque<Running> running = null;
+        // Where the search for an exception starts: at the first region, for the instruction at pc; or, when endfinally
+        // resumes it, at the region after its finally, for the instruction where the exception occurred (Q115).
+        int from = 0;
+        int at = -1;
         int sp = 0;
         int pc = 0;
         while (true) {
@@ -622,23 +626,60 @@ final class Interpreter {
                         }
                         return method.returnsValue() ? stack[--sp] : null;
                     }
-                    // leave empties the stack, ends each catch handler that holds it but not its target, and goes to its
-                    // target (BC-04, Q116).
+                    // leave empties the stack, ends each catch handler that holds it but not its target, runs innermost
+                    // first the finally handler of each region whose try holds it but not its target, and then goes to
+                    // the target. A leave out of a running finally handler is code that a verifier would reject (BC-04,
+                    // Q116).
                     case Opcode.LEAVE -> {
                         int target = target(instruction);
-                        for (Region region : method.regions()) {
-                            if (region.kind() == Flags.REGION_FINALLY && holds(region.tryStart(), region.tryEnd(), pc)
-                                    && !holds(region.tryStart(), region.tryEnd(), target)) {
-                                throw new Stop(where(method, pc) + ": VM0 does not run finally regions yet");
-                            }
-                        }
                         while (running != null && !running.isEmpty() && running.peek().holds(pc)
                                 && !running.peek().holds(target)) {
+                            if (running.peek().region().kind() == Flags.REGION_FINALLY) {
+                                throw new Stop(where(method, pc) + ": the code is invalid: leave leaves a running"
+                                        + " finally handler");
+                            }
                             running.pop();
                         }
                         Arrays.fill(stack, null);
                         sp = 0;
-                        pc = target;
+                        int index = passed(method, pc, target, 0);
+                        if (index < 0) {
+                            pc = target;
+                        } else {
+                            Region region = method.regions()[index];
+                            running = start(running, new Running(region, index, null, pc, target));
+                            pc = region.handlerStart().index();
+                        }
+                        continue;
+                    }
+                    // endfinally empties the stack and resumes the leave or the exception that started its finally
+                    // handler (BC-04, Q116): it runs the next finally handler of the leave or goes to its target, or
+                    // resumes the search at the next region.
+                    case Opcode.ENDFINALLY -> {
+                        Running handler = innermost(running, pc);
+                        if (handler == null || handler.region().kind() != Flags.REGION_FINALLY) {
+                            throw new Stop(where(method, pc) + ": the code is invalid: endfinally stands outside a"
+                                    + " running finally handler");
+                        }
+                        while (running.pop() != handler) {
+                            // The handlers above it hold no instruction of it, and end with it.
+                        }
+                        Arrays.fill(stack, null);
+                        sp = 0;
+                        Instance exception = handler.exception();
+                        if (exception != null) {
+                            from = handler.index() + 1;
+                            at = handler.at();
+                            throw new Thrown(exception);
+                        }
+                        int index = passed(method, handler.at(), handler.target(), handler.index() + 1);
+                        if (index < 0) {
+                            pc = handler.target();
+                        } else {
+                            Region region = method.regions()[index];
+                            running = start(running, new Running(region, index, null, handler.at(), handler.target()));
+                            pc = region.handlerStart().index();
+                        }
                         continue;
                     }
                     // throw throws the Throwable on the stack, and NullPointerException for null (BC-04, BC-14, Q116). A
@@ -657,7 +698,7 @@ final class Interpreter {
                     // rethrow throws again the exception of the innermost catch handler that holds it (BC-04, Q116).
                     case Opcode.RETHROW -> {
                         Running handler = innermost(running, pc);
-                        if (handler == null) {
+                        if (handler == null || handler.region().kind() != Flags.REGION_CATCH) {
                             throw new Stop(where(method, pc) + ": the code is invalid: rethrow stands outside a catch"
                                     + " handler that caught an exception");
                         }
@@ -671,23 +712,27 @@ final class Interpreter {
                 // occurs, and that is a finally or a catch of a supertype of the exception's run-time type. Without
                 // one, the exception leaves the frame, and the caller searches from its call.
                 Instance exception = thrown.exception();
-                int index = search(vm, method, exception, pc);
+                int origin = at < 0 ? pc : at;
+                int index = search(vm, method, exception, origin, from);
+                from = 0;
+                at = -1;
                 if (index < 0) {
                     throw thrown;
                 }
                 Region region = method.regions()[index];
-                if (region.kind() == Flags.REGION_FINALLY) {
-                    throw new Stop(where(method, pc) + ": VM0 does not run finally regions yet");
-                }
-                if (stack.length == 0) {
+                boolean caught = region.kind() == Flags.REGION_CATCH;
+                if (caught && stack.length == 0) {
                     throw new Stop(where(method, pc) + ": the code is invalid: maxStack 0 leaves no room for the"
                             + " exception of a catch handler");
                 }
-                // A catch handler starts with the exception alone on the stack (Q115).
-                running = start(running, new Running(region, exception));
+                // A catch handler starts with the exception alone on the stack, and a finally handler with an empty
+                // stack (Q115).
+                running = start(running, new Running(region, index, exception, origin, -1));
                 Arrays.fill(stack, null);
-                stack[0] = exception;
-                sp = 1;
+                sp = 0;
+                if (caught) {
+                    stack[sp++] = exception;
+                }
                 pc = region.handlerStart().index();
             } catch (ClassCastException | IndexOutOfBoundsException | NullPointerException e) {
                 // Code that a verifier would reject (BC-07), such as a value of the wrong type or a stack deeper
@@ -697,15 +742,29 @@ final class Interpreter {
         }
     }
 
-    // The index of the first region of the method, in the order of BC-18, whose try holds the instruction at pc and that
-    // is a finally or a catch of a supertype of the run-time type of the exception, or -1 (Q115). The type of a catch
-    // links when an exception first reaches its region (VM-16).
-    private static int search(Vm vm, RuntimeMethod method, Instance exception, int pc) {
+    // The index of the first region of the method from the index from, in the order of BC-18, whose try holds the
+    // instruction at pc and that is a finally or a catch of a supertype of the run-time type of the exception, or -1
+    // (Q115). The type of a catch links when an exception first reaches its region (VM-16).
+    private static int search(Vm vm, RuntimeMethod method, Instance exception, int pc, int from) {
         Region[] regions = method.regions();
-        for (int i = 0; i < regions.length; i++) {
+        for (int i = from; i < regions.length; i++) {
             Region region = regions[i];
             if (holds(region.tryStart(), region.tryEnd(), pc) && (region.kind() == Flags.REGION_FINALLY
                     || exception.type().isSubtypeOf(method.catchType(vm, i)))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // The index of the first finally region of the method from the index from, in the order of BC-18, whose try holds the
+    // leave at pc but not its target, or -1: the next finally handler that the leave runs (Q116).
+    private static int passed(RuntimeMethod method, int pc, int target, int from) {
+        Region[] regions = method.regions();
+        for (int i = from; i < regions.length; i++) {
+            Region region = regions[i];
+            if (region.kind() == Flags.REGION_FINALLY && holds(region.tryStart(), region.tryEnd(), pc)
+                    && !holds(region.tryStart(), region.tryEnd(), target)) {
                 return i;
             }
         }
@@ -1091,8 +1150,11 @@ final class Interpreter {
     private record Boxed(RuntimeType type, int storage) {
     }
 
-    // A handler that runs (Q116): its region, and the exception that the catch caught, which rethrow throws again.
-    private record Running(Region region, Instance exception) {
+    // A handler that runs (Q115, Q116): its region, by index too, and what it runs for. A catch handler holds the
+    // exception that it caught at the instruction at, which rethrow throws again. A finally handler runs for an exception
+    // that occurred at that instruction, whose search its endfinally resumes at the next region, or for the leave there,
+    // whose endfinally runs the next finally handler of the leave or goes to its target.
+    private record Running(Region region, int index, @Nullable Instance exception, int at, int target) {
         // Whether the handler holds the instruction at pc.
         boolean holds(int pc) {
             return Interpreter.holds(region.handlerStart(), region.handlerEnd(), pc);

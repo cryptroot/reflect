@@ -1,0 +1,38 @@
+// expect-output: before
+// expect-exit: 3
+.module quit 0.0.0
+.main quit.App
+.requires reflect.core
+.requires reflect.io
+
+// Runtime.exit ends the run at the call: no finally handler runs, and no catch handler sees it (EXC-07, Q114).
+.class public final quit.App {
+    .method public static void main(reflect.core.String[] args) {
+        .try T H .catch reflect.core.Throwable H F
+        .try T F .finally F X
+    T:  ldstr    "before"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        call     static void quit.App::quit()
+        leave    X
+    H:  pop
+        ldstr    "caught"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        leave    X
+    F:  ldstr    "finally"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        endfinally
+    X:  ldstr    "after"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+    .method static void quit() {
+        .try T F .finally F X
+    T:  ldc.i4   3
+        call     static void reflect.core.Runtime::exit(int)
+        leave    X
+    F:  ldstr    "finally in quit"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        endfinally
+    X:  ret
+    }
+}

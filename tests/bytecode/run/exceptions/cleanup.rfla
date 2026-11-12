@@ -1,0 +1,131 @@
+// expect-output: try
+// expect-output: finally
+// expect-output: after one
+// expect-output: finally
+// expect-output: caught cleanup.Failure: two
+// expect-output: finally in fail
+// expect-output: caught cleanup.Failure: three
+// expect-output: inner finally
+// expect-output: outer finally
+// expect-output: after four
+// expect-output: catch
+// expect-output: finally
+// expect-output: after five
+// expect-output: still in the try
+// expect-output: finally
+// expect-output: after six
+.module cleanup 0.0.0
+.main cleanup.App
+.requires reflect.core
+.requires reflect.io
+
+// A finally region runs its handler on every exit from its try (EXC-07): a leave runs the finally handler of each region
+// whose try holds it but not its target, innermost first, and then goes to the target; an exception runs it, and its
+// endfinally resumes the search at the next region, so it runs even when nothing in its frame catches the exception
+// (BC-18, Q115, Q116).
+.class public cleanup.Failure extends reflect.core.RuntimeException {
+    .method public void new(reflect.core.String? message) {
+        ldarg    0
+        ldarg    message
+        call     void reflect.core.RuntimeException::new(reflect.core.String?)
+        ret
+    }
+}
+
+.class public final cleanup.App {
+    .method public static void main(reflect.core.String[] args) {
+        // A leave out of the try.
+        .try T1 F1 .finally F1 X1
+    T1: ldstr    "try"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        leave    X1
+    F1: ldstr    "finally"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        endfinally
+    X1: ldstr    "after one"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        // An exception in the try, which a region outside it catches after the finally.
+        .try T2 F2 .finally F2 H2
+        .try T2 H2 .catch cleanup.Failure H2 X2
+    T2: ldstr    "two"
+        newobj   void cleanup.Failure::new(reflect.core.String?)
+        throw
+    F2: ldstr    "finally"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        endfinally
+    H2: call     static void cleanup.App::caught(reflect.core.Throwable)
+        leave    X2
+    X2:
+        // An exception that nothing in fail catches.
+        .try T3 H3 .catch cleanup.Failure H3 X3
+    T3: ldstr    "three"
+        call     static void cleanup.App::fail(reflect.core.String)
+        leave    X3
+    H3: call     static void cleanup.App::caught(reflect.core.Throwable)
+        leave    X3
+    X3:
+        // A leave that passes two finally regions.
+        .try T4 F4 .finally F4 G4
+        .try T4 G4 .finally G4 X4
+    T4: leave    X4
+    F4: ldstr    "inner finally"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        endfinally
+    G4: ldstr    "outer finally"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        endfinally
+    X4: ldstr    "after four"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        // A try with a catch and a finally: the leave out of the catch handler runs the finally.
+        .try T5 H5 .catch cleanup.Failure H5 F5
+        .try T5 F5 .finally F5 X5
+    T5: ldstr    "five"
+        newobj   void cleanup.Failure::new(reflect.core.String?)
+        throw
+    H5: pop
+        ldstr    "catch"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        leave    X5
+    F5: ldstr    "finally"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        endfinally
+    X5: ldstr    "after five"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        // A leave to a target in the same try runs no finally handler.
+        .try T6 H6 .catch cleanup.Failure H6 L6
+        .try T6 F6 .finally F6 X6
+    T6: ldstr    "six"
+        newobj   void cleanup.Failure::new(reflect.core.String?)
+        throw
+    H6: pop
+        leave    L6
+    L6: ldstr    "still in the try"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        leave    X6
+    F6: ldstr    "finally"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        endfinally
+    X6: ldstr    "after six"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+    // Prints the text of an exception that a handler caught.
+    .method static void caught(reflect.core.Throwable exception) {
+        ldstr    "caught "
+        ldarg    exception
+        callvirt reflect.core.String reflect.core.Object::toString()
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+    .method static void fail(reflect.core.String message) {
+        .try T F .finally F E
+    T:  ldarg    message
+        newobj   void cleanup.Failure::new(reflect.core.String?)
+        throw
+    F:  ldstr    "finally in fail"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        endfinally
+    E:
+    }
+}
