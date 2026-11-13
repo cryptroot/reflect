@@ -37,6 +37,8 @@ final class RuntimeType {
     private final @Nullable Object[] zeros;
     private final @Nullable Object[] statics;
     private final @Nullable MethodDef initializer;
+    // Whether the type is reflect.core.Throwable or a subclass of it, whose newobj records a stack trace (Q117).
+    private final boolean throwable;
     private RuntimeMethod[] vtable = new RuntimeMethod[0];
     private boolean started;
     // The cause of a failed initialization (Q119), or null.
@@ -87,6 +89,8 @@ final class RuntimeType {
             }
         }
         initializer = found;
+        throwable = base != null && base.throwable
+                || module.name().equals("reflect.core") && name.equals("reflect.core.Throwable");
     }
 
     /**
@@ -102,6 +106,7 @@ final class RuntimeType {
         zeros = new Object[0];
         statics = new Object[0];
         initializer = null;
+        throwable = false;
         vtable = array.vtable;
         started = true;
     }
@@ -144,6 +149,11 @@ final class RuntimeType {
     boolean isInterface() {
         return definition != null && (definition.kind() == Flags.KIND_INTERFACE
                 || definition.kind() == Flags.KIND_ANNOTATION);
+    }
+
+    /** Whether the type is reflect.core.Throwable or a subclass of it, whose newobj records a stack trace (Q117). */
+    boolean isThrowable() {
+        return throwable;
     }
 
     /**

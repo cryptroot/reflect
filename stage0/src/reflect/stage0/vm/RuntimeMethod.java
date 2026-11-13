@@ -2,6 +2,7 @@ package reflect.stage0.vm;
 
 import reflect.stage0.bytecode.Flags;
 import reflect.stage0.bytecode.Instruction;
+import reflect.stage0.bytecode.Line;
 import reflect.stage0.bytecode.MethodBody;
 import reflect.stage0.bytecode.MethodDef;
 import reflect.stage0.bytecode.MethodHandle;
@@ -12,8 +13,9 @@ import reflect.stage0.lib.Nullable;
 
 /**
  * A method that VM0 has linked: its arguments, this first unless it is static (BC-04), whether it
- * returns a value, its code or its native, its exception regions, and its vtable slot. Each instruction
- * has a slot for what it resolves on its first execution, such as the method that a call names (VM-16).
+ * returns a value, its code with the code offset of each instruction, or its native, its exception
+ * regions, and its vtable slot. Each instruction has a slot for what it resolves on its first
+ * execution, such as the method that a call names (VM-16).
  */
 final class RuntimeMethod {
     private final RuntimeType type;
@@ -23,6 +25,7 @@ final class RuntimeMethod {
     private final Natives.@Nullable Native nativeCode;
     private final int maxStack;
     private final Instruction @Nullable [] code;
+    private final int[] offsets;
     private final Region[] regions;
     private final @Nullable RuntimeType[] catchTypes;
     private final @Nullable Object[] links;
@@ -42,12 +45,17 @@ final class RuntimeMethod {
         maxStack = body == null ? 0 : body.maxStack();
         if (body == null) {
             code = null;
+            offsets = new int[0];
             links = new Object[0];
             regions = new Region[0];
         } else {
             code = new Instruction[body.code().size()];
             for (int i = 0; i < code.length; i++) {
                 code[i] = body.code().get(i);
+            }
+            offsets = new int[body.offsets().size()];
+            for (int i = 0; i < offsets.length; i++) {
+                offsets[i] = body.offsets().get(i);
             }
             links = new Object[code.length];
             regions = new Region[body.regions().size()];
@@ -129,6 +137,32 @@ final class RuntimeMethod {
     /** The instructions, or null for a method without a body. */
     Instruction @Nullable [] code() {
         return code;
+    }
+
+    /** The code offset of the instruction with this index, which the reader keeps (Q117). */
+    int offset(int pc) {
+        return offsets[pc];
+    }
+
+    /**
+     * Where the instruction at the code offset comes from, as a stack trace shows it (VM-21, Q117): the file and the
+     * line of the DEBUG entry that holds the offset, such as m/App.rfl:12, or else the offset, such as offset 7; or
+     * native for a native, which has no offset. An entry holds from its offset to that of the next (§6.1), and the
+     * reader gives the entries by increasing offset.
+     */
+    String place(int offset) {
+        if (offset < 0) {
+            return "native";
+        }
+        String place = "offset " + offset;
+        MethodBody body = definition.body();
+        for (Line line : body.lines()) {
+            if (offsets[line.at().index()] > offset) {
+                break;
+            }
+            place = line.file().path() + ":" + line.number();
+        }
+        return place;
     }
 
     /**

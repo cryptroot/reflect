@@ -238,6 +238,27 @@ public final class CodeTest {
     }
 
     @Test
+    public static void theReaderKeepsTheCodeOffsetOfEachInstruction() throws Exception {
+        // A stack trace names the instruction where a frame stands by its code offset (VM-21, Q117): here ldc.i4 64
+        // takes three bytes, pop one, and the br over 64 nops three.
+        var body = new MethodBody(1);
+        var end = new Label();
+        body.code().add(new Instruction.Value32(Opcode.LDC_I4, 64));
+        body.code().add(new Instruction.Plain(Opcode.POP));
+        body.code().add(new Instruction.Branch(Opcode.BR, end));
+        addNops(body, 64);
+        body.mark(end);
+        body.code().add(new Instruction.Plain(Opcode.RET));
+        MethodBody read = ModuleReader.read(roundTrip(method(Flags.METHOD_STATIC, STATIC_VOID, body))).types().get(0)
+                .methods().get(0).body();
+        assertEquals("68: 0 3 4 7 8 71", read.offsets().size() + ": " + read.offsets().get(0) + " "
+                + read.offsets().get(1) + " " + read.offsets().get(2) + " " + read.offsets().get(3) + " "
+                + read.offsets().get(4) + " " + read.offsets().get(67));
+        // A body that the reader did not give has none, since the writer lays out the code itself.
+        assertEquals(0, body.offsets().size());
+    }
+
+    @Test
     public static void theWriterChecksTheTargetsOfBranches() {
         instruction(new Instruction.Branch(Opcode.BR, new Label()), "br targets a label that this body does not mark (BC-17)");
         var other = new MethodBody(0);

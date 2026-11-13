@@ -403,6 +403,7 @@ final class Code {
             Instruction instruction = decode(code, literals, handles, targets);
             check(start, problem(instruction, arguments, body.locals().size()));
             body.code().add(instruction);
+            body.offsets().add(start - targets.start);
         }
         // Every branch lands on the first byte of an instruction (BC-17).
         for (int i = 0; i < targets.labels.size(); i++) {

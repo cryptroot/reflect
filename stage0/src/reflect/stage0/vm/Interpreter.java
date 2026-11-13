@@ -35,13 +35,18 @@ final class Interpreter {
     /**
      * Runs a method on its arguments, this first unless it is static; the result, or null for void. Each run, of a native
      * too, is a frame of VM0, and a call that would make more than the stack holds throws StackOverflowError (Q118).
+     * VM0 raises the exception of a fault of a native in the native's frame, which its trace shows (Q117).
      */
     static @Nullable Object invoke(Vm vm, RuntimeMethod method, Object[] arguments) {
-        vm.enter();
+        Frame frame = vm.enter(method);
         try {
             Natives.Native code = method.nativeCode();
             if (code != null) {
-                return code.call(vm, arguments);
+                try {
+                    return code.call(vm, arguments);
+                } catch (Fault fault) {
+                    throw new Thrown(vm.raise(fault));
+                }
             }
             Instruction[] instructions = method.code();
             if (instructions == null) {
@@ -52,9 +57,9 @@ final class Interpreter {
                 }
                 throw new Stop("VM0 does not run " + method.name() + ", which has no body and no native");
             }
-            return execute(vm, method, instructions, arguments);
+            return execute(vm, method, frame, instructions, arguments);
         } finally {
-            vm.leave();
+            vm.leave(frame);
         }
     }
 
@@ -86,7 +91,8 @@ final class Interpreter {
         return found;
     }
 
-    private static @Nullable Object execute(Vm vm, RuntimeMethod method, Instruction[] code, Object[] arguments) {
+    private static @Nullable Object execute(Vm vm, RuntimeMethod method, Frame frame, Instruction[] code,
+            Object[] arguments) {
         Object[] links = method.links();
         Object[] locals = method.zeros(vm).clone();
         Object[] stack = new Object[method.maxStack()];
@@ -106,6 +112,7 @@ final class Interpreter {
                     throw new Stop(method.name() + ": the code ends without ret");
                 }
                 Instruction instruction = code[pc];
+                frame.at(pc);
                 vm.count(instruction.opcode());
                 switch (instruction.opcode()) {
                     case Opcode.NOP -> {
@@ -458,7 +465,8 @@ final class Interpreter {
                         }
                     }
                     // newobj initializes the constructor's class (VM-07), makes an object of it with every field at
-                    // zero, and runs the constructor on it, after the parameters (BC-04).
+                    // zero, and runs the constructor on it, after the parameters (BC-04). An object of a Throwable records
+                    // the frames from this one outward (EXC-06, Q117).
                     case Opcode.NEWOBJ -> {
                         if (links[pc] == null) {
                             links[pc] = constructor(vm, method, pc, ((Instruction.Method) instruction).method());
@@ -469,6 +477,9 @@ final class Interpreter {
                         System.arraycopy(stack, sp, values, 1, values.length - 1);
                         constructor.type().initialize(vm);
                         Instance object = constructor.type().allocate();
+                        if (constructor.type().isThrowable()) {
+                            object.setTrace(vm.trace());
+                        }
                         values[0] = object;
                         invoke(vm, constructor, values);
                         stack[sp++] = object;

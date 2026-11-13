@@ -6,7 +6,8 @@ import reflect.stage0.lib.List;
 /**
  * The body of a method (BC-17): its maximum stack depth, the types of its locals, which form its
  * LOCALS signature, its instructions in code order, its exception regions (BC-18) and its stack map
- * frames (BC-19); and its line entries and the names of its locals, which DEBUG holds (§6.1).
+ * frames (BC-19); its line entries and the names of its locals, which DEBUG holds (§6.1); and, when
+ * the reader gives it, the code offset of each instruction.
  */
 public final class MethodBody {
     private int maxStack;
@@ -16,6 +17,7 @@ public final class MethodBody {
     private final List<Frame> frames = new ArrayList<>();
     private final List<Line> lines = new ArrayList<>();
     private final List<LocalName> localNames = new ArrayList<>();
+    private final List<Integer> offsets = new ArrayList<>();
 
     public MethodBody(int maxStack) {
         this.maxStack = maxStack;
@@ -58,6 +60,15 @@ public final class MethodBody {
     /** The names of the locals that have one, in any order; the writer sorts them by index (BC-24). */
     public List<LocalName> localNames() {
         return localNames;
+    }
+
+    /**
+     * The code offset of each instruction, which the reader keeps, so that a stack trace can name the instruction
+     * where a frame stands (VM-21, Q117); none in a body that the reader did not give, since the writer lays out the
+     * code itself.
+     */
+    public List<Integer> offsets() {
+        return offsets;
     }
 
     /** Marks the label before the next instruction that the code gains, or at its end. */

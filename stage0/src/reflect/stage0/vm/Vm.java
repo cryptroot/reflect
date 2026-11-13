@@ -2,6 +2,7 @@ package reflect.stage0.vm;
 
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -51,6 +52,8 @@ public final class Vm {
     // run. At the 310 bytes of a call that D.6 measured, 200,000 frames take about 60 MiB of the stack of main, which
     // leaves room for frames four times as large, and for the exception, which VM0 makes past the limit.
     private static final int FRAMES = 200_000;
+    // The most frames that a stack trace records, as HotSpot's default MaxJavaStackTraceDepth (Q117).
+    private static final int TRACE = 1024;
 
     private static final String CORE = "reflect.core";
     private static final String TO_STRING = "reflect.core.String reflect.core.Object::toString()";
@@ -67,8 +70,9 @@ public final class Vm {
     // How many exceptions VM0 is making (Q112), and whether a JVM OutOfMemoryError has passed every frame (Q118).
     private int making;
     private boolean exhausted;
-    // The frames on the stack of VM0, natives included (Q118).
+    // The frames on the stack of VM0, natives included (Q118), and the top one, from which a trace starts (Q117).
     private int frames;
+    private @Nullable Frame top;
 
     Vm(PrintStream out, PrintStream err) {
         this.out = out;
@@ -121,7 +125,7 @@ public final class Vm {
             }
             // An exception that leaves main ends the run with exit code 1 (Q89). VM0 reads its fields, so no Reflect
             // code runs after it leaves main (Q117).
-            report(describe(uncaught));
+            report(stackTrace(uncaught));
             return result(1, uncaught.type().name());
         } catch (Exit e) {
             return result(e.code(), null);
@@ -275,6 +279,32 @@ public final class Vm {
     }
 
     /**
+     * The report of an uncaught exception, as Java prints it (MOD-09, Q117): its text, then a line for each frame of its
+     * trace, then each cause after "Caused by: " in the same form. A cause that the report holds already ends it, as
+     * Java marks a circular reference. VM0 reads the fields, so no Reflect code runs.
+     */
+    String stackTrace(Instance exception) {
+        var text = new StringBuilder(describe(exception));
+        var reported = new ArrayList<Instance>();
+        Instance current = exception;
+        while (true) {
+            reported.add(current);
+            for (Frame.Site site : current.trace()) {
+                text.append("\n\tat ").append(site.method().name()).append('(').append(site.method().place(site.offset()))
+                        .append(')');
+            }
+            if (!(current.fields()[throwableField("reflect.core.Throwable?", "cause").slot()] instanceof Instance cause)) {
+                return text.toString();
+            }
+            if (reported.contains(cause)) {
+                return text.append("\nCaused by: [CIRCULAR REFERENCE: ").append(describe(cause)).append(']').toString();
+            }
+            text.append("\nCaused by: ").append(describe(cause));
+            current = cause;
+        }
+    }
+
+    /**
      * The exception that VM0 raises for a fault (Q112): a new object of the class that the fault names, of
      * reflect.core or reflect.io, made with the constructor new(String?) and the message of the fault. VM0 needs these
      * classes and constructors as it needs reflect.core.Object, so without one, or when making the exception fails,
@@ -317,6 +347,8 @@ public final class Vm {
                 if (constructor.isConstructor() && !constructor.isStatic() && constructor.signature().equals(wanted)) {
                     exception.initialize(this);
                     Instance object = exception.allocate();
+                    // VM0 records the frames at the instruction that raises the exception (Q117).
+                    object.setTrace(trace());
                     Interpreter.invoke(this, constructor, cause == null ? new Object[] {object, message}
                             : new Object[] {object, message, cause});
                     return object;
@@ -576,16 +608,33 @@ public final class Vm {
      * frames throws StackOverflowError at the call, but VM0 makes its exceptions past the limit, where the stack has
      * room for them.
      */
-    void enter() {
+    Frame enter(RuntimeMethod method) {
         if (frames >= FRAMES && making == 0) {
             throw new Fault(Fault.STACK_OVERFLOW_ERROR, "the calls fill the " + FRAMES + " frames of the stack of VM0");
         }
         frames++;
+        top = new Frame(method, top);
+        return top;
     }
 
     /** Leaves the frame that enter entered. */
-    void leave() {
+    void leave(Frame frame) {
         frames--;
+        top = frame.caller();
+    }
+
+    /**
+     * The stack trace of an exception that the top frame makes (EXC-06, VM-21, Q117): the frames from the top outward,
+     * at most TRACE, each with the code offset of its current instruction.
+     */
+    Frame.Site[] trace() {
+        var sites = new Frame.Site[Math.min(frames, TRACE)];
+        @Nullable Frame frame = top;
+        for (int i = 0; i < sites.length; i++) {
+            sites[i] = frame.site();
+            frame = frame.caller();
+        }
+        return sites;
     }
 
     /** Counts an instruction that the run starts to execute (README §7.6). */

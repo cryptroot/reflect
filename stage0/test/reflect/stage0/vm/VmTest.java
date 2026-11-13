@@ -1058,6 +1058,77 @@ public final class VmTest {
     }
 
     @Test
+    public static void anUncaughtExceptionPrintsTheFramesOfItsTrace() throws Exception {
+        // newobj of a Throwable records the frames from its own outward, each with the code offset of its current
+        // instruction (EXC-06, Q117): fail makes the exception at offset 2, after ldstr, and main calls fail at offset 1.
+        // Without DEBUG, or with a stale one (BC-20), the frames show their offsets (VM-21).
+        String main = "        nop\n        call static void m.App::fail()\n        ret\n";
+        String boom = "reflect.core.Error: boom\n\tat m.App::fail(offset 2)\n\tat m.App::main(offset 1)\n";
+        assertEquals(boom, trace(program(main, FAIL)));
+        assertEquals(boom, trace(program(main, FAIL) + ".section 0x80000001 hex \"00\"\n"));
+        // VM0 records the frames of an exception that it raises at the instruction that raises it, and a native that runs
+        // is a frame without an offset, here at the top and between two others.
+        assertEquals(ARITHMETIC_EXCEPTION + ": division by zero\n\tat m.App::main(offset 4)\n", trace(program(
+                "        ldc.i4 1\n        ldc.i4 0\n        div.i32\n        pop\n        ret\n", "")));
+        assertEquals(INDEX_OUT_OF_BOUNDS_EXCEPTION + ": charAt: index 3 out of bounds for length 3\n"
+                + "\tat reflect.core.String::charAt(native)\n\tat m.App::main(offset 4)\n", trace(program(
+                "        ldstr \"abc\"\n        ldc.i4 3\n        callvirt char reflect.core.String::charAt(int)\n"
+                + "        pop\n        ret\n", "")));
+        String bad = ".class public m.Bad {\n    .method public void new() {\n        ldarg 0\n"
+                + "        call void reflect.core.Object::new()\n        ret\n    }\n"
+                + "    .method public virtual reflect.core.String toString() {\n"
+                + "        .override reflect.core.String reflect.core.Object::toString()\n        ldstr \"bad\"\n"
+                + "        newobj void reflect.core.Error::new(reflect.core.String?)\n        throw\n    }\n}\n";
+        assertEquals("reflect.core.Error: bad\n\tat m.Bad::toString(offset 2)\n\tat reflect.core.String::valueOf(native)\n"
+                + "\tat m.App::main(offset 5)\n", trace(program("        newobj void m.Bad::new()\n"
+                + "        call static reflect.core.String reflect.core.String::valueOf(reflect.core.Object?)\n"
+                + "        pop\n        ret\n", "") + bad));
+        // An exception that VM0 raises outside every frame has none, as when the main class does not load.
+        assertEquals(TYPE_LOAD_ERROR + ": the module m declares the native static void m.App::f(), but only trusted"
+                + " modules declare natives (LIB-03)\n", trace(program("        ret\n",
+                "    .method static native void f() {\n    }\n")));
+    }
+
+    @Test
+    public static void aTraceShowsTheLinesOfDebugAndTheCauses() throws Exception {
+        // A frame shows the file and the line of the DEBUG entry that holds its offset, from the offset of the entry to
+        // that of the next, or else its offset (VM-21, Q117); each cause follows after "Caused by: ", in the same form.
+        // This is the example of Q117.
+        String source = ".source \"m/App.rfl\" hex \"" + "ab".repeat(32) + "\"\n";
+        String broken = ".class public m.Broken {\n    .field static int x\n    .method static void static() {\n"
+                + "        ldc.i4 1\n        ldc.i4 0\n        nop\n        nop\n        nop\n        div.i32\n        pop\n"
+                + "        ret\n    }\n}\n";
+        assertEquals(EXCEPTION_IN_INITIALIZER_ERROR + ": " + ARITHMETIC_EXCEPTION + ": division by zero\n"
+                + "\tat m.App::main(m/App.rfl:12)\nCaused by: " + ARITHMETIC_EXCEPTION + ": division by zero\n"
+                + "\tat m.Broken::static(offset 7)\n\tat m.App::main(m/App.rfl:12)\n", trace(program(
+                "        .line \"m/App.rfl\" 11\n        nop\n        .line 12\n        nop\n        ldsfld int m.Broken::x\n"
+                + "        pop\n        ret\n", "") + broken + source));
+        // Before the first entry of its body, a frame shows its offset.
+        String fail = "    .method static void fail() {\n        .line \"m/App.rfl\" 7\n        ldstr \"boom\"\n"
+                + "        newobj void reflect.core.Error::new(reflect.core.String?)\n        throw\n    }\n";
+        assertEquals("reflect.core.Error: boom\n\tat m.App::fail(m/App.rfl:7)\n\tat m.App::main(offset 1)\n",
+                trace(program("        nop\n        call static void m.App::fail()\n        .line \"m/App.rfl\" 3\n"
+                + "        ret\n", fail) + source));
+        // A cause that the report holds already ends it, as Java marks a circular reference: m.Loop is its own cause.
+        String loop = ".class public m.Loop extends reflect.core.Error {\n    .method public void new() {\n        ldarg 0\n"
+                + "        ldstr \"loop\"\n        ldarg 0\n"
+                + "        call void reflect.core.Error::new(reflect.core.String?, reflect.core.Throwable?)\n        ret\n"
+                + "    }\n}\n";
+        assertEquals("m.Loop: loop\n\tat m.App::main(offset 0)\nCaused by: [CIRCULAR REFERENCE: m.Loop: loop]\n",
+                trace(program("        newobj void m.Loop::new()\n        throw\n", "") + loop));
+    }
+
+    @Test
+    public static void aTraceRecordsAtMost1024Frames() throws Exception {
+        // The innermost 1,024 frames (Q117): here those of down, of the 199,999 that the limit of frames lets it make,
+        // each at its call.
+        String down = "    .method static void down() {\n        call static void m.App::down()\n        ret\n    }\n";
+        assertEquals(STACK_OVERFLOW_ERROR + ": the calls fill the 200000 frames of the stack of VM0\n"
+                + "\tat m.App::down(offset 0)\n".repeat(1024), trace(program("        call static void m.App::down()\n"
+                + "        ret\n", down)));
+    }
+
+    @Test
     public static void throwTakesAThrowable() throws Exception {
         // throw of null throws NullPointerException (BC-14, Q116).
         assertEquals(new Run(1, NULL_POINTER_EXCEPTION, "", NULL_POINTER_EXCEPTION + ": throw: the exception is null\n"),
@@ -1273,7 +1344,7 @@ public final class VmTest {
         var err = new ByteArrayOutputStream();
         Vm.Result result = execute(main, null, Map.of(), args, out, err);
         return new Run(result.exitCode(), result.uncaught(), out.toString(StandardCharsets.UTF_8),
-                err.toString(StandardCharsets.UTF_8));
+                withoutTraces(err.toString(StandardCharsets.UTF_8)));
     }
 
     // Runs the module on VM0 with the stub modules of lib/, or the texts that replace them.
@@ -1282,7 +1353,20 @@ public final class VmTest {
         var err = new ByteArrayOutputStream();
         Vm.Result result = execute(main, mainClass, replaced, List.of(), out, err);
         return new Run(result.exitCode(), result.uncaught(), out.toString(StandardCharsets.UTF_8),
-                err.toString(StandardCharsets.UTF_8));
+                withoutTraces(err.toString(StandardCharsets.UTF_8)));
+    }
+
+    // Standard error without the frames and the causes of an uncaught exception, which the tests of stack traces check
+    // whole (Q117), so the other tests state only the text of the exception.
+    private static String withoutTraces(String err) {
+        return err.replaceAll("(?m)^(\tat |Caused by: ).*\n", "");
+    }
+
+    // The standard error of a run of the module on VM0: here the report of an uncaught exception, whole (Q117).
+    private static String trace(String main) throws Exception {
+        var err = new ByteArrayOutputStream();
+        execute(main, null, Map.of(), List.of(), new ByteArrayOutputStream(), err);
+        return err.toString(StandardCharsets.UTF_8);
     }
 
     // The opcodes that a run of the module executes, by number, and how often.

@@ -163,11 +163,18 @@ VM guarantees.
   nothing catches the exception; compiled code has unwind tables,
   and catch types relative to the type context (`VAR`, `MVAR`) are resolved through the frame's
   dictionary (BC-18). `finally` regions run on every exit.
-- **VM-21 [Proposed]** A stack trace is recorded at construction as pairs of method and code
-  offset (EXC-06) and decoded through the DEBUG line tables only when printed; without DEBUG, or
-  with a stale one (BC-20), it shows methods and offsets only. The VM raises the exceptions of
-  type-system.md §12 as ordinary Reflect objects allocated on the heap; `OutOfMemoryError` and
-  `StackOverflowError` are preallocated.
+- **VM-21 [Proposed; the traces of VM0 Decided, Q117]** A stack trace is recorded at construction
+  as pairs of method and code offset (EXC-06) and decoded through the DEBUG line tables only when
+  printed; without DEBUG, or with a stale one (BC-20), it shows methods and offsets only. The VM
+  raises the exceptions of type-system.md §12 as ordinary Reflect objects allocated on the heap;
+  `OutOfMemoryError` and `StackOverflowError` are preallocated. On VM0, `newobj` of a class that
+  extends `Throwable` records at most 1,024 frames from its own outward, as HotSpot's default
+  `MaxJavaStackTraceDepth`; an exception that VM0 raises records them at the instruction that
+  raises it, and a native that runs is a frame without an offset. An uncaught exception prints its
+  text, then one line per frame, `at m.App::main(m/App.rfl:12)` with the file and line of the DEBUG
+  entry that holds the offset, `at m.App::main(offset 7)` without one, or
+  `at reflect.core.String::charAt(native)`, then each cause after `Caused by: ` in the same form,
+  as Java prints them (MOD-09, Q117).
 
 ## 9. Natives and system calls
 
