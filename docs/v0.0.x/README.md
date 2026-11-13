@@ -223,9 +223,11 @@ module path lists directories, which the platform's path separator divides, `:` 
 (Q89):
 
 - the result of `int main`, the argument of `Runtime.exit`, or 0;
-- 1 after an uncaught exception, and until v0.0.8 after a fault; VM0 prints the type and the
-  message, as `Throwable.toString` gives them, such as
-  `reflect.core.TypeLoadError: VM0 has no native ...`;
+- 1 after an uncaught exception, and after a fault: until v0.0.8 each exception that VM0 raises,
+  and from then on an overflow of the JVM's stack, which the limit of frames keeps out of reach of
+  calls (Q94, Q118). VM0 prints the type and the message, as `Throwable.toString` gives them, such
+  as `reflect.core.TypeLoadError: VM0 has no native ...`, and from v0.0.8 the frames and the causes
+  of an uncaught exception (§7.9, Q117);
 - 2 when its arguments are wrong, or when VM0 cannot start or run the module: a module that cannot
   be read, a module graph that does not resolve, no `main` class or method, or code that VM0 cannot
   run, such as an instruction outside R0. VM0 prints the reason after `vm0: `.

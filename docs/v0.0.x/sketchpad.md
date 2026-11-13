@@ -189,6 +189,10 @@ These follow from the plan. Each is made in the stage named, or when its questio
     inside VM0's own code, such as the linking of a type, which it would leave half done, and the
     depth of an overflow changes with the JIT (D.6). Found 2026-11-12 while v0.0.8 was planned.
     Settled 2026-11-12 with Q118: a limit of 200,000 frames.
+34. README §6.2 gave exit code 1 after a fault only until v0.0.8, and had VM0 print only the text of
+    an uncaught exception, but Q118 keeps an overflow of the JVM's stack the fault of Q94, and Q117
+    prints the frames and the causes too. Found 2026-11-13 in v0.0.8. Settled 2026-11-13: README §6.2
+    states both.
 
 ## B. Questions and answers
 
