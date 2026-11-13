@@ -22,7 +22,7 @@ log is [../sketchpad.md](../sketchpad.md).
 | v0.0.5 | VM0 loader and core interpreter | done; `all` passes on Windows with 221 tests, 0 failures, and the `bytecode` job with 29 files, 0 failures, the 19 programs of `run/core/` and `hello.rfla` among them; the opcode report lists 44 of the 159 R0 opcodes, all of later stages; the Linux run of Q53 is pending (D.6); tag `v0.0.5` on `6ea5055`, 2026-10-24 |
 | v0.0.6 | VM0 objects and dispatch | done; `all` passes on Windows with 262 tests, 0 failures, and the `bytecode` job with 49 files, 0 failures, the 20 programs of `run/objects/` among them; the opcode report lists 31 of the 159 R0 opcodes, all of later stages; the Linux run of Q53 is pending (D.7); tag `v0.0.6` on `7c5cb72`, 2026-11-10 |
 | v0.0.7 | VM0 arrays, strings and boxing | done; `all` passes on Windows with 281 tests, 0 failures, and the `bytecode` job with 70 files, 0 failures, the 21 programs of `run/arrays/`, `run/boxes/`, `run/enums/` and `run/strings/` among them; the opcode report lists 11 of the 159 R0 opcodes, all of later stages; the Linux run of Q53 is pending (D.8); tag `v0.0.7` on `d9a43b7`, 2026-11-11 |
-| v0.0.8 | VM0 exceptions | not started |
+| v0.0.8 | VM0 exceptions | done; `all` passes on Windows with 297 tests, 0 failures, and the `bytecode` job with 85 files, 0 failures, the 15 programs of `run/exceptions/` among them; the opcode report lists 7 of the 159 R0 opcodes, all of v0.0.9; the Linux run of Q53 is pending (D.9); tag `v0.0.8` on `2f9365a`, 2026-11-13 |
 | v0.0.9 | VM0 reified types and generics; exit test | not started |
 
 ## 0. Conventions
@@ -67,11 +67,11 @@ These follow from the plan. Each is made in the stage named, or when its questio
 | [bytecode.md](../bytecode.md) §3.1, BC-08, §8.1, BC-25 | the `Constant` of an enum and its text (Q109) | done in v0.0.7 |
 | [type-system.md](../type-system.md) EXC-05, TYP-03, MEM-07, NUM-05 | `NegativeArraySizeException` (Q106), unboxing to the exact type (Q107), `Object.equals` and the comparison of strings (Q110) | done in v0.0.7, with the negative length in NUL-07 |
 | [testing.md](../testing.md) TST-01 | the `args` directive (Q111) | done in v0.0.7 |
-| [type-system.md](../type-system.md) EXC-05, EXC-07, MEM-06 | the exceptions that VM0 raises (Q112), `Runtime.exit` and `finally` (Q114), no exit from a `finally` block (Q116), and later uses of a failed class (Q119) | in v0.0.8 |
-| [bytecode.md](../bytecode.md) BC-04, BC-14, BC-18 | `throw`, `rethrow`, `leave` and `endfinally`, the search of regions, and control at their bounds (Q115, Q116) | in v0.0.8 |
-| [vm.md](../vm.md) VM-06, VM-07, VM-20, VM-21 | the search (Q115), the state failed (Q119), the limit of frames (Q118) and the traces of VM0 (Q117) | in v0.0.8 |
-| [bootstrapping.md](../bootstrapping.md) BOOT-04 | the limit of frames in place of the JVM's `StackOverflowError` (Q118) | in v0.0.8 |
-| [testing.md](../testing.md) TST-01 | `expect-throws` names the exact type (Q113) | in v0.0.8 |
+| [type-system.md](../type-system.md) EXC-05, EXC-07, MEM-06 | the exceptions that VM0 raises (Q112), `Runtime.exit` and `finally` (Q114), no exit from a `finally` block (Q116), and later uses of a failed class (Q119) | done in v0.0.8 |
+| [bytecode.md](../bytecode.md) BC-04, BC-14, BC-18 | `throw`, `rethrow`, `leave` and `endfinally`, the search of regions, and control at their bounds (Q115, Q116) | done in v0.0.8 |
+| [vm.md](../vm.md) VM-06, VM-07, VM-20, VM-21 | the search (Q115), the state failed (Q119), the limit of frames (Q118) and the traces of VM0 (Q117) | done in v0.0.8, with the failures of loading and linking in VM-13 and VM-16 (Q112) |
+| [bootstrapping.md](../bootstrapping.md) BOOT-04 | the limit of frames in place of the JVM's `StackOverflowError` (Q118) | done in v0.0.8 |
+| [testing.md](../testing.md) TST-01 | `expect-throws` names the exact type (Q113) | done in v0.0.8 |
 
 ### A.2 Inconsistencies found while planning
 
@@ -1362,3 +1362,42 @@ before v0.0.0:
 - Linux exit check: pending, as for v0.0.6 (D.7); the WSL distribution `Ubuntu-24.04` still has no
   Docker Desktop integration on 2026-11-11. By a decision in chat on 2026-11-11, the tag `v0.0.7`
   came after the Windows check alone, unlike Q53. The Linux result goes here.
+
+### D.9 v0.0.8 implementation (2026-11-12 to 2026-11-13)
+
+- Windows exit check, 2026-11-13: in a fresh clone of `2f9365a`, in a path with spaces,
+  `docker/dev.ps1 all` passes in 139.4 s with Windows PowerShell 5.1.26100.9711 and Docker 29.9.2.
+  The `unit` job runs 297 tests with 0 failures. The `bytecode` job passes 85 files, the 15
+  programs of `run/exceptions/` and the `expect-throws` tests of earlier stages among them.
+  `lake build` succeeds with the two known `sorry` warnings.
+- The opcode report of that run lists 7 of the 159 R0 opcodes, each of v0.0.9: `ldtype`,
+  `getclass`, `ldarga`, `ldloca`, `call.constrained`, and `ldelem` and `stelem` with a token, for
+  structs and type parameters. Every instruction of v0.0.8 runs in a program of `run/exceptions/`.
+- The commits of the stage were checked by mutation, as in D.8. For the last three, a mutation ran
+  `VmTest` and the suite, with the other unit test classes of `reflect.stage0.vm` for the limit of
+  frames and the state failed, and `CodeTest` and `DebugTest` for the traces, since the reader keeps
+  the offsets. Each commit message lists the mutations that made its tests fail.
+- VM0 makes its exceptions past the limit of frames: the `StackOverflowError` of the limit runs the
+  constructors of its class four frames past it, and while VM0 makes an exception, only the JVM's
+  stack bounds the calls. A static initializer whose call the limit stops has failed, with that
+  error as its cause, as on the JVM.
+- The limit keeps the JVM's `StackOverflowError` from calls, so `VmTest` meets the fault of Q94
+  through a cycle of base types, A.2 item 27, the one path to it that VM0 keeps; that test needs
+  another path when item 27 is settled.
+- The reader keeps the code offset of each instruction in the body, which the writer ignores. Each
+  frame marks the instruction that it starts, and `newobj` records the trace before the
+  constructor runs, so no frame of a constructor enters it, as Java's `fillInStackTrace` leaves
+  them out. VM0 finds the DEBUG entry of an offset among the line entries of the body, which the
+  reader gives in increasing offset.
+- `test` does not compare standard error (Q90), so `VmTest` checks the traces. Its helper `run`
+  leaves out the frames and the causes of an uncaught exception, so the tests of earlier stages
+  state only its text, and three tests check whole traces, one with the example of Q117.
+- The report of an uncaught exception ends its chain of causes at a cause that it holds already, as
+  Java marks a circular reference; without the mark, VM0 would print such a chain forever. Only
+  hand-written code makes one, by a constructor that passes `this` as the cause to the constructor
+  of its base, as `m.Loop` of `VmTest` does; as in Java, source cannot reach `this` before that
+  call.
+- A gap found in the stage: A.2 item 34, the exit codes and the report of README §6.2.
+- Linux exit check: pending, as for v0.0.7 (D.8); no Linux host was reached on 2026-11-13. By a
+  decision in chat on 2026-11-13, the tag `v0.0.8` came after the Windows check alone, unlike Q53.
+  The Linux result goes here.
