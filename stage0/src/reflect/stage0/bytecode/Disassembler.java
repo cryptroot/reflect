@@ -47,6 +47,9 @@ public final class Disassembler {
     private final Map<MemberRef, Boolean> namedMembers = new HashMap<>();
     private final Map<FieldDef, TypeDef> fieldOwners = new HashMap<>();
     private final Map<MethodDef, TypeDef> methodOwners = new HashMap<>();
+    // The type parameters of the type and of the method that the text prints, whose names hide types (Q52).
+    private List<GenericParamDef> typeScope = new ArrayList<>();
+    private List<GenericParamDef> methodScope = new ArrayList<>();
 
     private Disassembler(ModuleDef module) {
         this.module = module;
@@ -67,23 +70,13 @@ public final class Disassembler {
 
     // The TypeRef, TypeSpec and MemberRef rows that a column, a signature, a TypeSpec row, an instruction, a
     // region, a stack map frame or an Override row names; .typeref, .typespec and .memberref declare the
-    // others (Q80, Q99). A GENERIC MemberRef has no text before MethodSpec (v0.0.9), and a type parameter
-    // none before rfla reads them (v0.0.9).
+    // others (Q80, Q99). A GENERIC MemberRef has no text before MethodSpec (v0.0.9).
     private void collect() throws ModuleFormatException {
         for (TypeDef type : module.types()) {
             if (type.enclosing() == null) {
                 types.put(topName(type.namespace(), type.name()), type);
             }
-            String later = ", which .rfla cannot state before rfla reads type parameters in v0.0.9";
-            if (!type.typeParams().isEmpty()) {
-                throw new ModuleFormatException("type " + type.qualifiedName() + " has type parameters" + later);
-            }
-            for (MethodDef method : type.methods()) {
-                if (!method.typeParams().isEmpty()) {
-                    throw new ModuleFormatException("method " + type.qualifiedName() + "::" + method.name()
-                            + " has type parameters" + later);
-                }
-            }
+            name(type.typeParams());
             name(type.base());
             for (TypeHandle implemented : type.interfaces()) {
                 name(implemented);
@@ -94,6 +87,7 @@ public final class Disassembler {
             }
             for (MethodDef method : type.methods()) {
                 methodOwners.put(method, type);
+                name(method.typeParams());
                 name(method.signature());
                 for (MethodHandle overridden : method.overrides()) {
                     name(overridden);
@@ -163,6 +157,14 @@ public final class Disassembler {
             namedSpecs.put(spec, true);
         } else if (handle instanceof MemberRef ref) {
             namedMembers.put(ref, true);
+        }
+    }
+
+    private void name(List<GenericParamDef> params) {
+        for (GenericParamDef param : params) {
+            for (TypeHandle bound : param.bounds()) {
+                name(bound);
+            }
         }
     }
 
@@ -254,11 +256,12 @@ public final class Disassembler {
         }
     }
 
-    // A .class with its kind, flags, backing type, base type and interfaces; its nested types follow its
-    // members. A nested type names only itself (BC-08).
+    // A .class with its kind, flags, type parameters, backing type, base type and interfaces; its nested types
+    // follow its members. A nested type names only itself (BC-08), and has type parameters of its own.
     private void type(TypeDef type, int depth) {
+        typeScope = type.typeParams();
         var head = new StringBuilder(".class ").append(words(type.flags(), TYPE_WORDS)).append(KIND_WORDS[type.kind()])
-                .append(type.enclosing() == null ? qualified(type) : escape(type.name()));
+                .append(type.enclosing() == null ? qualified(type) : escape(type.name())).append(typeParams(typeScope));
         if (type.kind() == Flags.KIND_ENUM) {
             head.append(" : ").append(Signatures.primitiveName(type.backing()));
         }
@@ -283,7 +286,31 @@ public final class Disassembler {
                 type(nested, depth + 1);
             }
         }
+        typeScope = new ArrayList<>();
         line(depth, "}");
+    }
+
+    // TypeParams of §8.1 in row order: each name, which stands where the grammar takes no word and so needs no @
+    // (Q82), then after extends the word of its kind and its bounds in row order, joined by & (Q52).
+    private String typeParams(List<GenericParamDef> params) {
+        if (params.isEmpty()) {
+            return "";
+        }
+        var text = new StringBuilder("<");
+        for (int i = 0; i < params.size(); i++) {
+            GenericParamDef param = params.get(i);
+            text.append(i == 0 ? "" : ", ").append(param.name());
+            String joint = " extends ";
+            if (param.kind() != Flags.GENERIC_NONE) {
+                text.append(joint).append(param.kind() == Flags.GENERIC_CLASS ? "class" : "struct");
+                joint = " & ";
+            }
+            for (TypeHandle bound : param.bounds()) {
+                text.append(joint).append(typeName(bound));
+                joint = " & ";
+            }
+        }
+        return text.append('>').toString();
     }
 
     // A .method with its flags, return type, name and parameters; ... after the type of the last
@@ -291,8 +318,10 @@ public final class Disassembler {
     // order (Q97).
     private void method(MethodDef method, int depth) {
         MethodSig signature = method.signature();
+        methodScope = method.typeParams();
         var head = new StringBuilder(".method ").append(words(method.flags(), METHOD_WORDS))
-                .append(type(signature.returnType())).append(' ').append(method.name()).append('(');
+                .append(type(signature.returnType())).append(' ').append(method.name()).append(typeParams(methodScope))
+                .append('(');
         List<TypeSig> types = signature.params();
         for (int i = 0; i < types.size(); i++) {
             ParamDef param = method.params().get(i);
@@ -307,6 +336,7 @@ public final class Disassembler {
         if (body != null) {
             body(body, depth + 1);
         }
+        methodScope = new ArrayList<>();
         line(depth, "}");
     }
 
@@ -619,15 +649,19 @@ public final class Disassembler {
     }
 
     // A type as a token names it: a TypeDef or TypeRef row by its name, with the module in brackets where the
-    // name alone means another type or the primitive (Q76, Q81), and a TypeSpec row by its type as a
-    // signature spells it, valuetype included (Q99).
+    // name alone means another type, the primitive or a type parameter in scope (Q52, Q76, Q81), and a TypeSpec
+    // row by its type as a signature spells it, valuetype included (Q99). A TypeRef in the global namespace
+    // has brackets always, since no module holds that namespace.
     private String typeName(TypeHandle type) {
         if (type instanceof TypeSpec spec) {
             return type(spec.type());
         }
         if (type instanceof TypeDef def) {
-            boolean struct = def.enclosing() == null && Signatures.primitiveCode(def.namespace(), def.name()) != 0;
-            return (struct ? "[" + escape(module.name()) + "]" : "") + qualified(def);
+            boolean top = def.enclosing() == null;
+            boolean struct = top && Signatures.primitiveCode(def.namespace(), def.name()) != 0;
+            boolean hidden = top && def.namespace().isEmpty() && (named(methodScope, def.name())
+                    || named(typeScope, def.name()));
+            return (struct || hidden ? "[" + escape(module.name()) + "]" : "") + qualified(def);
         }
         var ref = (TypeRef) type;
         TypeRef top = ref;
@@ -651,6 +685,15 @@ public final class Disassembler {
         var ref = (TypeRef) type;
         return ref.scope() instanceof TypeRef outer ? qualified(outer) + "/" + ref.name()
                 : escape(topName(ref.namespace(), ref.name()));
+    }
+
+    private static boolean named(List<GenericParamDef> params, String name) {
+        for (GenericParamDef param : params) {
+            if (param.name().equals(name)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String topName(String namespace, String name) {

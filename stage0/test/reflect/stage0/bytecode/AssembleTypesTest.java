@@ -429,7 +429,6 @@ public final class AssembleTypesTest {
         unassemblable(M + ".class enum a.E : char {\n}", "2:19: " + backing);
         unassemblable(M + ".class enum a.E : a.B {\n}", "2:19: " + backing);
         unassemblable(M + ".class ref a.A {\n}", "2:12: RFA0101: expected struct, found a.A");
-        unassemblable(M + ".class a.A<T> {\n}", "2:11: RFA0303: the GenericParam table arrives in v0.0.9");
         unassemblable(M + ".class a.A extends !0 {\n}", "2:20: RFA0301: VAR 0 names no type parameter of the type (BC-03)");
         unassemblable(M + ".class a.A extends a.B<int> {\n}\n.class a.B {\n}",
                 "2:20: RFA0301: GENERICINST instantiates a.B, which has no type parameters (BC-03)");

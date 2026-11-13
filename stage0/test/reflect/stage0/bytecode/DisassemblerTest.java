@@ -214,23 +214,60 @@ public final class DisassemblerTest {
     }
 
     @Test
-    public static void typeParamsHaveNoTextBeforeRflaReadsThem() {
-        var module = new ModuleDef("m", 0, 0, 0);
-        var box = new TypeDef("m", "Box", Flags.KIND_CLASS, Flags.PUBLIC, 0, null);
-        module.types().add(box);
-        box.typeParams().add(new GenericParamDef("T", Flags.GENERIC_NONE));
-        var error = assertThrows(ModuleFormatException.class, () -> Disassembler.text(module));
-        assertEquals("type m.Box has type parameters, which .rfla cannot state before rfla reads type parameters in"
-                + " v0.0.9", error.getMessage());
-        var plain = new TypeDef("m", "Plain", Flags.KIND_CLASS, Flags.PUBLIC, 0, null);
-        var method = new MethodDef(Flags.PUBLIC | Flags.METHOD_ABSTRACT, "m", new MethodSig(SigCode.METHOD_GENERIC, 1,
-                new TypeSig.Primitive(SigCode.VOID), TestModules.list()));
-        method.typeParams().add(new GenericParamDef("U", Flags.GENERIC_NONE));
-        plain.methods().add(method);
-        module.types().set(0, plain);
-        error = assertThrows(ModuleFormatException.class, () -> Disassembler.text(module));
-        assertEquals("method m.Plain::m has type parameters, which .rfla cannot state before rfla reads type parameters"
-                + " in v0.0.9", error.getMessage());
+    public static void typeParamsPrintWhereTheyAreDeclared() throws Exception {
+        // The names, the kinds and the bounds stand where the type parameters are declared, !n and !!n where they are
+        // used, and brackets before a type of the module that a type parameter hides; a nested type has type
+        // parameters of its own only (Q52, Q81, BC-25).
+        String text = ".module m 0.0.0\n"
+                + ".requires reflect.core\n"
+                + ".class public T {\n"
+                + "}\n"
+                + ".class public interface m.Face<@class, V extends struct & m.Face<V, @class>> {\n"
+                + "}\n"
+                + ".class public m.Box<T extends class & m.Face<T, int> & reflect.core.Object> implements m.Face<T, int> {\n"
+                + "    .field public T x\n"
+                + "    .field public T? y\n"
+                + "    .field public [m]T z\n"
+                + "    .method public abstract T get<U, V extends U>(U u, !0 t) {\n"
+                + "    }\n"
+                + "    .class public Inner<E> {\n"
+                + "        .field public T q\n"
+                + "        .field public E e\n"
+                + "        .method public abstract void make<T>([m]T t) {\n"
+                + "        }\n"
+                + "    }\n"
+                + "}\n"
+                + ".class public m.Zoo<T> {\n"
+                + "}\n"
+                + ".typespec T[]\n";
+        assertEquals(".module m 0.0.0\n"
+                + ".requires reflect.core\n"
+                + "\n"
+                + ".class public T {\n"
+                + "}\n"
+                + "\n"
+                + ".class public m.Box<T extends class & reflect.core.Object & m.Face<!0, reflect.core.Int32>> implements"
+                + " m.Face<!0, reflect.core.Int32> {\n"
+                + "    .field public !0 x\n"
+                + "    .field public !0? y\n"
+                + "    .field public [m]T z\n"
+                + "    .method public abstract !0 get<U, V extends !!0>(!!0 u, !0 t) {\n"
+                + "    }\n"
+                + "    .class public Inner<E> {\n"
+                + "        .field public T q\n"
+                + "        .field public !0 e\n"
+                + "        .method public abstract void make<T>([m]T t) {\n"
+                + "        }\n"
+                + "    }\n"
+                + "}\n"
+                + "\n"
+                + ".class public interface m.Face<class, V extends struct & m.Face<!1, !0>> {\n"
+                + "}\n"
+                + "\n"
+                + ".class public m.Zoo<T> {\n"
+                + "}\n"
+                + "\n"
+                + ".typespec T[]\n", roundTrip(text));
     }
 
     @Test

@@ -90,7 +90,6 @@ public final class AssembleMethodsTest {
         unassemblable(C + "static void new()" + END, "3:21: RFA0301: method a.A::new: " + constructor + "static (BC-11)");
         unassemblable(C + "void static()" + END, "3:14: RFA0301: method a.A::static: " + constructor + "new (BC-11)");
         unassemblable(C + "void 1()" + END, "3:14: RFA0101: expected the name of the method, found 1");
-        unassemblable(C + "void m<T>()" + END, "3:15: RFA0303: the GenericParam table arrives in v0.0.9");
         unassemblable(C + "int m" + END, "3:15: RFA0101: expected (, found {");
         unassemblable(C + "void m()\n}", "4:1: RFA0101: expected {, found }");
         unassemblable(C + "!!0 m()" + END, "3:9: RFA0301: MVAR 0 names no type parameter of the method (BC-03)");

@@ -1,0 +1,28 @@
+// Type parameters by name and by number, with their kinds and bounds (Q52, Q130), and a type of the
+// module that a type parameter hides, which brackets name (Q81).
+.module demo 1.0.0
+.requires reflect.core
+
+.class public T {
+}
+
+.class public interface demo.Order<E extends demo.Order<E>> {
+    .method public abstract int compare(E other) {
+    }
+}
+
+.class public demo.Pair<K extends class & reflect.core.Object, V extends struct & demo.Order<V>> {
+    .field public K key
+    .field public V value
+    .field public static demo.Pair<K, V>? last
+    .field public [demo]T plain
+    .method public static U pick<U, T>(U first, T second, !0 key) {
+        .locals (U, T[], demo.Pair<K, !1>, [demo]T)
+        ldarg first
+        ret
+    }
+    .class public Entry<E> {
+        .field public E item
+        .field public T plain
+    }
+}

@@ -58,9 +58,12 @@ public final class Assembler {
     private final List<Kept> sections = new ArrayList<>();
     private final List<Integer> rows = new ArrayList<>();
     private @Nullable TypeName main;
-    // The type parameters that a TypeSpec row may name where the text names it (Q120): a row that .typespec
-    // or .memberref declares serves every use, and rfla reads no type parameters before v0.0.9 brings them.
-    private Signatures.Scope uses = ModuleWriter.DEFINITION;
+    // The type parameters of the type and of the method that the text reads, which a name means before a type
+    // (Q52), and which a definition and a use of a TypeSpec row may name (Q120); a row that .typespec or
+    // .memberref declares serves every use.
+    private List<GenericParamDef> typeScope = new ArrayList<>();
+    private List<GenericParamDef> methodScope = new ArrayList<>();
+    private boolean declaring;
 
     private Assembler(Parser parser, ModuleDef module, Token moduleName) {
         this.parser = parser;
@@ -233,9 +236,7 @@ public final class Assembler {
             throw Parser.error(Diagnostic.SYNTAX, name.token(), enclosing == null ? "a nested type is declared inside"
                     + " the type that encloses it (BC-08)" : "a nested type names only itself (BC-08)");
         }
-        if (parser.at("<")) {
-            throw Parser.error(Diagnostic.LATER, parser.peek(), "the GenericParam table arrives in v0.0.9");
-        }
+        List<Declaration> typeParams = typeParams();
         int backing = parser.accept(":") ? backing(parser.type("the backing type of the enum")) : 0;
         @Nullable TypeSyntax base = parser.accept("extends") ? parser.type("the base type") : null;
         var interfaces = new ArrayList<TypeSyntax>();
@@ -254,9 +255,10 @@ public final class Assembler {
             throw Parser.error(Diagnostic.FORMAT, name.token(), "two TypeDef rows have the key of "
                     + type.qualifiedName() + " (BC-24)");
         }
+        declareTypeParams(typeParams, "type " + type.qualifiedName(), type.typeParams());
         types.put(type.qualifiedName(), type);
         module.types().add(type);
-        var declared = new Declared(type, base, interfaces, new ArrayList<>());
+        var declared = new Declared(type, typeParams, base, interfaces, new ArrayList<>());
         classes.add(declared);
         while (!parser.at("}")) {
             if (parser.atDirective(".field") || parser.atDirective(".method")) {
@@ -269,6 +271,65 @@ public final class Assembler {
             }
         }
         parser.next();
+    }
+
+    // TypeParams of §8.1: each name, then after extends the kind class or struct first and the bound types,
+    // which resolve once the type parameters of their owner are in scope (GEN-01).
+    private List<Declaration> typeParams() throws AssemblyException {
+        var params = new ArrayList<Declaration>();
+        if (!parser.accept("<")) {
+            return params;
+        }
+        do {
+            Token name = parser.identifier("the name of a type parameter");
+            identifier(name, name.text());
+            int kind = Flags.GENERIC_NONE;
+            var bounds = new ArrayList<TypeSyntax>();
+            if (parser.accept("extends")) {
+                do {
+                    if (parser.at("class") || parser.at("struct")) {
+                        if (kind != Flags.GENERIC_NONE || !bounds.isEmpty()) {
+                            throw Parser.error(Diagnostic.SYNTAX, parser.peek(), "a type parameter has one kind, which"
+                                    + " comes before its bound types (GEN-01)");
+                        }
+                        kind = parser.next().text().equals("class") ? Flags.GENERIC_CLASS : Flags.GENERIC_STRUCT;
+                    } else {
+                        bounds.add(parser.type("a bound of a type parameter"));
+                    }
+                } while (parser.accept("&"));
+            }
+            params.add(new Declaration(name, new GenericParamDef(name.text(), kind), bounds));
+        } while (parser.accept(","));
+        parser.expect(">");
+        return params;
+    }
+
+    // The type parameters of the owner, each checked at its name with the rules of the writer (Q130).
+    private void declareTypeParams(List<Declaration> declarations, String owner, List<GenericParamDef> params)
+            throws AssemblyException {
+        for (Declaration declaration : declarations) {
+            GenericParamDef param = declaration.param();
+            check(declaration.name(), ModuleWriter.typeParamProblem(param, owner));
+            check(declaration.name(), ModuleWriter.typeParamRepeats(owner, params, params.size(), param));
+            params.add(param);
+        }
+    }
+
+    // The bounds of the type parameters of the owner, each a token of a type (BC-11), and each once (BC-24).
+    private void bounds(List<Declaration> declarations, String owner) throws AssemblyException {
+        for (Declaration declaration : declarations) {
+            GenericParamDef param = declaration.param();
+            for (TypeSyntax syntax : declaration.bounds()) {
+                TypeHandle bound = tokenType(syntax);
+                for (TypeHandle earlier : param.bounds()) {
+                    if (earlier == bound) {
+                        throw Parser.error(Diagnostic.FORMAT, syntax.token(), "type parameter " + param.name() + " of "
+                                + owner + " has the bound " + bound.qualifiedName() + " twice (BC-24)");
+                    }
+                }
+                param.bounds().add(bound);
+            }
+        }
     }
 
     private int kind() throws AssemblyException {
@@ -321,6 +382,8 @@ public final class Assembler {
     private void members() throws AssemblyException {
         for (Declared declared : classes) {
             TypeDef type = declared.type();
+            typeScope = type.typeParams();
+            bounds(declared.typeParams(), "type " + type.qualifiedName());
             @Nullable TypeSyntax base = declared.base();
             if (base != null) {
                 type.setBase(tokenType(base));
@@ -349,6 +412,7 @@ public final class Assembler {
                 }
             }
         }
+        typeScope = new ArrayList<>();
     }
 
     private void field(TypeDef type) throws AssemblyException {
@@ -394,21 +458,28 @@ public final class Assembler {
     }
 
     // A method named new or static is a constructor or a static initializer (§3.1), and ... after
-    // the type of its last parameter makes it variadic (MEM-10).
+    // the type of its last parameter makes it variadic (MEM-10). The return type may name the type
+    // parameters that follow the name, so it resolves after them.
     private void method(TypeDef type) throws AssemblyException {
         parser.next();
         int flags = flags(METHOD_WORDS, METHOD_FLAGS);
-        TypeSig returnType = definition(parser.returnType("the return type"), Signatures.RETURN);
+        TypeSyntax returnSyntax = parser.returnType("the return type");
         Token name = parser.identifier("the name of the method");
         identifier(name, name.text());
         if (name.text().equals("new") || name.text().equals("static")) {
             flags |= Flags.METHOD_CONSTRUCTOR;
         }
-        if (parser.at("<")) {
-            throw Parser.error(Diagnostic.LATER, parser.peek(), "the GenericParam table arrives in v0.0.9");
-        }
+        String owner = "method " + type.qualifiedName() + "::" + name.text();
+        List<Declaration> typeParams = typeParams();
+        methodScope = new ArrayList<>();
+        declareTypeParams(typeParams, owner, methodScope);
+        bounds(typeParams, owner);
+        TypeSig returnType = definition(returnSyntax, Signatures.RETURN);
         parser.expect("(");
         int signatureFlags = (flags & Flags.METHOD_STATIC) != 0 ? SigCode.METHOD_STATIC : 0;
+        if (!typeParams.isEmpty()) {
+            signatureFlags |= SigCode.METHOD_GENERIC;
+        }
         var types = new ArrayList<TypeSig>();
         var params = new ArrayList<ParamDef>();
         @Nullable Token variadic = null;
@@ -428,12 +499,16 @@ public final class Assembler {
         }
         parser.expect(")");
         parser.expect("{");
-        var method = new MethodDef(flags, name.text(), new MethodSig(signatureFlags, 0, returnType, types));
+        var method = new MethodDef(flags, name.text(), new MethodSig(signatureFlags, methodScope.size(), returnType,
+                types));
         for (ParamDef param : params) {
             method.params().add(param);
         }
+        for (GenericParamDef param : methodScope) {
+            method.typeParams().add(param);
+        }
+        methodScope = new ArrayList<>();
         method.setBody(Code.hasBody(flags) ? new MethodBody(0) : null);
-        String owner = "method " + type.qualifiedName() + "::" + name.text();
         check(name, ModuleWriter.methodProblem(type, method, owner, module.name()));
         check(name, ModuleWriter.methodRepeats(type, type.methods().size(), method));
         type.methods().add(method);
@@ -445,8 +520,12 @@ public final class Assembler {
     private void bodies() throws AssemblyException {
         for (Body pending : bodies) {
             parser.seek(pending.position());
+            typeScope = pending.type().typeParams();
+            methodScope = pending.method().typeParams();
             body(pending.type(), pending.method(), pending.owner());
         }
+        typeScope = new ArrayList<>();
+        methodScope = new ArrayList<>();
     }
 
     // The items of a body up to its }; a method without a body has none but .override. Labels and the
@@ -955,7 +1034,7 @@ public final class Assembler {
     // the module needs to name. A row that something names needs no directive, and gains nothing by one
     // (Q80, Q99).
     private void rows() throws AssemblyException {
-        uses = ModuleWriter.ANY;
+        declaring = true;
         for (int position : rows) {
             parser.seek(position);
             if (parser.atDirective(".typeref")) {
@@ -970,7 +1049,7 @@ public final class Assembler {
                 throw parser.unexpected("a directive of the module");
             }
         }
-        uses = ModuleWriter.DEFINITION;
+        declaring = false;
     }
 
     // A type of another module by its name, with the module in brackets where Q76 needs it.
@@ -1047,7 +1126,7 @@ public final class Assembler {
         }
         parser.expect(")");
         if (!body.locals().isEmpty()) {
-            check(directive, Signatures.localsProblem(body.locals(), ModuleWriter.DEFINITION, module.name()));
+            check(directive, Signatures.localsProblem(body.locals(), scope(), module.name()));
         }
     }
 
@@ -1085,7 +1164,7 @@ public final class Assembler {
     // The type of a definition in this position of a signature, checked at its token (BC-03).
     private TypeSig definition(TypeSyntax syntax, int position) throws AssemblyException {
         TypeSig type = resolve(syntax);
-        check(syntax.token(), Signatures.problem(type, position, ModuleWriter.DEFINITION, module.name()));
+        check(syntax.token(), Signatures.problem(type, position, scope(), module.name()));
         return type;
     }
 
@@ -1103,7 +1182,8 @@ public final class Assembler {
             return new TypeSig.Primitive(primitive.code());
         }
         if (syntax instanceof TypeSyntax.Named named) {
-            return named(named);
+            TypeSig.@Nullable TypeVar variable = typeParam(named);
+            return variable != null ? variable : named(named);
         }
         if (syntax instanceof TypeSyntax.TypeVar variable) {
             return new TypeSig.TypeVar(variable.method(), variable.index());
@@ -1126,6 +1206,31 @@ public final class Assembler {
         var wildcard = (TypeSyntax.Wildcard) syntax;
         @Nullable TypeSyntax bound = wildcard.bound();
         return new TypeSig.Wildcard(wildcard.kind(), bound == null ? null : resolve(bound));
+    }
+
+    // The type parameter that a name alone means, one of the method before one of the type (Q52), or null.
+    private TypeSig.@Nullable TypeVar typeParam(TypeSyntax.Named named) {
+        TypeName name = named.name();
+        if (named.valueType() || named.scope() != null || !named.arguments().isEmpty() || !name.nested().isEmpty()
+                || !name.namespace().isEmpty()) {
+            return null;
+        }
+        for (int i = 0; i < methodScope.size(); i++) {
+            if (methodScope.get(i).name().equals(name.name())) {
+                return new TypeSig.TypeVar(true, i);
+            }
+        }
+        for (int i = 0; i < typeScope.size(); i++) {
+            if (typeScope.get(i).name().equals(name.name())) {
+                return new TypeSig.TypeVar(false, i);
+            }
+        }
+        return null;
+    }
+
+    // The type parameters in scope where the text stands: of the type and of the method that it reads.
+    private Signatures.Scope scope() {
+        return new Signatures.Scope(typeScope.size(), methodScope.size());
     }
 
     private TypeSig named(TypeSyntax.Named named) throws AssemblyException {
@@ -1152,7 +1257,8 @@ public final class Assembler {
     // type by name, and the TypeSpec row of any other type (Q99). A primitive's struct by name is the
     // primitive, but in brackets it is the struct's own row, which a token may name (Q81).
     private TypeHandle tokenType(TypeSyntax syntax) throws AssemblyException {
-        if (syntax instanceof TypeSyntax.Named named && named.arguments().isEmpty() && primitiveStruct(named) == 0) {
+        if (syntax instanceof TypeSyntax.Named named && named.arguments().isEmpty() && primitiveStruct(named) == 0
+                && typeParam(named) == null) {
             TypeHandle handle = handle(named);
             check(syntax.token(), Signatures.kindProblem(new TypeSig.Named(named.valueType() || valueKind(handle), handle)));
             return handle;
@@ -1165,7 +1271,8 @@ public final class Assembler {
     private TypeSpec typeSpec(TypeSyntax syntax) throws AssemblyException {
         TypeSig type = resolve(syntax);
         check(syntax.token(), Signatures.specProblem(type, module.name()));
-        check(syntax.token(), Signatures.problem(type, Signatures.OTHER, uses, module.name()));
+        check(syntax.token(), Signatures.problem(type, Signatures.OTHER, declaring ? ModuleWriter.ANY : scope(),
+                module.name()));
         @Nullable TypeSpec spec = typeSpecs.get(type);
         if (spec == null) {
             spec = new TypeSpec(type);
@@ -1313,9 +1420,14 @@ public final class Assembler {
         return Parser.error(problem.endsWith("(BC-21)") ? Diagnostic.LIMIT : Diagnostic.FORMAT, at, problem);
     }
 
-    // A type that the first reading declared: its base type and interfaces as the text gives them,
-    // and the position of each member, which the second reading reads.
-    private record Declared(TypeDef type, @Nullable TypeSyntax base, List<TypeSyntax> interfaces, List<Integer> members) {
+    // A type that the first reading declared: its type parameters, base type and interfaces as the text gives
+    // them, and the position of each member, which the second reading reads.
+    private record Declared(TypeDef type, List<Declaration> typeParams, @Nullable TypeSyntax base,
+            List<TypeSyntax> interfaces, List<Integer> members) {
+    }
+
+    // A type parameter as the text declares it: its name, the row with its kind, and its bounds before they resolve.
+    private record Declaration(Token name, GenericParamDef param, List<TypeSyntax> bounds) {
     }
 
     // A section of a .section directive.

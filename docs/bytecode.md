@@ -1108,8 +1108,15 @@ HexDigits    = HexDigit+ ;
   named `static`, and `@nop` is no instruction (Q82).
 - A `Class` inside another declares a nested type and names only itself. Elsewhere a nested type
   follows its enclosing type after `/` (GEN-12).
-- A name resolves to a type parameter in scope before a type, and a primitive keyword means its
-  struct (Q52). `valuetype` marks a value type (Q69).
+- A name alone, without `valuetype`, brackets, a namespace or type arguments, resolves to a type
+  parameter in scope before a type: one of the method whose text it stands in, then one of its type.
+  A nested type has type parameters of its own only. A primitive keyword means its struct (Q52).
+  `valuetype` marks a value type (Q69).
+- `TypeParams` declare the type parameters of a `.class` or a `.method` in order, so `!n` and
+  `!!n` name them by position. After `extends`, `class` or `struct` gives the kind and comes
+  first; each type after it is a bound, one `GenericConstraint` row each (GEN-01). No two type
+  parameters of one owner share a name (Q130). The return type of a method may name the type
+  parameters that follow its name.
 - A type that the module does not define belongs to the required module whose name equals its
   namespace or is the longest prefix of it at a dot. `ModuleScope` names a required module
   instead, and `rfld` prints it only where that rule gives another module (Q76). With the module's
@@ -1202,28 +1209,32 @@ module are `RFA0301`, and the message names the rule.
 
 ### 8.3 Canonical text
 
-- **BC-25 [Decided, Q86, Q97, Q98, Q99, Q109]** `rfld` prints the canonical text of a module: the
-  text that `rfla` assembles back to the same bytes (BC-08), and that `rfld` then prints again
+- **BC-25 [Decided, Q52, Q86, Q97, Q98, Q99, Q109]** `rfld` prints the canonical text of a module:
+  the text that `rfla` assembles back to the same bytes (BC-08), and that `rfld` then prints again
   unchanged. Lines end in LF, each level of nesting indents by four spaces, and `rfld` prints no
   comments.
   1. The text follows the order of the binary. `.module` comes first, then `.unsafe`, `.main`,
      `.requires` per `ModuleRef` row and `.exports` or `.opens` per `Export` row. Each top-level
      type follows in `TypeDef` row order after one blank line, with its `.field` and `.method` rows in
-     row order, then its nested types in row order. After one more blank line come `.typeref` per
-     `TypeRef` row that no column, signature, `TypeSpec` row, instruction or other `TypeRef` row
-     names, `.typespec` per `TypeSpec` row that no column, instruction, region or stack map frame
-     names (Q99), `.memberref` per `MemberRef` row that no instruction or `Override` row names (Q80),
-     `.source` per source file in the order of DEBUG, which is the order of first use, and `.section`
-     per section kept as bytes, by ID.
+     row order, then its nested types in row order. A `.class` and a `.method` with type parameters
+     list them after their name, each with `extends`, the word of its kind and its bounds in row
+     order, joined by `&`, when it has a kind or a bound (Q52). After one more blank line come
+     `.typeref` per `TypeRef` row that no column, signature, `TypeSpec` row, instruction or other
+     `TypeRef` row names, `.typespec` per `TypeSpec` row that no column, instruction, region or stack
+     map frame names (Q99), `.memberref` per `MemberRef` row that no instruction or `Override` row
+     names (Q80), `.source` per source file in the order of DEBUG, which is the order of first use,
+     and `.section` per section kept as bytes, by ID.
   2. A token names a type by its qualified name (GEN-12), with its module in brackets where the name
-     alone means another row or the primitive: where the prefix rule of BC-08 gives another module
-     or none, where the module defines a top-level type of that name, and before the struct of a
-     primitive. The module's own name stands in brackets before its own struct (Q81). A token of a
-     `TypeSpec` row names the row's type as a signature spells it (item 5), `valuetype` included
-     (Q99).
+     alone means another row, the primitive or a type parameter: where the prefix rule of BC-08
+     gives another module or none, where the module defines a top-level type of that name, before
+     the struct of a primitive, and before a type of the module in the global namespace whose name a
+     type parameter in scope has (Q52). The module's own name stands in brackets before its own
+     struct (Q81). A token of a `TypeSpec` row names the row's type as a signature spells it (item
+     5), `valuetype` included (Q99).
   3. `@` comes before a type name or a module name that is a quoted word of §8.1 (Q82); nested type
      names after `/`, namespaces, member names, parameter names and local names follow a type or a
-     `/`, so they need none.
+     `/`, and the name of a type parameter follows `<` or `,` where it is declared, so they need
+     none.
   4. Flags and kinds are words, in the order of their bits; `CONSTRUCTOR` has none, since the name
      `new` or `static` gives it. Versions are three unsigned decimal numbers; `.section` IDs are
      uppercase hexadecimal after `0x`, and hex strings are pairs of uppercase hexadecimal digits.
