@@ -4,6 +4,10 @@ No Java, C#, language server or Reflect compiler is needed. The extension regist
 language ID `reflect`, the `.rfl` extension and the TextMate scope `source.reflect`, and adds
 highlighting to VS Code's built-in Markdown preview using the same grammar.
 
+Future DAP debugging and profiler views are described in the
+[debugging and profiling proposal](../../docs/proposals/debugging-and-profiling.md).
+They are not implemented by this extension.
+
 ## Install locally
 
 From this directory, with Node.js 20 or newer and npm:

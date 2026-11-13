@@ -4,6 +4,10 @@ How Reflect becomes machine code without external tools: one x86-64 backend in `
 of time for the VM and applications and at run time by the VM's JIT. Conventions:
 [architecture.md](architecture.md) §0.
 
+The [debugging and profiling proposal](proposals/debugging-and-profiling.md) describes shared
+native maps, release-build profiling, optimizer feedback and AOT PGO. It leaves the baseline
+tier policy and mixed-mode AOT defaults below unchanged.
+
 ## 1. Backend
 
 - **JIT-01 [Decided, Q01, Q04]** `rflc` contains the only native backend: x86-64, writing machine

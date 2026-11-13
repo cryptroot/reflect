@@ -917,6 +917,10 @@ DEBUG (BC-02) holds no offset into another section, so a tool can strip it or ke
   length and UTF-8 bytes, by increasing index. A name is not empty, and BC-21 limits its length as
   that of an identifier.
 
+The [debugging and profiling proposal](proposals/debugging-and-profiling.md) builds on this
+layout with separately versioned ancillary metadata and native PC maps. It does not change
+format 0.1 DEBUG or permit `breakpoint` in a serialized module.
+
 ## 7. Verification
 
 - **BC-07 [Proposed]** The verifier (v0.7; until then dynamic code needs `unsafe;`) type-checks
@@ -1266,4 +1270,3 @@ module are `RFA0301`, and the message names the rule.
   | exception regions of one method | 65,535 |
   | nesting depth of a signature | 255 |
   | length of an identifier | 65,535 UTF-8 bytes |
-

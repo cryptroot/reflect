@@ -4,6 +4,10 @@ How `rfl` allocates and reclaims memory: the first collector, the hooks that let
 move objects, finalization, weak references and destructible objects. Object layout:
 [vm.md](vm.md) §3. Conventions: [architecture.md](architecture.md) §0.
 
+The [debugging and profiling proposal](proposals/debugging-and-profiling.md) extends the
+diagnostics direction with allocation sampling, phase/pause attribution, lazy-sweep costs
+and opt-in heap snapshots; these are not current collector guarantees.
+
 - **GC-01 [Decided, Q05, Q06]** Memory safety comes from tracing collection plus C# 11 ref safety
   (DAT-03); `Borrow` types are evaluated after v1.0. The first collector is non-moving,
   stop-the-world mark-sweep, simple and proven; later collectors must fit without changing

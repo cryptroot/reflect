@@ -205,3 +205,8 @@ VM guarantees.
   single-stepping and the `breakpoint` instruction.
 - **VM-24 [Proposed]** Diagnostic options: `--interpret` (no JIT), `--trace-load`, `--trace-gc`,
   `--verify-all` (also verify trusted modules), and the collector's stress modes (memory.md §10).
+
+The [debugging and profiling proposal](proposals/debugging-and-profiling.md) formalizes this
+debugger direction and adds a separate release-profiling data plane, code identities,
+GC/value-type attribution and VS Code integration. Its capabilities are proposed, not
+implemented by VM0.

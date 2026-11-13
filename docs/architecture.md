@@ -43,6 +43,7 @@ the decision log in sketchpad.md.
 | `WID`, `SIMD` | proposed 128-bit arithmetic and explicit SIMD | [proposals/wide-arithmetic-and-simd.md](proposals/wide-arithmetic-and-simd.md) |
 | `SHP` | proposed reified structural shapes | [proposals/shapes.md](proposals/shapes.md) |
 | `INI` | proposed ordered static initialisation | [proposals/static-initialisation.md](proposals/static-initialisation.md) |
+| `DBG`, `PRF` | proposed debugging and performance profiling | [proposals/debugging-and-profiling.md](proposals/debugging-and-profiling.md) |
 
 ## 1. Components
 

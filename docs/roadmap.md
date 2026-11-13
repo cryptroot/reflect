@@ -100,3 +100,10 @@ their structural requirements; concrete recovery requires an explicit checked he
 existing box-mutability rules, leaves intersection composition speculative and needs shape-specific
 metadata, verifier rules and proofs. It is unscheduled and changes no baseline or bootstrap
 requirements.
+
+[Debugging and Performance Profiling](proposals/debugging-and-profiling.md) proposes shared
+source/native identities, capability-based DAP debugging and an independent release profiler
+for interpreter, JIT and AOT execution. It covers GC/allocation and struct-copy costs, frame
+latency, optimizer feedback/AOT PGO, honest AOT-only comparisons and VS Code integration.
+Its prerequisite-ordered implementation slices assign no milestones and do not expand R0
+or the bootstrap requirements.
