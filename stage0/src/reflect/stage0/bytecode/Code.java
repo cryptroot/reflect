@@ -66,14 +66,17 @@ final class Code {
         return signature.params().size() + ((signature.flags() & SigCode.METHOD_STATIC) != 0 ? 0 : 1);
     }
 
-    /** The first rule that the body of a method with this many arguments breaks, or null. */
-    static @Nullable String problem(MethodBody body, int arguments, String module) {
+    /**
+     * The first rule that the body of a method with this many arguments breaks, or null; its locals may name
+     * the type parameters in scope, those of the method and of its type.
+     */
+    static @Nullable String problem(MethodBody body, int arguments, Signatures.Scope scope, String module) {
         String stack = stackProblem(body.maxStack());
         if (stack != null) {
             return stack;
         }
         if (!body.locals().isEmpty()) {
-            String locals = Signatures.localsProblem(body.locals(), ModuleWriter.DEFINITION, module);
+            String locals = Signatures.localsProblem(body.locals(), scope, module);
             if (locals != null) {
                 return "locals: " + locals;
             }
@@ -365,10 +368,11 @@ final class Code {
 
     /**
      * Decodes the body at the position of the source, which ends where CODE does, for a method with
-     * this many arguments. Each error names its offset: a malformed instruction its own.
+     * this many arguments and these type parameters in scope. Each error names its offset: a malformed
+     * instruction its own.
      */
     static Decoded body(ByteSource in, HeapReader blobs, HeapReader literals, Handles handles, int arguments,
-            String module) throws ModuleFormatException {
+            Signatures.Scope scope, String module) throws ModuleFormatException {
         int at = in.position();
         int maxStack = in.uleb();
         check(at, stackProblem(maxStack));
@@ -380,7 +384,7 @@ final class Code {
             int start = signature.position();
             List<TypeSig> types = Signatures.locals(signature, token -> handles.handle(token) instanceof TypeHandle type
                     && !(type instanceof TypeSpec) ? type : null);
-            check(start, Signatures.localsProblem(types, ModuleWriter.DEFINITION, module));
+            check(start, Signatures.localsProblem(types, scope, module));
             for (TypeSig type : types) {
                 body.locals().add(type);
             }

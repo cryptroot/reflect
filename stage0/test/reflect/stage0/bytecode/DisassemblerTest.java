@@ -214,6 +214,26 @@ public final class DisassemblerTest {
     }
 
     @Test
+    public static void typeParamsHaveNoTextBeforeRflaReadsThem() {
+        var module = new ModuleDef("m", 0, 0, 0);
+        var box = new TypeDef("m", "Box", Flags.KIND_CLASS, Flags.PUBLIC, 0, null);
+        module.types().add(box);
+        box.typeParams().add(new GenericParamDef("T", Flags.GENERIC_NONE));
+        var error = assertThrows(ModuleFormatException.class, () -> Disassembler.text(module));
+        assertEquals("type m.Box has type parameters, which .rfla cannot state before rfla reads type parameters in"
+                + " v0.0.9", error.getMessage());
+        var plain = new TypeDef("m", "Plain", Flags.KIND_CLASS, Flags.PUBLIC, 0, null);
+        var method = new MethodDef(Flags.PUBLIC | Flags.METHOD_ABSTRACT, "m", new MethodSig(SigCode.METHOD_GENERIC, 1,
+                new TypeSig.Primitive(SigCode.VOID), TestModules.list()));
+        method.typeParams().add(new GenericParamDef("U", Flags.GENERIC_NONE));
+        plain.methods().add(method);
+        module.types().set(0, plain);
+        error = assertThrows(ModuleFormatException.class, () -> Disassembler.text(module));
+        assertEquals("method m.Plain::m has type parameters, which .rfla cannot state before rfla reads type parameters"
+                + " in v0.0.9", error.getMessage());
+    }
+
+    @Test
     public static void operandsTakeTheFormThatTheBinaryHolds() throws Exception {
         String text = ".module demo 1.0.0\n"
                 + ".requires reflect.core\n"

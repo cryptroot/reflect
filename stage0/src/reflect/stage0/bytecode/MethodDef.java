@@ -15,6 +15,7 @@ public final class MethodDef implements MethodHandle {
     private final MethodSig signature;
     private final List<ParamDef> params = new ArrayList<>();
     private final List<MethodHandle> overrides = new ArrayList<>();
+    private final List<GenericParamDef> typeParams = new ArrayList<>();
     private @Nullable MethodBody body;
 
     public MethodDef(int flags, String name, MethodSig signature) {
@@ -46,6 +47,14 @@ public final class MethodDef implements MethodHandle {
      */
     public List<MethodHandle> overrides() {
         return overrides;
+    }
+
+    /**
+     * The GenericParam rows of the method, in order: MVAR n names the one at position n, and the signature
+     * is GENERIC with their count exactly when there are any (BC-03).
+     */
+    public List<GenericParamDef> typeParams() {
+        return typeParams;
     }
 
     public @Nullable MethodBody body() {

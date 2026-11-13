@@ -93,8 +93,8 @@ public final class MemberTableTest {
         var generic = new MethodSig(SigCode.METHOD_GENERIC, 1, VOID, list(new TypeSig.TypeVar(true, 0)));
         var genericMethod = new MethodDef(Flags.METHOD_ABSTRACT, "m", generic);
         genericMethod.params().add(new ParamDef(0, "t"));
-        unwritable(withMethod(genericMethod), "method a.A::m: the signature is GENERIC, but the method has no"
-                + " GenericParam rows (BC-24)");
+        unwritable(withMethod(genericMethod), "method a.A::m: the signature has 1 type parameters, but the"
+                + " method has 0 GenericParam rows (BC-24)");
     }
 
     @Test
@@ -180,7 +180,7 @@ public final class MemberTableTest {
         reject(file, def, 3, 7, 5, "the run of Field rows starts at row 5, outside rows 3 to 4 (BC-11)");
         reject(file, def, 2, 8, 0, "the run of Method rows starts at row 0, outside rows 1 to 4 (BC-11)");
         reject(file, TableId.METHOD, 1, 4, 2, "the first run of Param rows starts at row 2, not at row 1 (BC-11)");
-        reject(file, TableId.METHOD, 1, 5, 2, "the first run of GenericParam rows starts at row 2, not at row 1 (BC-11)");
+        reject(file, TableId.METHOD, 1, 5, 2, "the run of GenericParam rows starts at row 2, outside rows 1 to 1 (BC-11)");
         byte[] orphans = TestModules.file(idents("m", "f"), new TestModules.Tables().rows(TableId.MODULE, 1, 0, 0, 0, 0, 0)
                 .rows(TableId.FIELD, 0, 3, 1).bytes(), new Section(SectionId.BLOBS, bytes(0, 2, SigCode.FIELD, SigCode.I32)));
         rejected(orphans, columnOffset(orphans, TableId.FIELD, 1, 0), "Field rows belong to no owner (BC-11)");

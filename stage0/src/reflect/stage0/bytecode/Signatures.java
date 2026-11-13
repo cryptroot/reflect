@@ -8,9 +8,10 @@ import reflect.stage0.lib.Nullable;
  * Encodes and decodes the signatures of BC-03, every type code included (Q74), and states their
  * structural rules once, for the writer and the reader: VOID only as a return type, WILDCARD only
  * as a type argument, BYREF only as a type that the signature lists (Q84), NULLABLE only around a
- * type with a nullable form, GENERICINST and INTERSECTION with enough operands, an array as the
- * variadic parameter, defined kinds and flags, VAR and MVAR within the type parameters in scope, no
- * primitive by its struct name, and the nesting depth of BC-21.
+ * type with a nullable form, GENERICINST and INTERSECTION with enough operands, a generic type of the
+ * module only in a GENERICINST with one type argument per type parameter, an array as the variadic
+ * parameter, defined kinds and flags, VAR and MVAR within the type parameters in scope, no primitive
+ * by its struct name, and the nesting depth of BC-21.
  */
 final class Signatures {
     /** The positions of a type: VOID stands only in RETURN, WILDCARD only in ARGUMENT. */
@@ -119,13 +120,21 @@ final class Signatures {
             return code >= SigCode.BOOLEAN && code <= SigCode.F64 ? null : "code " + hex(code) + " is not a primitive (BC-03)";
         }
         if (type instanceof TypeSig.Named named) {
-            return named(named, module);
+            String problem = named(named, module);
+            if (problem == null && named.type() instanceof TypeDef def && !def.typeParams().isEmpty()) {
+                problem = def.qualifiedName() + " has type parameters, so only GENERICINST names it (BC-03)";
+            }
+            return problem;
         }
         if (type instanceof TypeSig.GenericInst generic) {
             String problem = named(generic.type(), module);
-            // GenericParam rows come with v0.0.9; until then no TypeDef has a type parameter.
-            if (problem == null && generic.type().type() instanceof TypeDef def) {
-                problem = "GENERICINST instantiates " + def.qualifiedName() + ", which has no type parameters (BC-03)";
+            // The reader knows the type parameters of a type of the module only.
+            if (problem == null && generic.type().type() instanceof TypeDef def
+                    && generic.arguments().size() != def.typeParams().size()) {
+                problem = def.typeParams().isEmpty() ? "GENERICINST instantiates " + def.qualifiedName()
+                        + ", which has no type parameters (BC-03)" : "GENERICINST gives " + def.qualifiedName() + " "
+                        + generic.arguments().size() + " type arguments, but it has " + def.typeParams().size()
+                        + " type parameters (BC-03)";
             }
             if (problem == null && generic.arguments().isEmpty()) {
                 problem = "GENERICINST has no type argument (BC-03)";

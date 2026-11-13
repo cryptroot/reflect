@@ -67,11 +67,22 @@ public final class Disassembler {
 
     // The TypeRef, TypeSpec and MemberRef rows that a column, a signature, a TypeSpec row, an instruction, a
     // region, a stack map frame or an Override row names; .typeref, .typespec and .memberref declare the
-    // others (Q80, Q99). A GENERIC MemberRef has no text before MethodSpec (v0.0.9).
+    // others (Q80, Q99). A GENERIC MemberRef has no text before MethodSpec (v0.0.9), and a type parameter
+    // none before rfla reads them (v0.0.9).
     private void collect() throws ModuleFormatException {
         for (TypeDef type : module.types()) {
             if (type.enclosing() == null) {
                 types.put(topName(type.namespace(), type.name()), type);
+            }
+            String later = ", which .rfla cannot state before rfla reads type parameters in v0.0.9";
+            if (!type.typeParams().isEmpty()) {
+                throw new ModuleFormatException("type " + type.qualifiedName() + " has type parameters" + later);
+            }
+            for (MethodDef method : type.methods()) {
+                if (!method.typeParams().isEmpty()) {
+                    throw new ModuleFormatException("method " + type.qualifiedName() + "::" + method.name()
+                            + " has type parameters" + later);
+                }
             }
             name(type.base());
             for (TypeHandle implemented : type.interfaces()) {

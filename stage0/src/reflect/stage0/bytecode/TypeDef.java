@@ -19,6 +19,7 @@ public final class TypeDef implements TypeHandle {
     private final List<TypeHandle> interfaces = new ArrayList<>();
     private final List<FieldDef> fields = new ArrayList<>();
     private final List<MethodDef> methods = new ArrayList<>();
+    private final List<GenericParamDef> typeParams = new ArrayList<>();
 
     /** backing is the signature code of an enum's backing type, and 0 for other kinds. */
     public TypeDef(String namespace, String name, int kind, int flags, int backing, @Nullable TypeDef enclosing) {
@@ -75,6 +76,11 @@ public final class TypeDef implements TypeHandle {
     /** The Method rows of the type, in declaration order. */
     public List<MethodDef> methods() {
         return methods;
+    }
+
+    /** The GenericParam rows of the type, in order: VAR n names the one at position n (BC-03). */
+    public List<GenericParamDef> typeParams() {
+        return typeParams;
     }
 
     @Override

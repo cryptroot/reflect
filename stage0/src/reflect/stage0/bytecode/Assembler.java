@@ -356,7 +356,7 @@ public final class Assembler {
         identifier(name, name.text());
         var field = new FieldDef(flags, name.text(), fieldType);
         String owner = "field " + type.qualifiedName() + "::" + name.text();
-        check(name, ModuleWriter.fieldProblem(field, owner, module.name()));
+        check(name, ModuleWriter.fieldProblem(type, field, owner, module.name()));
         check(name, ModuleWriter.fieldRepeats(type, type.fields().size(), field));
         if (parser.at("=")) {
             check(parser.next(), Constants.rowProblem(field, owner, module.name()));
@@ -431,7 +431,7 @@ public final class Assembler {
         }
         method.setBody(Code.hasBody(flags) ? new MethodBody(0) : null);
         String owner = "method " + type.qualifiedName() + "::" + name.text();
-        check(name, ModuleWriter.methodProblem(method, owner, module.name()));
+        check(name, ModuleWriter.methodProblem(type, method, owner, module.name()));
         check(name, ModuleWriter.methodRepeats(type, type.methods().size(), method));
         type.methods().add(method);
         owners.put(method, owner);
@@ -461,7 +461,7 @@ public final class Assembler {
             } else if (body == null) {
                 // The writer's message, at the first item of a body that the method cannot have.
                 method.setBody(new MethodBody(0));
-                check(at, ModuleWriter.methodProblem(method, owner, module.name()));
+                check(at, ModuleWriter.methodProblem(type, method, owner, module.name()));
             } else if (parser.atDirective(".locals")) {
                 if (locals) {
                     throw Parser.error(Diagnostic.REPEATED, at, "the body has one .locals");

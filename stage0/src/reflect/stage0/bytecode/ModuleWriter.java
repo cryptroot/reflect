@@ -26,8 +26,8 @@ public final class ModuleWriter {
             | Flags.METHOD_UNSAFE | Flags.METHOD_MUTATING | Flags.METHOD_CONST | Flags.METHOD_PRECOMPILE
             | Flags.METHOD_SYNTHESIZED;
     static final int PARAM_FLAGS = Flags.PARAM_SCOPED | Flags.PARAM_THIS;
-    // Until GenericParam rows exist (v0.0.9), no definition has type parameters; the parameters of
-    // the type of a MemberRef are not known to this module.
+    // The type parameters of a definition without any, and of a MemberRef, whose type's parameters are not
+    // known to this module. A field, a method and a body see those of their type and method (scope).
     static final Signatures.Scope DEFINITION = new Signatures.Scope(0, 0);
     static final Signatures.Scope REFERENCE = new Signatures.Scope(-1, 0);
 
@@ -56,6 +56,11 @@ public final class ModuleWriter {
     private final Map<TypeDef, Integer> firstFields = new HashMap<>();
     private final Map<TypeDef, Integer> firstMethods = new HashMap<>();
     private final Map<MethodDef, Integer> firstParams = new HashMap<>();
+    private final List<GenericParamRow> typeParams = new ArrayList<>();
+    private final Map<GenericParamDef, Integer> typeParamRows = new HashMap<>();
+    private final Map<TypeDef, Integer> firstTypeParams = new HashMap<>();
+    private final Map<MethodDef, Integer> firstMethodTypeParams = new HashMap<>();
+    private final List<ConstraintRow> constraints = new ArrayList<>();
     private final List<MemberRef> memberRefs = new ArrayList<>();
     private final Map<MemberRef, Integer> memberRefRows = new HashMap<>();
     private final Map<MemberRef, byte[]> memberRefSignatures = new HashMap<>();
@@ -75,6 +80,8 @@ public final class ModuleWriter {
         writer.numberTypeSpecs();
         writer.sortInterfaceImpls();
         writer.numberMembers();
+        writer.numberTypeParams();
+        writer.sortConstraints();
         writer.numberMemberRefs();
         writer.sortOverrides();
         return writer.file();
@@ -233,8 +240,11 @@ public final class ModuleWriter {
         return problem;
     }
 
-    /** The first rule that the field breaks, or null: its name, defined flags with at most one visibility, CONST with STATIC, and its type. */
-    static @Nullable String fieldProblem(FieldDef field, String owner, String module) {
+    /**
+     * The first rule that the field of the type breaks, or null: its name, defined flags with at most one
+     * visibility, CONST with STATIC, and its type, which may name the type parameters of the type.
+     */
+    static @Nullable String fieldProblem(TypeDef type, FieldDef field, String owner, String module) {
         String problem = nameProblem("Field name", field.name(), false, false);
         if (problem == null) {
             problem = flagsProblem(field.flags(), FIELD_FLAGS, owner);
@@ -246,8 +256,8 @@ public final class ModuleWriter {
             problem = owner + " is const but not static; a const field is also STATIC (BC-11)";
         }
         if (problem == null) {
-            String type = Signatures.problem(field.type(), Signatures.OTHER, DEFINITION, module);
-            problem = type == null ? null : owner + ": " + type;
+            String types = Signatures.problem(field.type(), Signatures.OTHER, scope(type), module);
+            problem = types == null ? null : owner + ": " + types;
         }
         return problem;
     }
@@ -402,7 +412,7 @@ public final class ModuleWriter {
                 if (fieldRows.containsKey(field)) {
                     throw new ModuleFormatException(owner + " belongs to two types or appears twice");
                 }
-                check(fieldProblem(field, owner, module.name()));
+                check(fieldProblem(type, field, owner, module.name()));
                 check(Constants.problem(field, owner, module.name()));
                 check(fieldRepeats(type, i, field));
                 fields.add(field);
@@ -415,11 +425,11 @@ public final class ModuleWriter {
                 if (methodRows.containsKey(method)) {
                     throw new ModuleFormatException(owner + " belongs to two types or appears twice");
                 }
-                check(methodProblem(method, owner, module.name()));
+                check(methodProblem(type, method, owner, module.name()));
                 check(methodRepeats(type, i, method));
                 MethodBody body = method.body();
                 if (body != null) {
-                    check(Code.problem(body, Code.arguments(method.signature()), module.name()), owner);
+                    check(Code.problem(body, Code.arguments(method.signature()), scope(type, method), module.name()), owner);
                 }
                 methods.add(method);
                 methodRows.put(method, methods.size());
@@ -436,6 +446,93 @@ public final class ModuleWriter {
                 }
             }
         }
+    }
+
+    // GenericParam rows keep the runs of their owners, first the types and then the methods, each in row
+    // order, and each run in the order of its type parameters, so the rows are sorted by owner and index.
+    private void numberTypeParams() throws ModuleFormatException {
+        for (int i = 0; i < typeDefs.size(); i++) {
+            TypeDef type = typeDefs.get(i);
+            firstTypeParams.put(type, typeParams.size() + 1);
+            numberTypeParams((TableId.TYPE_DEF << 24) | (i + 1), "type " + type.qualifiedName(), type.typeParams());
+        }
+        for (int i = 0; i < methods.size(); i++) {
+            MethodDef method = methods.get(i);
+            firstMethodTypeParams.put(method, typeParams.size() + 1);
+            numberTypeParams((TableId.METHOD << 24) | (i + 1), methodOwners.get(i), method.typeParams());
+        }
+    }
+
+    private void numberTypeParams(int token, String owner, List<GenericParamDef> params) throws ModuleFormatException {
+        for (int i = 0; i < params.size(); i++) {
+            GenericParamDef param = params.get(i);
+            if (typeParamRows.containsKey(param)) {
+                throw new ModuleFormatException("type parameter " + param.name() + " of " + owner
+                        + " belongs to two owners or appears twice");
+            }
+            check(typeParamProblem(param, owner));
+            check(typeParamRepeats(owner, params, i, param));
+            typeParams.add(new GenericParamRow(token, i, param, owner));
+            typeParamRows.put(param, typeParams.size());
+        }
+    }
+
+    /** The first rule that a type parameter of the owner breaks on its own, or null: its name (Q83) and a defined kind. */
+    static @Nullable String typeParamProblem(GenericParamDef param, String owner) {
+        String problem = nameProblem("GenericParam name", param.name(), false, false);
+        if (problem == null && (param.kind() < Flags.GENERIC_NONE || param.kind() > Flags.GENERIC_STRUCT)) {
+            problem = "type parameter " + param.name() + " of " + owner + " has the undefined kind " + param.kind()
+                    + " (BC-20)";
+        }
+        return problem;
+    }
+
+    /**
+     * Why the type parameter cannot follow the first count type parameters of its owner, or null: rfla reads
+     * a type parameter by its name, so no two of one owner share it (Q130).
+     */
+    static @Nullable String typeParamRepeats(String owner, List<GenericParamDef> params, int count, GenericParamDef param) {
+        for (int i = 0; i < count; i++) {
+            if (params.get(i).name().equals(param.name())) {
+                return owner + " has two type parameters " + param.name() + " (Q130)";
+            }
+        }
+        return null;
+    }
+
+    // The key of BC-11 is the GenericParam row, then the token of the bound.
+    private void sortConstraints() throws ModuleFormatException {
+        for (int i = 0; i < typeParams.size(); i++) {
+            GenericParamRow row = typeParams.get(i);
+            for (TypeHandle bound : row.param().bounds()) {
+                int token = typeToken(bound, "a bound of type parameter " + row.param().name() + " of " + row.owner());
+                constraints.add(new ConstraintRow(i + 1, token, bound));
+            }
+        }
+        constraints.sort(ModuleWriter::compareConstraints);
+        for (int i = 1; i < constraints.size(); i++) {
+            ConstraintRow row = constraints.get(i);
+            if (compareConstraints(constraints.get(i - 1), row) == 0) {
+                GenericParamRow param = typeParams.get(row.param() - 1);
+                throw new ModuleFormatException("type parameter " + param.param().name() + " of " + param.owner()
+                        + " has the bound " + row.bound().qualifiedName() + " twice (BC-24)");
+            }
+        }
+    }
+
+    private static int compareConstraints(ConstraintRow left, ConstraintRow right) {
+        int order = compareRows(left.param(), right.param());
+        return order != 0 ? order : compareRows(left.token(), right.token());
+    }
+
+    /** The type parameters that the members of the type may name: those of the type (BC-03). */
+    static Signatures.Scope scope(TypeDef type) {
+        return new Signatures.Scope(type.typeParams().size(), 0);
+    }
+
+    /** The type parameters that the body of the method of the type may name: those of the type and the method. */
+    static Signatures.Scope scope(TypeDef type, MethodDef method) {
+        return new Signatures.Scope(type.typeParams().size(), method.typeParams().size());
     }
 
     private void numberMemberRefs() throws ModuleFormatException {
@@ -559,11 +656,11 @@ public final class ModuleWriter {
     /**
      * The first rule that the method breaks, or null: its name, defined flags with at most one visibility,
      * the name of a constructor, the limit of parameters, its signature, which has STATIC exactly when
-     * the method has, no GENERIC until GenericParam rows exist and one Param row per parameter, and
-     * a body exactly when it is not ABSTRACT, NATIVE or EXTERN (BC-11, BC-21, BC-24). The rules of the
-     * body itself are those of Code.
+     * the method has, which may name the type parameters of the type, one type parameter per GenericParam
+     * row and one Param row per parameter, and a body exactly when it is not ABSTRACT, NATIVE or EXTERN
+     * (BC-11, BC-21, BC-24). The rules of the body itself are those of Code.
      */
-    static @Nullable String methodProblem(MethodDef method, String owner, String module) {
+    static @Nullable String methodProblem(TypeDef type, MethodDef method, String owner, String module) {
         String problem = nameProblem("Method name", method.name(), false, false);
         if (problem == null) {
             problem = flagsProblem(method.flags(), METHOD_FLAGS, owner);
@@ -580,15 +677,16 @@ public final class ModuleWriter {
                     + " (BC-21)";
         }
         MethodSig signature = method.signature();
-        String types = Signatures.problem(signature, DEFINITION, module);
+        String types = Signatures.problem(signature, scope(type), module);
         if (problem == null && types != null) {
             problem = owner + ": " + types;
         }
         if (problem == null && ((signature.flags() & SigCode.METHOD_STATIC) != 0) != ((method.flags() & Flags.METHOD_STATIC) != 0)) {
             problem = owner + ": the signature has STATIC exactly when the method has (BC-11)";
         }
-        if (problem == null && (signature.flags() & SigCode.METHOD_GENERIC) != 0) {
-            problem = owner + ": the signature is GENERIC, but the method has no GenericParam rows (BC-24)";
+        if (problem == null && signature.typeParams() != method.typeParams().size()) {
+            problem = owner + ": the signature has " + signature.typeParams() + " type parameters, but the method has "
+                    + method.typeParams().size() + " GenericParam rows (BC-24)";
         }
         if (problem == null && signature.params().size() != method.params().size()) {
             problem = owner + ": the signature has " + signature.params().size() + " parameters, but the method has "
@@ -730,7 +828,7 @@ public final class ModuleWriter {
                 tables.u32(typeDefRow(type.enclosing(), "the enclosing type of " + type.qualifiedName()));
                 tables.u32(firstFields.getOrDefault(type, 0));
                 tables.u32(firstMethods.getOrDefault(type, 0));
-                tables.u32(1);
+                tables.u32(firstTypeParams.getOrDefault(type, 0));
             }
         }
         if (tables.begin(TableId.TYPE_REF, typeRefs.size())) {
@@ -764,13 +862,27 @@ public final class ModuleWriter {
                 codeColumns[i] = tables.position();
                 tables.u32(0);
                 tables.u32(firstParams.getOrDefault(method, 0));
-                tables.u32(1);
+                tables.u32(firstMethodTypeParams.getOrDefault(method, 0));
             }
         }
         if (tables.begin(TableId.PARAM, params.size())) {
             for (ParamDef param : params) {
                 tables.u32(param.flags());
                 tables.u32(idents.ident(param.name()));
+            }
+        }
+        if (tables.begin(TableId.GENERIC_PARAM, typeParams.size())) {
+            for (GenericParamRow row : typeParams) {
+                tables.u32(row.token());
+                tables.u32(row.index());
+                tables.u32(idents.ident(row.param().name()));
+                tables.u32(row.param().kind());
+            }
+        }
+        if (tables.begin(TableId.GENERIC_CONSTRAINT, constraints.size())) {
+            for (ConstraintRow row : constraints) {
+                tables.u32(row.param());
+                tables.u32(row.token());
             }
         }
         if (tables.begin(TableId.INTERFACE_IMPL, interfaceImpls.size())) {
@@ -913,6 +1025,14 @@ public final class ModuleWriter {
     private static @Nullable String visibilityProblem(int flags, String owner) {
         int visibility = flags & VISIBILITY;
         return (visibility & (visibility - 1)) == 0 ? null : owner + " has more than one visibility flag (BC-11)";
+    }
+
+    // A GenericParam row: the token of its owner, its index, the type parameter, and the owner as messages name it.
+    private record GenericParamRow(int token, int index, GenericParamDef param, String owner) {
+    }
+
+    // A GenericConstraint row: the GenericParam row, the token of the bound, and the bound.
+    private record ConstraintRow(int param, int token, TypeHandle bound) {
     }
 
     // An InterfaceImpl row: the TypeDef row of the type, the token of the interface, and the interface.

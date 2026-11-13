@@ -119,9 +119,9 @@ emit and the VM (ARC-11). Conventions: [architecture.md](architecture.md) §0.
 
 ## 3. Metadata tables
 
-- **BC-11 [Proposed; names, member signatures, `TypeSpec` and `Constant` rows Decided, Q83, Q85, Q98,
-  Q99, Q109]** Tables, their IDs and their main columns, sorted by the key in parentheses; a table
-  without a key keeps its rows in runs by owner (§3.1):
+- **BC-11 [Proposed; names, member signatures, `TypeSpec` and `Constant` rows and the names of type
+  parameters Decided, Q83, Q85, Q98, Q99, Q109, Q130]** Tables, their IDs and their main columns,
+  sorted by the key in parentheses; a table without a key keeps its rows in runs by owner (§3.1):
 
   | ID | Table | Columns |
   |---|---|---|
@@ -257,17 +257,22 @@ u32, in the order given:
   another module when it loads the type, as it checks that an `InterfaceImpl` row of another module
   names an interface (Q96).
 - Each name has the form that `.rfla` spells (Q83): the name of a type, a field, a method, a
-  parameter, a `MemberRef` and a local in DEBUG is an `Ident` of §8.1, and a module name, a
-  namespace and the target of an `Export` row are a `QName`. Only a namespace, the name of a
-  parameter and the target of an `Export` row may be empty: the global namespace, a parameter
-  without a name and an export to every module.
+  parameter, a type parameter, a `MemberRef` and a local in DEBUG is an `Ident` of §8.1, and a
+  module name, a namespace and the target of an `Export` row are a `QName`. Only a namespace, the
+  name of a parameter and the target of an `Export` row may be empty: the global namespace, a
+  parameter without a name and an export to every module.
 - A `requires` cycle is an error (MOD-03), so no `ModuleRef` row holds the module's own name.
 - `fields`, `methods`, `params` and `typeParams` give the first row of the owner's run of rows.
   The run ends where the next owner's run starts, or at the end of the table. An empty run starts
   where the next one does, so a column whose table has no rows holds 1. `GenericParam` rows owned
   by types come before those owned by methods, so the run of the last type ends where the run of
-  the first method starts. `Field`, `Method` and `Param` keep each run in declaration
-  order, and the runs in the order of their owners.
+  the first method starts. `Field`, `Method`, `Param` and `GenericParam` keep each run in
+  declaration order, and the runs in the order of their owners.
+- A `GenericParam` row holds the token of the owner whose run holds it and its position in that
+  run, so the rows are sorted by their key; `VAR n` and `MVAR n` name the type parameter at
+  position n (BC-03). No two type parameters of one owner share a name, and one of a method may
+  share a name with one of its type, which it hides in `.rfla` (Q130). The `GenericConstraint` rows
+  of a type parameter list each of its bounds once.
 - A reference names a member by its type, its name and its signature (Q69), so no two `Field` rows
   of a type have the same name and type, and no two `Method` rows the same name and signature
   (Q85). Overloads, and fields of one name with other types, stay valid, as in CIL.
@@ -408,7 +413,8 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
   - `CLASS` names a reference type: a class, an interface, a record or an annotation type.
     `VALUETYPE` names a value type: a struct, a ref struct, a record struct or an enum (TYP-01).
   - `GENERICINST` has at least one type argument, and for a type that the module defines, one per
-    type parameter.
+    type parameter. A type of the module with type parameters stands only in a `GENERICINST`, so
+    `CLASS` or `VALUETYPE` alone never names it.
   - `INTERSECTION` has at least two components, each `CLASS` or a `GENERICINST` of `CLASS`. The
     class comes first. The interfaces follow by qualified name, compared as UTF-8 bytes, and no
     name appears twice, since two instantiations of one interface have no common type (GEN-06,
@@ -421,7 +427,8 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
     checked, since the parent's type parameters are declared in another module (Q74).
   - The last parameter of a `VARIADIC` signature is an `ARRAY` (MEM-10).
   - The signature of a `Method` row has `STATIC` exactly when the row has it, `GENERIC` exactly
-    when the method has `GenericParam` rows (BC-24), and one parameter per `Param` row.
+    when the method has `GenericParam` rows, with one type parameter per row (BC-24), and one
+    parameter per `Param` row.
   - The types that a signature lists have depth 1, and a type inside another is one deeper: an
     element, a bound, a type argument, a component, or the type of `NULLABLE` or `BYREF`. The
     named type of a `GENERICINST` keeps the depth of the instantiation. `int[][]` has depth 3,
