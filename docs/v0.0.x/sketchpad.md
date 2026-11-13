@@ -13,7 +13,7 @@ log is [../sketchpad.md](../sketchpad.md).
 
 | Stage | Content | Status |
 |---|---|---|
-| plan | README and this sketchpad | written 2026-10-19; Q45 to Q56 answered 2026-10-19; Q57 to Q62 asked 2026-10-19 and answered 2026-10-20; Q63 to Q71 asked and answered 2026-10-20; Q72 to Q74 asked and answered 2026-10-21; Q75 to Q79 asked and answered 2026-10-22; Q80 to Q86 asked and answered 2026-10-23; Q87 to Q92 asked and answered 2026-10-23; Q93 and Q94 asked and answered 2026-10-23; Q95 to Q105 asked and answered 2026-10-27; Q106 to Q111 asked and answered 2026-11-10; Q112 to Q119 asked and answered 2026-11-12 |
+| plan | README and this sketchpad | written 2026-10-19; Q45 to Q56 answered 2026-10-19; Q57 to Q62 asked 2026-10-19 and answered 2026-10-20; Q63 to Q71 asked and answered 2026-10-20; Q72 to Q74 asked and answered 2026-10-21; Q75 to Q79 asked and answered 2026-10-22; Q80 to Q86 asked and answered 2026-10-23; Q87 to Q92 asked and answered 2026-10-23; Q93 and Q94 asked and answered 2026-10-23; Q95 to Q105 asked and answered 2026-10-27; Q106 to Q111 asked and answered 2026-11-10; Q112 to Q119 asked and answered 2026-11-12; Q120 to Q129 asked and answered 2026-11-13 |
 | v0.0.0 | Docker environment, skeleton, Lean in Docker | done; Linux, PowerShell 7 and native Windows checks pass (D.3); tag `v0.0.0` on `7039022`, 2026-10-20 |
 | v0.0.1 | encoding tables, constants, document test | done; `all` passes on Windows and Linux (D.4); tag `v0.0.1`, 2026-10-20 |
 | v0.0.2 | model, writer, reader | done; `all` passes with 132 tests, 0 failures; tag `v0.0.2`, 2026-10-22 |
@@ -72,6 +72,12 @@ These follow from the plan. Each is made in the stage named, or when its questio
 | [vm.md](../vm.md) VM-06, VM-07, VM-20, VM-21 | the search (Q115), the state failed (Q119), the limit of frames (Q118) and the traces of VM0 (Q117) | done in v0.0.8, with the failures of loading and linking in VM-13 and VM-16 (Q112) |
 | [bootstrapping.md](../bootstrapping.md) BOOT-04 | the limit of frames in place of the JVM's `StackOverflowError` (Q118) | done in v0.0.8 |
 | [testing.md](../testing.md) TST-01 | `expect-throws` names the exact type (Q113) | done in v0.0.8 |
+| [bytecode.md](../bytecode.md) BC-03, BC-11, §3.1, BC-24 | type parameters and their rows, references to members of instantiations (Q120), and `MethodSpec` rows, through which instructions name generic methods (Q121) | in v0.0.9 |
+| [bytecode.md](../bytecode.md) BC-08, §8.1, BC-25 | type parameters, the count of a generic method and `.methodspec` (Q121) | in v0.0.9 |
+| [bytecode.md](../bytecode.md) BC-04, BC-05, BC-14, BC-15, BC-16 | `ldtype` and `getclass` (Q123), `box`, `unbox` and `castclass` of type parameters (Q124), `R` in frames (Q105), and `call.constrained`, `ldarga` and `ldloca` (Q126) | in v0.0.9 |
+| [type-system.md](../type-system.md) GEN-04, NUL-05, TYP-03 | type tests with wildcards (Q125), casts to type parameters (Q124) and the class objects of nullable types (Q123) | in v0.0.9 |
+| [vm.md](../vm.md) VM-03, VM-17, VM-20 | instantiations, the type context of VM0 and `R` in frames (Q105) | in v0.0.9 |
+| [testing.md](../testing.md) TST-01, TST-13 | multi-module tests of `.rfla` (Q127) and the opcode check (Q128) | in v0.0.9 |
 
 ### A.2 Inconsistencies found while planning
 
@@ -100,7 +106,8 @@ These follow from the plan. Each is made in the stage named, or when its questio
 11. A `MethodRef` states no `GENERIC` count unless it instantiates the method, so a `MemberRef`
     row with `GENERIC` that no `MethodSpec` names has no text. Settle with `MethodSpec` in
     v0.0.9. Found 2026-10-22 in v0.0.3 (Q78). Q80 keeps it for v0.0.9; until then `rfld`
-    reports such a row.
+    reports such a row. Settled 2026-11-13 with Q121: `max<1>(...)` names such a method, and
+    `.methodspec` a `MethodSpec` row that no instruction names.
 12. The reader accepts `TypeRef` and `MemberRef` rows that nothing in the module references, but
     `rfla` makes these rows only at their first use, so `rfld` cannot print such a module. Settle
     in v0.0.4: a rule of BC-24 that every such row is referenced, or a directive that declares
@@ -193,6 +200,35 @@ These follow from the plan. Each is made in the stage named, or when its questio
     an uncaught exception, but Q118 keeps an overflow of the JVM's stack the fault of Q94, and Q117
     prints the frames and the causes too. Found 2026-11-13 in v0.0.8. Settled 2026-11-13: README §6.2
     states both.
+35. A `Field` or `Method` row names a member of a type, but no rule says how a token names a member
+    of an instantiation, such as the static field `count` of `Box<String>`, which is not that of
+    `Box<String?>` (VM-03). Found 2026-11-13 while v0.0.9 was planned. Settled 2026-11-13 with Q120:
+    a `MemberRef` whose parent is a `TypeSpec` of the instantiation.
+36. NUL-01 makes `Class<String>` and `Class<String?>` two types, but no rule says whether `T?` has a
+    class object of its own, nor which one `getclass` gives for a box. Found 2026-11-13 while v0.0.9
+    was planned. Settled 2026-11-13 with Q123: `T?` has one of its own, and a box gives that of its
+    value type.
+37. `box` and `unbox` name value types and `castclass` names reference types (Q107, Q108), but a
+    type parameter may stand for either, so generic code has no instruction for `(T) o`, nor for a
+    `T` that it passes as an `Object?`. Found 2026-11-13 while v0.0.9 was planned. Settled 2026-11-13
+    with Q124: CIL's `box` and `unbox.any`.
+38. TYP-02 makes `C<T>` a subtype of `C<?>` for every `T`, value types included, but a value of a
+    value type is no reference: an element of a `List<?>` whose argument is `int` reaches code that
+    expects an `Object?` as an unboxed value on VM0, and as a value without a header on `rfl`. VM0
+    runs type tests with wildcards from v0.0.9, but no member access through a wildcard type.
+    Settle before v0.1, where `rflc0` first writes such access: the VM boxes such a result, the
+    compiler boxes it after a test of the type argument, or `?` admits reference types only. Found
+    2026-11-13 while v0.0.9 was planned (Q125).
+39. README §7.10 tests `call.constrained` with `compareTo` when `T` is `int`, but VM0 runs no method
+    of a value type before v0.4 (Q108), and the stub declares neither `Comparable<T>` nor a method
+    of `Int32`. Found 2026-11-13 while v0.0.9 was planned. Settled 2026-11-13 with Q126:
+    `Int32.compareTo` is a native of the stub.
+40. README §6.3 makes a directory under `run/` one multi-module test, but `test` runs each file of
+    `run/` as a program, and the integration test of §7.10 has two modules. Found 2026-11-13 while
+    v0.0.9 was planned. Settled 2026-11-13 with Q127.
+41. README §6.2 lets the opcode report fail nothing before v0.0.9, but does not say how it fails
+    from then on, and a part of the suite never runs every R0 opcode. Found 2026-11-13 while v0.0.9
+    was planned. Settled 2026-11-13 with Q128: the option `--cover-r0`.
 
 ## B. Questions and answers
 
@@ -1087,6 +1123,127 @@ cause. The first use gets an `ExceptionInInitializerError` with that cause, or t
 too, as VM-07 states. A class whose base class fails becomes failed with the cause of its base, and
 its first use gets what the initialization of the base threw (JLS §12.4.2, step 7). Alternative: a
 later use after an error throws that error again. **Answer:** 2026-11-12: Accepted as recommended.
+
+### B.14 Batch 18: the v0.0.9 generics (asked and answered 2026-11-13)
+
+Found while v0.0.9 was planned. Q120 settles A.2 item 35, Q121 item 11, Q123 item 36, Q124 item 37,
+Q126 item 39, Q127 item 40 and Q128 item 41; Q125 leaves item 38 for v0.1.
+
+**Q120 (BC-03, BC-11, BC-24, VM-03, VM-17; A.2 item 35). How code names a member of an
+instantiation.** A `Field` or `Method` row names a member of a type, but not of which instantiation,
+and `Box<String>.count` and `Box<String?>.count` are two fields (VM-03). *Recommendation:* as CIL
+does, code names a member of a generic type through a `MemberRef` whose parent is a `TypeSpec` of an
+instantiation, `Box<!0>` in the code of `Box` itself and `Box<int>` elsewhere, and whose signature is
+the one that the member declares, with `!n` for the type parameters of its type, so two overloads that
+one instantiation makes equal stay apart. The row of a generic type, or of one of its members, names
+no instantiation, so the writer, the reader and VM0 reject it in code, as a base, as an interface and
+in an `Override` row; `ldtype` of a generic definition waits for reflection (v0.5). The short form of
+`rfla`, `Box<!0>::item`, finds the member in the module (Q69). Alternatives: a `Field` or `Method` row
+of a generic type names the member in the instantiation of the type context, so the code of `Box<T>`
+names its own members by row; or the `MemberRef` holds the signature after substitution,
+`int Box<int>::item`. **Answer:** 2026-11-13: Accepted as recommended.
+
+**Q121 (BC-08, BC-24, BC-25, Q80; A.2 item 11). The text of generic method references.** A `GENERIC`
+`MemberRef` that no `MethodSpec` instantiates, such as one that `.memberref` or `.override` names, has
+no text, and neither has a `MethodSpec` row that no instruction names. *Recommendation:* a count in
+angle brackets after the name of a method, `max<1>(...)`, names a `GENERIC` method with that many type
+parameters without instantiating it, as the messages of VM0 spell it already, and types in the
+brackets instantiate it through a `MethodSpec` row. An instruction names a `GENERIC` method only
+through a `MethodSpec`, which the writer and the reader check. `.methodspec` declares a `MethodSpec`
+row that no instruction names, as `.memberref` declares a `MemberRef` row (Q80). Alternatives: ILASM's
+`max<[1]>(...)` for the count; or no `.methodspec`, with a rule of BC-24 that an instruction names
+every `MethodSpec` row. **Answer:** 2026-11-13: Accepted as recommended.
+
+**Q122 (GEN-10, BOOT-04). Constraints at run time.** *Recommendation:* VM0 does not check the kinds
+and the bounds of an instantiation: GEN-10 makes a violation a compile-time error, VM0 has no verifier
+(BOOT-04), and reflective `instantiate` adds the check with reflection in v0.5. The `GenericParam` and
+`GenericConstraint` rows are written, read and round-tripped, and VM0 does not read them.
+Alternatives: VM0 checks kinds and bounds when it makes an instantiation, as the CLR does, with a
+`TypeLoadError` at the use, which needs subtyping of partly loaded types for a bound such as
+`E extends Enum<E>`; or VM0 checks the kinds `class` and `struct` only. **Answer:** 2026-11-13:
+Accepted as recommended.
+
+**Q123 (BC-15, GEN-02, NUL-01, TYP-03, REFL-13; A.2 item 36). Class objects.** The stub has no
+`Class<T>`, and no rule says whether `T?` has a class object of its own. *Recommendation:* the stub
+`reflect.core` declares `public final class Class<T>` with a native `get_name()`, the property `name`,
+which spells the type as GEN-12 does, and a `toString()` that gives the name, as .NET's
+`Type.ToString()` does; VM0 needs the class as it needs `reflect.core.Object`. Each type has one class
+object, which VM0 makes at its first `ldtype` or `getclass`, so `ceq.ref` finds two loads of it equal.
+`T?` has one of its own, named `reflect.core.String?`, whose run-time type is `Class<String?>`, so a
+`Class<String?>` never holds the class object of `String` (NUL-01); `int` and
+`[reflect.core]reflect.core.Int32` share one (TYP-03); `getclass` of a box gives that of its value
+type; and `ldtype` of a generic definition waits for reflection (v0.5). Alternatives: `ldtype` of `T?`
+gives the class object of `T`, as Kotlin's `String?::class` is that of `String`, so class objects exist
+for run-time types only; or no `toString()` of its own, so a class object prints as
+`reflect.core.Class<...>` (Q103), and tests print its `name`. **Answer:** 2026-11-13: Accepted as
+recommended.
+
+**Q124 (BC-04, NUL-05, TYP-03, Q107, Q108; A.2 item 37). `box`, `unbox` and `castclass` of a type
+parameter.** Generic code turns a `T` into an `Object?`, as `println(t)` and `t == null` do, and back,
+as `(T) o` does, but `box` and `unbox` name value types, `castclass` names reference types, and `T`
+may stand for either. *Recommendation:* CIL's rules. `box` of a type parameter boxes a value of a
+value type and leaves a reference unchanged; `unbox` of a type parameter unboxes a value type and
+casts a reference as `castclass` does, with the null rule of NUL-05, as CIL's `unbox.any` does, so
+`(T) o` is `unbox !!0`. `instanceof` takes a type parameter of either kind, and a box is an instance of
+its value type (Q108); `castclass` of a type parameter that a value type instantiates is a
+`TypeLoadError` when it links, as for a value type (Q108). Alternative: `castclass` of a type parameter
+does the work of `unbox.any`, so `(T) o` is `castclass !!0`, and `unbox` keeps to value types.
+**Answer:** 2026-11-13: Accepted as recommended.
+
+**Q125 (GEN-04, TYP-02; A.2 item 38). Wildcards.** *Recommendation:* a type test with wildcards
+follows TYP-02. `?` admits every type argument, value types included; `? extends U` admits a type
+argument `T` with `T <: U`, nullability included, so a `List<String?>` is no `List<? extends String>`;
+`? super L` admits one with `L <: T`; and a value type is a subtype only of itself, so a `List<int>` is
+a `List<?>` but no `List<? extends Object?>`. Member access through a wildcard type waits for v0.1,
+where `rflc0` first writes it: reading an element of a `List<?>` whose argument is `int` gives an `int`
+where code expects a reference, which A.2 item 38 records. Alternatives: a value type also matches
+`? extends U` when its box converts to `U`, an interface that it implements, `Object` or `Object?`, as
+the boxing of TYP-03 does; or v0.0.9 also runs member access through wildcard types, with the
+instantiation of the receiver. **Answer:** 2026-11-13: Accepted as recommended.
+
+**Q126 (BC-16, Q68, Q108; A.2 item 39). `call.constrained` on a value type.** README §7.10 tests
+`call.constrained` with `compareTo` when `T` is `int`, but VM0 runs no method of a value type before
+v0.4 (Q108), and the stub declares neither `Comparable<T>` nor a method of `Int32`.
+*Recommendation:* the stub `reflect.core` declares the interface `Comparable<T>` with
+`int compareTo(T other)`, which `String` implements with its native, now virtual, and `Int32` with a
+native `compareTo(int)`, the first method of a value type that VM0 runs. `call.constrained T m`
+dereferences the reference that it takes: when `T` is a reference type, it calls `m` on the reference
+as `callvirt` does, with `NullPointerException` for null; when `T` is a value type, it calls with the
+value the method of `T` whose `Override` row names `m`, and when `T` has none, it boxes the value and
+calls `m` as `callvirt` does, as CIL's `constrained.` does for `toString()` of an `int`. `ldarga` and
+`ldloca` make a reference to an argument or a local, which only `call.constrained` takes in R0, since
+`ldind` and `stind` are outside it; another use stops VM0. Alternatives: a value type without a method
+of its own stops VM0 until v0.4, instead of boxing; or no methods of value types in v0.0.9, so
+`compareTo` with an `int` waits for the stdlib (v0.1), and v0.0.9 tests `call.constrained` with
+`String`, and with `toString()` of an `int` through a box. **Answer:** 2026-11-13: Accepted as
+recommended.
+
+**Q127 (TST-01, TST-13, Q88, Q90; README §6.3; A.2 item 40). Multi-module tests in `test`.** README
+§6.3 makes a directory under `run/` one multi-module test, but `test` runs each file of `run/` as a
+program, and the integration test of §7.10 has two modules. *Recommendation:* a directory under `run/`
+that holds a file `test.rfla` is one test. `test.rfla` holds the expectations and the main module, and
+each other `.rfla` file of the directory holds the module that its name names, as `demo.list.rfla`
+holds `demo.list`, which the module path finds beside the files of `lib/`, as the file `m.rflc` of
+exactly one directory (Q88). Every file of the directory round-trips and has its own `PASS` or `FAIL`
+line, and only `test.rfla` runs. The integration test is `run/integration/`. Alternative: no change of
+`test`: the library of the integration test joins the stubs in `lib/`, and the application is one
+file of `run/`. **Answer:** 2026-11-13: Accepted as recommended.
+
+**Q128 (README §6.2, §8; A.2 item 41). The opcode report from v0.0.9.** README §6.2 lets the report
+fail nothing before v0.0.9, but a part of the suite, or a fixture of `SuiteTest`, never runs every R0
+opcode. *Recommendation:* `test` gains the option `--cover-r0`, which the jobs `bytecode` and `all`
+pass: with it, `test` fails, with exit code 1, when it lists an R0 opcode that no program runs; without
+it, the list fails nothing, so a part of the suite still runs alone. Alternatives: `test` always fails
+when it lists an opcode; or `docker/ci.sh` checks the line of the report, and `test` does not change.
+**Answer:** 2026-11-13: Accepted as recommended.
+
+**Q129 (README §8, RM-04, Q45, Q53). Closing v0.0.x.** README §8 needs `docker/dev.sh all` on a Linux
+host before `v0.0.x` is squashed into `main`, and no Linux host here reaches Docker (D.5 to D.9).
+*Recommendation:* the tag `v0.0.9` comes after the check on Windows, as for v0.0.4 to v0.0.8; the
+Linux run stays pending, and the squash into `main` waits for it. Nothing is pushed. Alternatives:
+`docker/dev.sh all` from a Linux container that drives the Docker engine of this machine through its
+socket counts as the Linux check, and `v0.0.x` is squashed into `main` locally after it; or the squash
+comes now, with the Linux run pending. **Answer:** 2026-11-13: Accepted as recommended.
 
 <!-- questions:end -->
 

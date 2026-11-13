@@ -138,7 +138,7 @@ a download.
 |---|---|---|
 | `stage0` | `stage0/build.sh`: `javac` and `jar` into `out/stage0/` (BOOT-10) | v0.0.0 |
 | `unit` | the Java unit tests of stage0 | v0.0.0 |
-| `bytecode` | the `.rfla` suite: rejected files (v0.0.3), round trips (v0.0.4), programs on VM0 (v0.0.5) | v0.0.3 |
+| `bytecode` | the `.rfla` suite: rejected files (v0.0.3), round trips (v0.0.4), programs on VM0 (v0.0.5), and from v0.0.9 every R0 opcode (`--cover-r0`, Q128) | v0.0.3 |
 | `lean` | `lake build` in `formal/`, after a check that `formal/lean-toolchain` names the version in the image | v0.0.0 |
 | `all` | builds stage0, runs `unit`, then `lean`; `bytecode` joins before `lean` in v0.0.3; stops at the first failure | v0.0.0 |
 | `shell` | an interactive shell in the container | v0.0.0 |
@@ -215,7 +215,7 @@ Inside the container (job `shell`):
 | `java -jar out/stage0/stage0.jar rfla in.rfla -o out.rflc` | assemble |
 | `java -jar out/stage0/stage0.jar rfld in.rflc` | disassemble to standard output |
 | `java -jar out/stage0/stage0.jar vm0 run [--module-path P] [--main C] app.rflc [args]` | run a module on VM0 (VM-12) |
-| `java -jar out/stage0/stage0.jar test tests/bytecode` | run the `.rfla` suite |
+| `java -jar out/stage0/stage0.jar test [--cover-r0] tests/bytecode` | run the `.rfla` suite |
 
 `vm0 run` takes its options before the module file, and gives the words after it to `main`. The
 module path lists directories, which the platform's path separator divides, `:` in the container
@@ -252,15 +252,17 @@ have no text: a file that the reader rejects, and before v0.0.9 a module with a 
 with its `expect-error` (§6.3), and any other file must hold none, assemble into a module that the
 reader accepts, and round-trip (§7.5). A file in `run/` then runs on a new VM0 in the JVM of
 `test`, with the files directly in `lib/` as its module path, where `lib/m.rfla` holds the module of
-`requires m` (Q88, Q90), and the words of its `args` as the arguments of `main` (Q111). The low 8
-bits of its exit code, as Linux gives them, must equal its `expect-exit`, or else 1 with
-`expect-throws` and 0 without; the qualified name of the type of its uncaught exception must equal
-its `expect-throws`, or there must be none without one; and its standard output must equal its
-`expect-output` lines, byte for byte (TST-01). It prints `PASS` or `FAIL` with the path of each
-file, then the counts. When `run/` holds a file, it then lists the R0 opcodes that no program
-executed, in the order of their numbers, as
+`requires m` (Q88, Q90), and the words of its `args` as the arguments of `main` (Q111). From v0.0.9,
+a directory under `run/` that holds a `test.rfla` is one test, whose other files join the module path
+and do not run (§6.3, Q127). The low 8 bits of its exit code, as Linux gives them, must equal its
+`expect-exit`, or else 1 with `expect-throws` and 0 without; the qualified name of the type of its
+uncaught exception must equal its `expect-throws`, or there must be none without one; and its
+standard output must equal its `expect-output` lines, byte for byte (TST-01). It prints `PASS` or
+`FAIL` with the path of each file, then the counts. When `run/` holds a file, it then lists the R0
+opcodes that no program executed, in the order of their numbers, as
 `159 R0 opcodes, 2 that no program runs: ldnull ldtype`; the list fails nothing before v0.0.9 (§8).
-It exits with:
+From v0.0.9, with the option `--cover-r0`, which the jobs `bytecode` and `all` pass, a listed opcode
+fails the run (Q128). It exits with:
 
 - 0 when every file passes;
 - 1 when a file fails;
@@ -285,8 +287,10 @@ It exits with:
   `run/` holds `expect-output`, `expect-exit`, `expect-throws` or `args` (Q90, Q111). It holds at
   most one `expect-exit`, with a number from 0 to 255, at most one `expect-throws`, with the
   qualified name of a type, and at most one `args`, without which `main` gets no arguments.
-- A directory under `run/` is one multi-module test. Its expectations sit in its `test.rfla`, as
-  for `.rfl` tests (TST-01).
+- A directory under `run/` that holds a `test.rfla` is one multi-module test, as for `.rfl` tests
+  (TST-01). Its `test.rfla` holds its expectations and its main module, and each other `.rfla` file
+  of the directory holds the module that its name names, which the module path finds beside the
+  files of `lib/` (Q88, Q127). Every file of the directory round-trips, and only `test.rfla` runs.
 - `rfla` ignores comments, and `rfld` does not print them.
 - Every test module also goes through the round trip (§7, v0.0.4).
 
@@ -913,43 +917,86 @@ generic code reads its exact type arguments.
 
 **Design.**
 
-- Tables added: `MethodSpec`, with the `INSTANTIATION` signature, `GenericParam` and
-  `GenericConstraint`. VM0 runs code whose signatures use `GENERICINST`, `VAR` and `MVAR`
-  (BC-03), which the codec reads from v0.0.2 (Q74).
+- Tables added: `GenericParam` and `GenericConstraint`, for the type parameters of types and
+  methods with their kinds and bounds, and `MethodSpec`, with the `INSTANTIATION` signature. VM0
+  runs code whose signatures use `GENERICINST`, `VAR` and `MVAR` (BC-03), which the codec reads from
+  v0.0.2 (Q74). A `TypeSpec`, `MemberRef` or `MethodSpec` row serves every method that names it, so
+  the reader checks its `VAR` and `MVAR` at each use. VM0 does not check kinds and bounds, which are
+  compile-time errors (GEN-10), as it has no verifier (BOOT-04); reflective `instantiate` checks them
+  from v0.5 (Q122).
+- Code names a member of an instantiation through a `MemberRef` whose parent is a `TypeSpec` of it,
+  `Box<!0>` in the code of `Box` itself and `Box<int>` elsewhere, with the signature that the member
+  declares (Q120). The row of a generic type, or of its member, names no instantiation, so the
+  writer and the reader reject it in code, as a base or an interface, and in an `Override` row. An
+  instruction names a generic method only through a `MethodSpec`; `max<1>(...)` names one without
+  instantiating it, and `.methodspec` declares a `MethodSpec` row that no instruction names (Q121).
+- `rfla` reads type parameters by name, those of the method before those of the type, and both
+  before a type (Q52); `rfld` prints the names where they are declared, and `!n` and `!!n` where
+  they are used (BC-25).
 - One run-time type per instantiation, nullability included, created at first use (BOOT-04,
   GEN-02, GEN-08), with its own statics and initialization. `Box<String>.count` and
   `Box<String?>.count` are two fields (VM-03).
-- Every run-time type owns its `Class<T>` object from creation (BC-15); `ldtype` and `getclass`
-  push it.
+- Every run-time type owns its `Class<T>` object (BC-15), which VM0 makes at the first `ldtype` or
+  `getclass` of the type, so two loads give one object. The stub declares `reflect.core.Class<T>`,
+  whose `name` and `toString()` give the spelling of GEN-12, and VM0 needs it as it needs
+  `reflect.core.Object`. `T?` has a class object of its own, `int` shares the one of its struct, a
+  box gives the one of its value type, and `ldtype` of a generic definition waits for reflection
+  (v0.5) (Q123).
 - The type context (GEN-09, VM-17): instance code reads the run-time type of `this`, static code
   reads `R`, and a generic method receives a hidden method-instantiation argument. VM0 runs the
-  shared bytecode for every instantiation. Frames record `R` from here, with this first reader
-  (BC-05, VM-20, Q105).
+  shared bytecode for every instantiation, and links each instruction once per instantiation, so the
+  links of the methods of an instantiation are its dictionary. Frames record `R` from here, with
+  this first reader (BC-05, VM-20, Q105).
 - `instanceof`, `castclass`, `newarr`, `ldelem`, `stelem` and field access accept type
-  parameters; `(T) o` checks for null when `T` is instantiated with a non-null type (NUL-05).
-- A type test with wildcards checks each type argument (GEN-04).
+  parameters; `(T) o` checks for null when `T` is instantiated with a non-null type (NUL-05). `box`
+  of a type parameter boxes a value type and leaves a reference unchanged, and `unbox` of one unboxes
+  a value type and casts a reference, as CIL's `unbox.any` does, so `(T) o` is `unbox !!0`;
+  `castclass` of a type parameter that a value type instantiates is a `TypeLoadError` (Q124).
+- A type test with wildcards checks each type argument (GEN-04) by TYP-02: `?` admits every
+  argument, `? extends U` a subtype of `U` and `? super L` a supertype of `L`, nullability included,
+  and a value type is a subtype only of itself. Member access through a wildcard type waits for v0.1
+  ([sketchpad.md](sketchpad.md) A.2 item 38, Q125).
 - `call.constrained` calls a member of a type parameter's bound without boxing (BC-16), for
   example `compareTo` when `T` is `int`. It takes a reference to the value, made by `ldarga` or
-  `ldloca` (Q68).
-- An integration test closes the stage. It has two modules: a library with a generic list and
-  its iterator, and an application with a sealed hierarchy, virtual dispatch, string building
-  and exceptions.
+  `ldloca` (Q68), which no other instruction of R0 takes. It calls a reference type as `callvirt`
+  does, and a value type through the type's own method, or else through a box, as `callvirt` does.
+  The stub declares `Comparable<T>`, which `String` and `Int32` implement, `Int32` with a native, the
+  first method of a value type that VM0 runs (Q126).
+- VM0 stops for the generic code that R0 leaves out (BOOT-02), such as generic virtual methods and
+  intersections.
+- `test` runs a directory under `run/` that holds a `test.rfla` as one multi-module test (§6.3,
+  Q127), and with the option `--cover-r0`, which the jobs `bytecode` and `all` pass, fails when an
+  R0 opcode stays unrun (§8, Q128).
+- An integration test closes the stage, in `run/integration/`. It has two modules: a library with a
+  generic list and its iterator, and an application with a sealed hierarchy, virtual dispatch,
+  string building and exceptions.
 
 **Commits.**
 
-1. Instantiated run-time types and their statics. Check: `Box<String>.count` and
+1. The `GenericParam` and `GenericConstraint` tables in the writer and the reader.
+2. The type parameters in scope at each use of a `TypeSpec` or `MemberRef` row.
+3. Type parameters in `rfla` and `rfld` (Q52).
+4. References to the members of instantiations in the writer, the reader, `rfla` and `rfld`
+   (Q120).
+5. Instantiated run-time types and their statics. Check: `Box<String>.count` and
    `Box<String?>.count` are two fields.
-2. `Class<T>` objects, `ldtype` and `getclass`.
-3. `VAR` in instance code.
-4. `MVAR`, `MethodSpec` and the method-instantiation argument.
-5. `R` in each frame, as the type context of static code (Q105).
-6. Type tests, casts and arrays over type parameters, with the null rules.
-7. Type tests with wildcards.
-8. `ldarga`, `ldloca` and `call.constrained`.
-9. The integration test.
+6. `Class<T>` objects, `ldtype` and `getclass` (Q123).
+7. `VAR` in instance code.
+8. The `MethodSpec` table in the writer and the reader (Q121).
+9. `MethodSpec`, the count of a generic method and `.methodspec` in `rfla` and `rfld` (Q121).
+10. `MVAR`, `MethodSpec` and the method-instantiation argument.
+11. `R` in each frame, as the type context of static code (Q105).
+12. Type tests, casts and arrays over type parameters, with the null rules, and `box` and `unbox`
+    of type parameters (Q124).
+13. Type tests with wildcards (Q125).
+14. `ldarga`, `ldloca` and `call.constrained`, with `Comparable<T>` in the stub (Q126).
+15. Multi-module tests in `test` (Q127).
+16. The integration test.
+17. The option `--cover-r0` of `test`, which the jobs pass (Q128).
 
 **Exit check.** The programs in `run/generics/` and the integration test pass, and the exit test
-of v0.0.x (§8) passes. Tag `v0.0.9`.
+of v0.0.x (§8) passes. Tag `v0.0.9` after the check on Windows; the Linux run of §8, and with it the
+squash into `main`, wait for a Linux host (Q129).
 
 ## 8. Exit test
 
