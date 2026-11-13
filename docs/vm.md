@@ -131,11 +131,14 @@ VM guarantees.
   resolved (`ldfld <token>` becomes a load at an offset, `call <token>` a call to a method
   descriptor) and call sites hold their caches inline (PEP 659's specialization). The quickened
   register form is also the baseline JIT's input.
-- **VM-20 [Proposed]** Frames: interpreted frames live on a VM stack of typed slots, each holding
-  the method, the current position, the receiver class `R`, the method-instantiation dictionary if
-  any, and the registers. The collector scans them with the register types (memory.md §4).
-  Adapters connect interpreted and compiled frames in both directions. A guard page on the machine
-  stack and a limit on the VM stack raise `StackOverflowError`.
+- **VM-20 [Proposed; the limit Decided, Q118]** Frames: interpreted frames live on a VM stack of
+  typed slots, each holding the method, the current position, the receiver class `R`, the
+  method-instantiation dictionary if any, and the registers. The collector scans them with the
+  register types (memory.md §4). Adapters connect interpreted and compiled frames in both
+  directions. A guard page on the machine stack and a limit on the VM stack raise
+  `StackOverflowError`. The limit counts frames, natives included: a call that would make more
+  throws `StackOverflowError` at the call, so an overflow occurs at the same depth on every run,
+  where the VM has room to make the exception. VM0 holds 200,000 frames (Q118).
 
 ## 7. Class initialization
 

@@ -46,6 +46,11 @@ public final class Vm {
     // bytes of it, so 256 MiB holds at least 860,000 calls, and the JVM's default of 1 MiB about 2,000
     // (sketchpad D.6).
     private static final long STACK_SIZE = 256L << 20;
+    // The most frames that the stack of VM0 holds, natives included, as the limit on the VM stack of VM-20 (Q118): a
+    // call that would make more throws StackOverflowError at the call, so an overflow occurs at the same depth on every
+    // run. At the 310 bytes of a call that D.6 measured, 200,000 frames take about 60 MiB of the stack of main, which
+    // leaves room for frames four times as large, and for the exception, which VM0 makes past the limit.
+    private static final int FRAMES = 200_000;
 
     private static final String CORE = "reflect.core";
     private static final String TO_STRING = "reflect.core.String reflect.core.Object::toString()";
@@ -62,6 +67,8 @@ public final class Vm {
     // How many exceptions VM0 is making (Q112), and whether a JVM OutOfMemoryError has passed every frame (Q118).
     private int making;
     private boolean exhausted;
+    // The frames on the stack of VM0, natives included (Q118).
+    private int frames;
 
     Vm(PrintStream out, PrintStream err) {
         this.out = out;
@@ -122,7 +129,9 @@ public final class Vm {
             report("vm0: " + e.getMessage());
             return result(2, null);
         } catch (StackOverflowError e) {
-            // A fault until v0.0.8 (Q94). The JVM has unwound the stack to here, so the report has room.
+            // The JVM's StackOverflowError, which the limit of frames keeps out of reach of calls, stays the fault of Q94
+            // (Q118), as in VM0's own code, which recurses over a cycle of base types (sketchpad A.2 item 27). The JVM
+            // has unwound the stack to here, so the report has room.
             report(Fault.STACK_OVERFLOW_ERROR + ": the calls fill the " + (STACK_SIZE >> 20) + " MiB stack of VM0");
             return result(1, Fault.STACK_OVERFLOW_ERROR);
         } catch (RuntimeException e) {
@@ -544,6 +553,23 @@ public final class Vm {
     /** The interned string of a literal (NUM-05). */
     String literal(String text) {
         return literals.computeIfAbsent(text, key -> key);
+    }
+
+    /**
+     * Enters the frame of a method or a native that a call runs (VM-20, Q118). A call that would make more than FRAMES
+     * frames throws StackOverflowError at the call, but VM0 makes its exceptions past the limit, where the stack has
+     * room for them.
+     */
+    void enter() {
+        if (frames >= FRAMES && making == 0) {
+            throw new Fault(Fault.STACK_OVERFLOW_ERROR, "the calls fill the " + FRAMES + " frames of the stack of VM0");
+        }
+        frames++;
+    }
+
+    /** Leaves the frame that enter entered. */
+    void leave() {
+        frames--;
     }
 
     /** Counts an instruction that the run starts to execute (README §7.6). */

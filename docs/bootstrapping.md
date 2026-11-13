@@ -64,9 +64,12 @@ flowchart TD
   - creates one run-time type per instantiation, nullability included, so reified generics and
     static virtual dispatch behave as on `rfl`;
   - implements natives as Java methods (console, files, time, exit);
-  - throws a Java exception that wraps the Reflect `Throwable`, maps a JVM `OutOfMemoryError` in an
-    instruction to the Reflect one, which it makes as it makes its other exceptions, or else lets it
-    reach its caller (Q118), and maps a JVM `StackOverflowError` to the Reflect one;
+  - throws a Java exception that wraps the Reflect `Throwable`, and maps a JVM `OutOfMemoryError` in
+    an instruction to the Reflect one, which it makes as it makes its other exceptions, or else lets
+    it reach its caller (Q118);
+  - counts its frames, and throws the Reflect `StackOverflowError` at a call that would make more
+    than 200,000, as the limit of VM-20, which keeps the JVM's `StackOverflowError` out of reach of
+    calls (Q118);
   - runs generators for as long as `rflc` runs on it, and has no verifier, JIT or pointers.
 
   Target: build 2 compiles the compiler in minutes.

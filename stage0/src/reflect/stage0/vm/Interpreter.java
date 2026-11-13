@@ -32,21 +32,30 @@ final class Interpreter {
     private Interpreter() {
     }
 
-    /** Runs a method on its arguments, this first unless it is static; the result, or null for void. */
+    /**
+     * Runs a method on its arguments, this first unless it is static; the result, or null for void. Each run, of a native
+     * too, is a frame of VM0, and a call that would make more than the stack holds throws StackOverflowError (Q118).
+     */
     static @Nullable Object invoke(Vm vm, RuntimeMethod method, Object[] arguments) {
-        Natives.Native code = method.nativeCode();
-        if (code != null) {
-            return code.call(vm, arguments);
-        }
-        Instruction[] instructions = method.code();
-        if (instructions == null) {
-            if (method.isAbstract()) {
-                // An AbstractMemberError (Q101).
-                throw new Fault(Fault.ABSTRACT_MEMBER_ERROR, "a call reaches the abstract method " + method.signature());
+        vm.enter();
+        try {
+            Natives.Native code = method.nativeCode();
+            if (code != null) {
+                return code.call(vm, arguments);
             }
-            throw new Stop("VM0 does not run " + method.name() + ", which has no body and no native");
+            Instruction[] instructions = method.code();
+            if (instructions == null) {
+                if (method.isAbstract()) {
+                    // An AbstractMemberError (Q101).
+                    throw new Fault(Fault.ABSTRACT_MEMBER_ERROR, "a call reaches the abstract method "
+                            + method.signature());
+                }
+                throw new Stop("VM0 does not run " + method.name() + ", which has no body and no native");
+            }
+            return execute(vm, method, instructions, arguments);
+        } finally {
+            vm.leave();
         }
-        return execute(vm, method, instructions, arguments);
     }
 
     /**

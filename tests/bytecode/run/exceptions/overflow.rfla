@@ -1,0 +1,95 @@
+// expect-output: caught reflect.core.StackOverflowError: the calls fill the 200000 frames of the stack of VM0
+// expect-output: depth 199999
+// expect-output: caught reflect.core.StackOverflowError: the calls fill the 200000 frames of the stack of VM0
+// expect-output: depth 199999
+// expect-output: caught reflect.core.StackOverflowError: the calls fill the 200000 frames of the stack of VM0
+// expect-output: depth 99999
+.module overflow 0.0.0
+.main overflow.App
+.requires reflect.core
+.requires reflect.io
+
+// VM0 counts its frames, natives included, and a call that would make more than 200,000 throws StackOverflowError at
+// the call, so an unbounded recursion overflows at the same depth each time, and VM0 has room to make the exception
+// (Q118). main is the first frame.
+.class public final overflow.Echo {
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Object::new()
+        ret
+    }
+    // Each round counts itself, then calls back through the native String.valueOf(Object?), which calls toString: two
+    // frames a round.
+    .method public virtual reflect.core.String toString() {
+        .override reflect.core.String reflect.core.Object::toString()
+        ldsfld   int overflow.App::depth
+        ldc.i4   1
+        add.i32
+        stsfld   int overflow.App::depth
+        ldarg    0
+        call     static reflect.core.String reflect.core.String::valueOf(reflect.core.Object?)
+        ret
+    }
+}
+
+.class public final overflow.App {
+    .field public static int depth
+    .method public static void main(reflect.core.String[] args) {
+        .locals (int round)
+        // The recursion of down, twice: the limit gives the same depth, whatever the JIT has compiled since.
+        .try T1 H1 .catch reflect.core.StackOverflowError H1 X1
+    T1: ldc.i4   1
+        call     static void overflow.App::down(int)
+        leave    X1
+    H1: call     static void overflow.App::caught(reflect.core.Throwable)
+        leave    X1
+    X1: call     static void overflow.App::show()
+        ldloc    round
+        ldc.i4   1
+        add.i32
+        dup
+        stloc    round
+        ldc.i4   2
+        blt.i32  T1
+        // A recursion through a native.
+        ldc.i4   0
+        stsfld   int overflow.App::depth
+        .try T2 H2 .catch reflect.core.StackOverflowError H2 X2
+    T2: newobj   void overflow.Echo::new()
+        call     static reflect.core.String reflect.core.String::valueOf(reflect.core.Object?)
+        pop
+        leave    X2
+    H2: call     static void overflow.App::caught(reflect.core.Throwable)
+        leave    X2
+    X2: call     static void overflow.App::show()
+        ret
+    }
+    // down(n) records n, and calls down(n + 1): the frame of down(n) is frame n + 1, so the deepest is down(199999).
+    .method static void down(int n) {
+        ldarg    n
+        stsfld   int overflow.App::depth
+        ldarg    n
+        ldc.i4   1
+        add.i32
+        call     static void overflow.App::down(int)
+        ret
+    }
+    // Prints the text of an exception that a handler caught.
+    .method static void caught(reflect.core.Throwable exception) {
+        ldstr    "caught "
+        ldarg    exception
+        callvirt reflect.core.String reflect.core.Object::toString()
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+    // Prints the depth that the recursion reached.
+    .method static void show() {
+        ldstr    "depth "
+        ldsfld   int overflow.App::depth
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}

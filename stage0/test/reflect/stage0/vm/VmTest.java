@@ -29,6 +29,7 @@ public final class VmTest {
     private static final String INDEX_OUT_OF_BOUNDS_EXCEPTION = "reflect.core.IndexOutOfBoundsException";
     private static final String NEGATIVE_ARRAY_SIZE_EXCEPTION = "reflect.core.NegativeArraySizeException";
     private static final String NULL_POINTER_EXCEPTION = "reflect.core.NullPointerException";
+    private static final String STACK_OVERFLOW_ERROR = "reflect.core.StackOverflowError";
     private static final String TYPE_LOAD_ERROR = "reflect.core.TypeLoadError";
 
     @Test
@@ -224,12 +225,32 @@ public final class VmTest {
     }
 
     @Test
-    public static void anOverflowOfTheStackIsAFault() throws Exception {
-        // Until v0.0.8, an unbounded recursion ends the run with the fault of Q94, after the line before it.
+    public static void aCallBeyondTheLimitOfFramesThrowsStackOverflowError() throws Exception {
+        // An unbounded recursion throws StackOverflowError at the call that would make frame 200,001, and nothing catches
+        // it here, so it ends the run, after the line before it (Q118).
         String down = "    .method static void down() {\n        call static void m.App::down()\n        ret\n    }\n";
-        assertEquals(new Run(1, "reflect.core.StackOverflowError", "before\n", "reflect.core.StackOverflowError: the"
-                + " calls fill the 256 MiB stack of VM0\n"), run(program("        ldstr \"before\"\n" + PRINTLN
+        assertEquals(new Run(1, STACK_OVERFLOW_ERROR, "before\n", STACK_OVERFLOW_ERROR + ": the calls fill the 200000"
+                + " frames of the stack of VM0\n"), run(program("        ldstr \"before\"\n" + PRINTLN
                 + "        call static void m.App::down()\n        ret\n", down)));
+        // The call of a static initializer is a call too: here the deepest frame catches the error of its call, then uses
+        // m.B for the first time, and the error of the initializer's call passes to that use unchanged (Q102), which the
+        // frame below catches.
+        String deepest = "    .method static void down() {\n        .try T H .catch reflect.core.StackOverflowError H X\n"
+                + "    T:  call static void m.App::down()\n        leave X\n    H:  pop\n        ldsfld int m.B::x\n"
+                + "        pop\n        leave X\n    X:  ret\n    }\n";
+        assertEquals(new Run(0, null, "end\n", ""), run(program("        call static void m.App::down()\n"
+                + "        ldstr \"end\"\n" + PRINTLN + "        ret\n", deepest) + initializer("        ldstr \"init\"\n"
+                + PRINTLN)));
+    }
+
+    @Test
+    public static void anOverflowOfTheStackOfTheJvmStaysAFault() throws Exception {
+        // The limit of frames keeps the JVM's StackOverflowError out of reach of calls, but not of VM0's own code, which
+        // recurses over a cycle of base types (sketchpad A.2 item 27): that error stays the fault of Q94 (Q118).
+        String cycle = ".class public m.A extends m.B {\n}\n.class public m.B extends m.A {\n}\n";
+        assertEquals(new Run(1, STACK_OVERFLOW_ERROR, "before\n", STACK_OVERFLOW_ERROR + ": the calls fill the 256 MiB"
+                + " stack of VM0\n"), run(program("        ldstr \"before\"\n" + PRINTLN + "        ldnull\n"
+                + "        instanceof m.A\n        pop\n        ret\n", "") + cycle));
     }
 
     @Test
@@ -344,8 +365,8 @@ public final class VmTest {
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "before\n", TYPE_LOAD_ERROR + ": the module reflect.io defines no method"
                 + " static void reflect.io.Console::missing()\n"), run(program(use, "")
                 + initializer("        call static void reflect.io.Console::missing()\n")));
-        assertEquals(new Run(1, "reflect.core.StackOverflowError", "before\n", "reflect.core.StackOverflowError: the calls"
-                + " fill the 256 MiB stack of VM0\n"), run(program(use, "") + initializer("        call static void m.B::down()\n")
+        assertEquals(new Run(1, STACK_OVERFLOW_ERROR, "before\n", STACK_OVERFLOW_ERROR + ": the calls fill the 200000"
+                + " frames of the stack of VM0\n"), run(program(use, "") + initializer("        call static void m.B::down()\n")
                 .replace("}\n}\n", "}\n    .method static void down() {\n        call static void m.B::down()\n"
                 + "        ret\n    }\n}\n")));
         assertEquals(new Run(5, null, "before\n", ""), run(program(use, "") + initializer("        ldc.i4 5\n"

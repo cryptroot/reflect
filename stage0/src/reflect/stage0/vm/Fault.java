@@ -16,8 +16,9 @@ final class Fault extends RuntimeException {
     static final String OUT_OF_MEMORY_ERROR = "reflect.core.OutOfMemoryError";
     static final String STACK_OVERFLOW_ERROR = "reflect.core.StackOverflowError";
     static final String TYPE_LOAD_ERROR = "reflect.core.TypeLoadError";
-    // The faults whose types are errors, not exceptions (EXC-05). StackOverflowError is the JVM's own.
-    private static final String[] ERRORS = {ABSTRACT_MEMBER_ERROR, EXCEPTION_IN_INITIALIZER_ERROR, TYPE_LOAD_ERROR};
+    // The faults whose types are errors, not exceptions (EXC-05), which a static initializer passes on unchanged (Q102).
+    private static final String[] ERRORS = {ABSTRACT_MEMBER_ERROR, EXCEPTION_IN_INITIALIZER_ERROR, OUT_OF_MEMORY_ERROR,
+        STACK_OVERFLOW_ERROR, TYPE_LOAD_ERROR};
 
     private final String type;
 
