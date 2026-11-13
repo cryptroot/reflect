@@ -1,0 +1,154 @@
+// expect-output: init Broken
+// expect-output: reflect.core.ExceptionInInitializerError: reflect.core.ArithmeticException: division by zero caused by reflect.core.ArithmeticException: division by zero
+// expect-output: reflect.core.ExceptionInInitializerError: reflect.core.ArithmeticException: division by zero caused by reflect.core.ArithmeticException: division by zero
+// expect-output: another exception true, the same cause true
+// expect-output: init Base
+// expect-output: reflect.core.Error: fatal caused by null
+// expect-output: reflect.core.ExceptionInInitializerError: reflect.core.Error: fatal caused by reflect.core.Error: fatal
+// expect-output: another exception true, the same cause true
+// expect-output: reflect.core.ExceptionInInitializerError: reflect.core.Error: fatal caused by reflect.core.Error: fatal
+// expect-output: another exception true, the same cause true
+.module failed 0.0.0
+.main failed.App
+.requires reflect.core
+.requires reflect.io
+
+// A class whose static initializer ends with an exception or an error has failed, with it as the cause (VM-07, Q119):
+// its initializer does not run again, the first use gets an ExceptionInInitializerError, whose message is the text of
+// the cause, or the error unchanged (Q102), and every later use a new ExceptionInInitializerError with the same cause. A
+// class whose base class fails has failed with the cause of its base, and its first use gets what the base threw (JLS
+// §12.4.2). Each active use meets the state: ldsfld, stsfld, newobj and a static call.
+.class public failed.Broken {
+    .field public static int x
+    .method static void static() {
+        ldstr    "init Broken"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldc.i4   1
+        ldc.i4   0
+        div.i32
+        stsfld   int failed.Broken::x
+        ret
+    }
+}
+
+.class public failed.Base {
+    .field public static int x
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Object::new()
+        ret
+    }
+    .method static void static() {
+        ldstr    "init Base"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldstr    "fatal"
+        newobj   void reflect.core.Error::new(reflect.core.String?)
+        throw
+    }
+}
+
+.class public failed.Derived extends failed.Base {
+    .method public void new() {
+        ldarg    0
+        call     void failed.Base::new()
+        ret
+    }
+    .method public static void f() {
+        ret
+    }
+    // It does not run, since the base class fails first.
+    .method static void static() {
+        ldstr    "init Derived"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}
+
+.class public final failed.App {
+    .method public static void main(reflect.core.String[] args) {
+        .locals (reflect.core.Throwable first)
+        // An exception ends the initializer of Broken.
+        .try T1 H1 .catch reflect.core.Throwable H1 X1
+    T1: ldsfld   int failed.Broken::x
+        pop
+        leave    X1
+    H1: dup
+        stloc    first
+        call     static void failed.App::show(reflect.core.Throwable)
+        leave    X1
+    X1:
+        .try T2 H2 .catch reflect.core.Throwable H2 X2
+    T2: ldc.i4   1
+        stsfld   int failed.Broken::x
+        leave    X2
+    H2: ldloc    first
+        ldloc    first
+        call     reflect.core.Throwable? reflect.core.Throwable::getCause()
+        call     static void failed.App::again(reflect.core.Throwable, reflect.core.Throwable, reflect.core.Throwable?)
+        leave    X2
+    X2:
+        // An error ends the initializer of Base, at the first use of Derived.
+        .try T3 H3 .catch reflect.core.Throwable H3 X3
+    T3: newobj   void failed.Derived::new()
+        pop
+        leave    X3
+    H3: dup
+        stloc    first
+        call     static void failed.App::show(reflect.core.Throwable)
+        leave    X3
+    X3:
+        .try T4 H4 .catch reflect.core.Throwable H4 X4
+    T4: call     static void failed.Derived::f()
+        leave    X4
+    H4: ldloc    first
+        ldloc    first
+        call     static void failed.App::again(reflect.core.Throwable, reflect.core.Throwable, reflect.core.Throwable?)
+        leave    X4
+    X4:
+        .try T5 H5 .catch reflect.core.Throwable H5 X5
+    T5: ldsfld   int failed.Base::x
+        pop
+        leave    X5
+    H5: ldloc    first
+        ldloc    first
+        call     static void failed.App::again(reflect.core.Throwable, reflect.core.Throwable, reflect.core.Throwable?)
+        leave    X5
+    X5: ret
+    }
+    // Prints the text of an exception, then " caused by " and the text of its cause.
+    .method static void show(reflect.core.Throwable exception) {
+        ldarg    exception
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldstr    " caused by "
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldarg    exception
+        call     reflect.core.Throwable? reflect.core.Throwable::getCause()
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+    // Shows the exception of a later use, then whether it is another object than the earlier one, and whether its
+    // cause is the one given.
+    .method static void again(reflect.core.Throwable exception, reflect.core.Throwable earlier,
+            reflect.core.Throwable? cause) {
+        ldarg    exception
+        call     static void failed.App::show(reflect.core.Throwable)
+        ldstr    "another exception "
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldarg    exception
+        ldarg    earlier
+        ceq.ref
+        ldc.i4   1
+        xor.i32
+        call     static reflect.core.String reflect.core.String::valueOf(boolean)
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldstr    ", the same cause "
+        call     static void reflect.io.Console::print(reflect.core.Object?)
+        ldarg    exception
+        call     reflect.core.Throwable? reflect.core.Throwable::getCause()
+        ldarg    cause
+        ceq.ref
+        call     static reflect.core.String reflect.core.String::valueOf(boolean)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}

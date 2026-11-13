@@ -26,6 +26,7 @@ public final class VmTest {
     private static final String ABSTRACT_MEMBER_ERROR = "reflect.core.AbstractMemberError";
     private static final String ARITHMETIC_EXCEPTION = "reflect.core.ArithmeticException";
     private static final String CLASS_CAST_EXCEPTION = "reflect.core.ClassCastException";
+    private static final String EXCEPTION_IN_INITIALIZER_ERROR = "reflect.core.ExceptionInInitializerError";
     private static final String INDEX_OUT_OF_BOUNDS_EXCEPTION = "reflect.core.IndexOutOfBoundsException";
     private static final String NEGATIVE_ARRAY_SIZE_EXCEPTION = "reflect.core.NegativeArraySizeException";
     private static final String NULL_POINTER_EXCEPTION = "reflect.core.NullPointerException";
@@ -233,14 +234,16 @@ public final class VmTest {
                 + " frames of the stack of VM0\n"), run(program("        ldstr \"before\"\n" + PRINTLN
                 + "        call static void m.App::down()\n        ret\n", down)));
         // The call of a static initializer is a call too: here the deepest frame catches the error of its call, then uses
-        // m.B for the first time, and the error of the initializer's call passes to that use unchanged (Q102), which the
-        // frame below catches.
+        // m.B for the first time, and the error of the initializer's call fails m.B and passes to that use unchanged
+        // (Q102), which the frame below catches; then its own use of m.B gets an ExceptionInInitializerError with that
+        // cause (Q119), which nothing catches.
         String deepest = "    .method static void down() {\n        .try T H .catch reflect.core.StackOverflowError H X\n"
                 + "    T:  call static void m.App::down()\n        leave X\n    H:  pop\n        ldsfld int m.B::x\n"
                 + "        pop\n        leave X\n    X:  ret\n    }\n";
-        assertEquals(new Run(0, null, "end\n", ""), run(program("        call static void m.App::down()\n"
-                + "        ldstr \"end\"\n" + PRINTLN + "        ret\n", deepest) + initializer("        ldstr \"init\"\n"
-                + PRINTLN)));
+        assertEquals(new Run(1, EXCEPTION_IN_INITIALIZER_ERROR, "", EXCEPTION_IN_INITIALIZER_ERROR + ": "
+                + STACK_OVERFLOW_ERROR + ": the calls fill the 200000 frames of the stack of VM0\n"), run(program(
+                "        call static void m.App::down()\n        ldstr \"end\"\n" + PRINTLN + "        ret\n", deepest)
+                + initializer("        ldstr \"init\"\n" + PRINTLN)));
     }
 
     @Test
@@ -344,11 +347,12 @@ public final class VmTest {
     }
 
     @Test
-    public static void aFaultOfAStaticInitializer() throws Exception {
-        // Until the state failed of VM-07 arrives, an exception, raised or thrown, ends the initializer as
-        // ExceptionInInitializerError, with its text as the message; an error, and Runtime.exit, end it unchanged (Q102).
+    public static void theFirstUseOfAFailedClassGetsWhatEndedItsInitializer() throws Exception {
+        // An exception, raised or thrown, or an error ends the initializer, and the class fails with it as the cause: the
+        // first use gets an ExceptionInInitializerError with the text of the cause as its message, or the error unchanged
+        // (Q102, Q119). Runtime.exit ends the run (Q114).
         String use = "        ldstr \"before\"\n" + PRINTLN + "        ldsfld int m.B::x\n        pop\n        ret\n";
-        String eiie = "reflect.core.ExceptionInInitializerError";
+        String eiie = EXCEPTION_IN_INITIALIZER_ERROR;
         assertEquals(new Run(1, eiie, "before\n", eiie + ": " + ARITHMETIC_EXCEPTION + ": division by zero\n"),
                 run(program(use, "") + initializer("        ldc.i4 1\n        ldc.i4 0\n        div.i32\n        pop\n")));
         String boom = "        ldstr \"boom\"\n        newobj void reflect.core.%s::new(reflect.core.String?)\n        throw\n";
@@ -380,6 +384,28 @@ public final class VmTest {
                 + "        div.i32\n        pop\n        ret\n    }\n}\n";
         assertEquals(new Run(1, eiie, "before\n", eiie + ": " + ARITHMETIC_EXCEPTION + ": division by zero\n"),
                 run(program(use, "") + chain));
+    }
+
+    @Test
+    public static void everyLaterUseOfAFailedClassGetsANewExceptionInInitializerError() throws Exception {
+        // The initializer of a failed class does not run again, and every later use gets an ExceptionInInitializerError
+        // with the same cause, after an error too (VM-07, Q119); here main catches the first use, and not the second.
+        String twice = "        .try T H .catch reflect.core.Throwable H X\n    T:  ldsfld int m.%1$s\n        pop\n"
+                + "        leave X\n    H:  " + PRINTLN.strip() + "\n        leave X\n    X:  ldsfld int m.%1$s\n        pop\n"
+                + "        ret\n";
+        String boom = "        ldstr \"init\"\n" + PRINTLN + "        ldstr \"boom\"\n"
+                + "        newobj void reflect.core.%s::new(reflect.core.String?)\n        throw\n";
+        String exception = EXCEPTION_IN_INITIALIZER_ERROR + ": reflect.core.RuntimeException: boom\n";
+        assertEquals(new Run(1, EXCEPTION_IN_INITIALIZER_ERROR, "init\n" + exception, exception), run(program(
+                twice.formatted("B::x"), "") + initializer(boom.formatted("RuntimeException"))));
+        String error = EXCEPTION_IN_INITIALIZER_ERROR + ": " + TYPE_LOAD_ERROR + ": boom\n";
+        assertEquals(new Run(1, EXCEPTION_IN_INITIALIZER_ERROR, "init\n" + TYPE_LOAD_ERROR + ": boom\n", error),
+                run(program(twice.formatted("B::x"), "") + initializer(boom.formatted("TypeLoadError"))));
+        // A class whose base class fails has failed with the cause of its base, not with what its first use got.
+        String sub = ".class public m.S extends m.B {\n    .field static int s\n    .method static void static() {\n"
+                + "        ldstr \"init S\"\n" + PRINTLN + "        ret\n    }\n}\n";
+        assertEquals(new Run(1, EXCEPTION_IN_INITIALIZER_ERROR, "init\n" + exception, exception), run(program(
+                twice.formatted("S::s"), "") + initializer(boom.formatted("RuntimeException")) + sub));
     }
 
     // A class m.B with the static field x, the instance field y, and a static initializer with this code.
@@ -1150,6 +1176,15 @@ public final class VmTest {
         assertEquals(new Run(2, null, "", cannot + "reflect.core.Error\n"), run(main, null, Map.of("reflect.core",
                 replaceAfter(lib, npe, constructor, constructor + "        newobj void reflect.core.Error::new()\n"
                 + "        throw\n"))));
+        // An ExceptionInInitializerError takes its cause with new(String?, Throwable?) (Q119).
+        String eiie = ".class public reflect.core.ExceptionInInitializerError extends reflect.core.Error {\n";
+        String withCause = "    .method public void new(reflect.core.String? message, reflect.core.Throwable? cause) {\n";
+        assertEquals(new Run(2, null, "", "vm0: " + EXCEPTION_IN_INITIALIZER_ERROR + ": " + ARITHMETIC_EXCEPTION
+                + ": division by zero, and VM0 cannot make the exception: " + EXCEPTION_IN_INITIALIZER_ERROR + " has no"
+                + " constructor new(reflect.core.String?, reflect.core.Throwable?)\n"), run(program(
+                "        ldsfld int m.B::x\n        pop\n        ret\n", "") + initializer("        ldc.i4 1\n"
+                + "        ldc.i4 0\n        div.i32\n        pop\n"), null, Map.of("reflect.core", replaceAfter(lib, eiie,
+                withCause, withCause.replace("Throwable? cause", "Object? cause")))));
     }
 
     @Test

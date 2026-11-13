@@ -260,7 +260,7 @@ public final class Vm {
         return object.type().isSubtypeOf(needed("Throwable", "throw"));
     }
 
-    /** Whether an exception is a reflect.core.Error, which a static initializer passes on unchanged (Q102). */
+    /** Whether an exception is a reflect.core.Error, which reaches the first use of a failed class unchanged (Q102). */
     boolean isError(Instance exception) {
         return exception.type().isSubtypeOf(needed("Error", "a static initializer"));
     }
@@ -285,28 +285,44 @@ public final class Vm {
             // A fault in the constructor of an exception that VM0 makes passes to that making, which stops VM0.
             throw fault;
         }
-        String type = fault.type();
-        String cannot = type + ": " + fault.getMessage() + ", and VM0 cannot make the exception: ";
+        return make(fault.type(), fault.getMessage(), null);
+    }
+
+    /**
+     * The ExceptionInInitializerError of a use of a class whose initialization has failed with this cause (VM-07, Q119):
+     * VM0 makes it as it makes its other exceptions, but with the constructor new(String?, Throwable?), the text of the
+     * cause as its message, as Java's Throwable(Throwable) gives it, and the cause (Q112).
+     */
+    Instance initializerError(Instance cause) {
+        return make(Fault.EXCEPTION_IN_INITIALIZER_ERROR, describe(cause), cause);
+    }
+
+    // A new object of the class of this name, made with new(String?) and the message, or with a cause, with
+    // new(String?, Throwable?), the message and the cause.
+    private Instance make(String type, String message, @Nullable Instance cause) {
+        String cannot = type + ": " + message + ", and VM0 cannot make the exception: ";
         @Nullable Modules graph = modules;
         @Nullable RuntimeModule module = graph == null ? null : graph.named(type.substring(0, type.lastIndexOf('.')));
         @Nullable TypeDef definition = module == null ? null : module.type(type);
         if (module == null || definition == null) {
             throw new Stop(cannot + "the module graph does not hold " + type);
         }
+        String parameters = cause == null ? "reflect.core.String?" : "reflect.core.String?, reflect.core.Throwable?";
         making++;
         try {
             RuntimeType exception = type(module, definition);
-            String wanted = "void " + type + "::new(reflect.core.String?)";
+            String wanted = "void " + type + "::new(" + parameters + ")";
             for (MethodDef method : definition.methods()) {
                 RuntimeMethod constructor = exception.method(method);
                 if (constructor.isConstructor() && !constructor.isStatic() && constructor.signature().equals(wanted)) {
                     exception.initialize(this);
                     Instance object = exception.allocate();
-                    Interpreter.invoke(this, constructor, new Object[] {object, fault.getMessage()});
+                    Interpreter.invoke(this, constructor, cause == null ? new Object[] {object, message}
+                            : new Object[] {object, message, cause});
                     return object;
                 }
             }
-            throw new Stop(cannot + type + " has no constructor new(reflect.core.String?)");
+            throw new Stop(cannot + type + " has no constructor new(" + parameters + ")");
         } catch (Fault e) {
             throw new Stop(cannot + e.type() + ": " + e.getMessage());
         } catch (Thrown e) {

@@ -19,9 +19,9 @@ import reflect.stage0.lib.Nullable;
 /**
  * A run-time type (VM-03): a type of a module that VM0 has loaded at its first use (VM-13), with its
  * base class (Q96) and its interfaces, the slots of its instance fields, those of the base class first
- * (VM-02), its vtable and interface table (VM-04), the storage of its static fields, whether its
- * initialization has started (VM-07), and the methods and fields that VM0 has linked. An array type is
- * one too, by its element type, with the base class reflect.core.Array (Q106).
+ * (VM-02), its vtable and interface table (VM-04), the storage of its static fields, the state of its
+ * initialization (VM-07), and the methods and fields that VM0 has linked. An array type is one too, by its
+ * element type, with the base class reflect.core.Array (Q106).
  */
 final class RuntimeType {
     private final RuntimeModule module;
@@ -39,6 +39,8 @@ final class RuntimeType {
     private final @Nullable MethodDef initializer;
     private RuntimeMethod[] vtable = new RuntimeMethod[0];
     private boolean started;
+    // The cause of a failed initialization (Q119), or null.
+    private @Nullable Instance failure;
 
     RuntimeType(Vm vm, RuntimeModule module, TypeDef definition, @Nullable RuntimeType base) {
         this.module = module;
@@ -181,35 +183,45 @@ final class RuntimeType {
     /**
      * Initializes the type at its first active use, once (VM-07): its base class first, then its static
      * initializer. Every later request, one from that initializer included, proceeds and sees the values
-     * that the fields hold. With one thread, the states running and done behave alike, and until the state
-     * failed arrives, the type records only that its initialization has started. Until then, an exception,
-     * raised or thrown, ends the initializer as ExceptionInInitializerError, with its text as the message,
-     * and an error ends it unchanged (Q102).
+     * that the fields hold; with one thread, the states running and done behave alike. An initializer that
+     * ends with an exception or an error fails the type, with it as the cause (Q119): the first use gets an
+     * ExceptionInInitializerError, or the error unchanged (Q102), and every later use a new
+     * ExceptionInInitializerError with the same cause. A type whose base class fails becomes failed with the
+     * cause of its base, and its first use gets what the base threw (JLS §12.4.2).
      */
     void initialize(Vm vm) {
+        @Nullable Instance cause = failure;
+        if (cause != null) {
+            throw new Thrown(vm.initializerError(cause));
+        }
         if (started) {
             return;
         }
         started = true;
         if (base != null) {
-            base.initialize(vm);
-        }
-        MethodDef code = initializer;
-        if (code != null) {
             try {
-                Interpreter.invoke(vm, method(code), new Object[0]);
-            } catch (Fault fault) {
-                if (fault.isError()) {
-                    throw fault;
-                }
-                throw new Fault(Fault.EXCEPTION_IN_INITIALIZER_ERROR, fault.type() + ": " + fault.getMessage());
+                base.initialize(vm);
             } catch (Thrown thrown) {
-                if (vm.isError(thrown.exception())) {
-                    throw thrown;
-                }
-                throw new Fault(Fault.EXCEPTION_IN_INITIALIZER_ERROR, vm.describe(thrown.exception()));
+                failure = base.failure;
+                throw thrown;
             }
         }
+        MethodDef code = initializer;
+        if (code == null) {
+            return;
+        }
+        Instance exception;
+        try {
+            Interpreter.invoke(vm, method(code), new Object[0]);
+            return;
+        } catch (Fault fault) {
+            // A fault of the call itself, such as the StackOverflowError of the limit of frames (Q118).
+            exception = vm.raise(fault);
+        } catch (Thrown thrown) {
+            exception = thrown.exception();
+        }
+        failure = exception;
+        throw new Thrown(vm.isError(exception) ? exception : vm.initializerError(exception));
     }
 
     /** The run-time method of a method that the type lists. */

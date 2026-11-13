@@ -142,16 +142,18 @@ VM guarantees.
 
 ## 7. Class initialization
 
-- **VM-07 [Proposed; errors and `ldconst` Decided, Q98, Q102]** Lazy, at first active use (JVMS
-  §5.5): access to a static field through any receiver, a static call, instance creation, or
-  reflective use; `ldconst` reads a `const` field from its `Constant` row and is none (Q98). Each
-  instantiation initializes separately; superclasses first; an interface only when its own statics
-  are touched. States: not started, running (with the running thread, CON-02), done, failed. An
-  initializer that throws an exception fails with an `ExceptionInInitializerError` whose cause is
-  that exception; an error passes to the first use unchanged, as JLS §12.4.2 gives (Q102). A
-  failure is recorded and rethrown as a new `ExceptionInInitializerError` with the same cause at
-  every later use (MEM-06). A nested request from the running initializer proceeds and sees default
-  values (Java).
+- **VM-07 [Proposed; errors, `ldconst` and failures Decided, Q98, Q102, Q119]** Lazy, at first
+  active use (JVMS §5.5): access to a static field through any receiver, a static call, instance
+  creation, or reflective use; `ldconst` reads a `const` field from its `Constant` row and is none
+  (Q98). Each instantiation initializes separately; superclasses first; an interface only when its
+  own statics are touched. States: not started, running (with the running thread, CON-02), done,
+  failed. An initializer that ends with an exception or an error fails the class, with it as the
+  cause (Q119): the first use gets an `ExceptionInInitializerError` whose message is the text of the
+  cause, or the error unchanged, as JLS §12.4.2 gives (Q102), and every later use, after an error
+  too, a new `ExceptionInInitializerError` with the same cause (MEM-06). A class whose superclass
+  fails becomes failed with the cause of its superclass, and its first use gets what the
+  superclass threw (JLS §12.4.2). A nested request from the running initializer proceeds and sees
+  default values (Java).
 
 ## 8. Exceptions
 
