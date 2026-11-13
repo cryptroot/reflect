@@ -931,8 +931,8 @@ generic code reads its exact type arguments.
   instruction names a generic method only through a `MethodSpec`; `max<1>(...)` names one without
   instantiating it, and `.methodspec` declares a `MethodSpec` row that no instruction names (Q121).
 - `rfla` reads type parameters by name, those of the method before those of the type, and both
-  before a type (Q52); `rfld` prints the names where they are declared, and `!n` and `!!n` where
-  they are used (BC-25).
+  before a type (Q52), and no two type parameters of one owner share a name (Q130); `rfld` prints the
+  names where they are declared, and `!n` and `!!n` where they are used (BC-25).
 - One run-time type per instantiation, nullability included, created at first use (BOOT-04,
   GEN-02, GEN-08), with its own statics and initialization. `Box<String>.count` and
   `Box<String?>.count` are two fields (VM-03).
