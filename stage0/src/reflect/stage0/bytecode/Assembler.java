@@ -58,6 +58,9 @@ public final class Assembler {
     private final List<Kept> sections = new ArrayList<>();
     private final List<Integer> rows = new ArrayList<>();
     private @Nullable TypeName main;
+    // The type parameters that a TypeSpec row may name where the text names it (Q120): a row that .typespec
+    // or .memberref declares serves every use, and rfla reads no type parameters before v0.0.9 brings them.
+    private Signatures.Scope uses = ModuleWriter.DEFINITION;
 
     private Assembler(Parser parser, ModuleDef module, Token moduleName) {
         this.parser = parser;
@@ -952,6 +955,7 @@ public final class Assembler {
     // the module needs to name. A row that something names needs no directive, and gains nothing by one
     // (Q80, Q99).
     private void rows() throws AssemblyException {
+        uses = ModuleWriter.ANY;
         for (int position : rows) {
             parser.seek(position);
             if (parser.atDirective(".typeref")) {
@@ -966,6 +970,7 @@ public final class Assembler {
                 throw parser.unexpected("a directive of the module");
             }
         }
+        uses = ModuleWriter.DEFINITION;
     }
 
     // A type of another module by its name, with the module in brackets where Q76 needs it.
@@ -1156,10 +1161,11 @@ public final class Assembler {
     }
 
     // One TypeSpec row per type, so each type has one token (BC-24), checked at its start with the rules of
-    // the writer (Q99).
+    // the writer (Q99), and with the type parameters of the place that names it (Q120).
     private TypeSpec typeSpec(TypeSyntax syntax) throws AssemblyException {
         TypeSig type = resolve(syntax);
         check(syntax.token(), Signatures.specProblem(type, module.name()));
+        check(syntax.token(), Signatures.problem(type, Signatures.OTHER, uses, module.name()));
         @Nullable TypeSpec spec = typeSpecs.get(type);
         if (spec == null) {
             spec = new TypeSpec(type);

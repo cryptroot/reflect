@@ -83,7 +83,6 @@ public final class TypeSpecTableTest {
         unwritable(with(VOID), "TypeSpec void: VOID stands outside a return type (BC-03)");
         unwritable(with(new TypeSig.Wildcard(SigCode.WILDCARD_ANY, null)),
                 "TypeSpec ?: WILDCARD stands outside a type argument (BC-03)");
-        unwritable(with(new TypeSig.TypeVar(false, 0)), "TypeSpec !0: VAR 0 names no type parameter of the type (BC-03)");
         unwritable(with(new TypeSig.ArrayOf(new TypeSig.Named(false, new TypeRef(CORE, "reflect.core", "Thing")))),
                 "a type in a signature is reflect.core.Thing, which the module does not list");
         unwritable(with(INT, new TypeSig.Primitive(SigCode.I32)), "two TypeSpec rows have the key of reflect.core.Int32"

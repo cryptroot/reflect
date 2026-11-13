@@ -30,6 +30,8 @@ public final class ModuleWriter {
     // known to this module. A field, a method and a body see those of their type and method (scope).
     static final Signatures.Scope DEFINITION = new Signatures.Scope(0, 0);
     static final Signatures.Scope REFERENCE = new Signatures.Scope(-1, 0);
+    // A TypeSpec row serves every type and method that names it, so each use checks its VAR and MVAR (Q120).
+    static final Signatures.Scope ANY = new Signatures.Scope(-1, -1);
 
     private final ModuleDef module;
     private final HeapWriter idents = new HeapWriter(SectionId.IDENTS);
@@ -51,6 +53,7 @@ public final class ModuleWriter {
     private final List<MethodDef> methods = new ArrayList<>();
     private final Map<MethodDef, Integer> methodRows = new HashMap<>();
     private final List<String> methodOwners = new ArrayList<>();
+    private final List<TypeDef> methodTypes = new ArrayList<>();
     private final List<ParamDef> params = new ArrayList<>();
     private final Map<ParamDef, Integer> paramRows = new HashMap<>();
     private final Map<TypeDef, Integer> firstFields = new HashMap<>();
@@ -174,6 +177,7 @@ public final class ModuleWriter {
     private void checkType(TypeDef type) throws ModuleFormatException {
         check(typeProblem(type));
         check(baseProblem(type));
+        check(Signatures.useProblem(type.base(), scope(type), module.name()), "the base type of " + type.qualifiedName());
         TypeDef outer = type.enclosing();
         if (outer != null && !typeDefRows.containsKey(outer)) {
             throw new ModuleFormatException("type " + type.name() + " is nested in a type that the module does not list");
@@ -379,6 +383,8 @@ public final class ModuleWriter {
             for (TypeHandle implemented : type.interfaces()) {
                 int token = typeToken(implemented, "an interface of " + type.qualifiedName());
                 check(interfaceProblem(type, implemented));
+                check(Signatures.useProblem(implemented, scope(type), module.name()), "an interface of "
+                        + type.qualifiedName());
                 interfaceImpls.add(new InterfaceImplRow(i + 1, token, implemented));
             }
         }
@@ -434,6 +440,7 @@ public final class ModuleWriter {
                 methods.add(method);
                 methodRows.put(method, methods.size());
                 methodOwners.add(owner);
+                methodTypes.add(type);
                 firstParams.put(method, params.size() + 1);
                 for (ParamDef param : method.params()) {
                     if (paramRows.containsKey(param)) {
@@ -454,16 +461,20 @@ public final class ModuleWriter {
         for (int i = 0; i < typeDefs.size(); i++) {
             TypeDef type = typeDefs.get(i);
             firstTypeParams.put(type, typeParams.size() + 1);
-            numberTypeParams((TableId.TYPE_DEF << 24) | (i + 1), "type " + type.qualifiedName(), type.typeParams());
+            numberTypeParams((TableId.TYPE_DEF << 24) | (i + 1), "type " + type.qualifiedName(), type.typeParams(),
+                    scope(type));
         }
         for (int i = 0; i < methods.size(); i++) {
             MethodDef method = methods.get(i);
             firstMethodTypeParams.put(method, typeParams.size() + 1);
-            numberTypeParams((TableId.METHOD << 24) | (i + 1), methodOwners.get(i), method.typeParams());
+            numberTypeParams((TableId.METHOD << 24) | (i + 1), methodOwners.get(i), method.typeParams(),
+                    scope(methodTypes.get(i), method));
         }
     }
 
-    private void numberTypeParams(int token, String owner, List<GenericParamDef> params) throws ModuleFormatException {
+    // The scope is that of the bounds, which may name the type parameters of the owner, and of its type.
+    private void numberTypeParams(int token, String owner, List<GenericParamDef> params, Signatures.Scope scope)
+            throws ModuleFormatException {
         for (int i = 0; i < params.size(); i++) {
             GenericParamDef param = params.get(i);
             if (typeParamRows.containsKey(param)) {
@@ -472,7 +483,7 @@ public final class ModuleWriter {
             }
             check(typeParamProblem(param, owner));
             check(typeParamRepeats(owner, params, i, param));
-            typeParams.add(new GenericParamRow(token, i, param, owner));
+            typeParams.add(new GenericParamRow(token, i, param, owner, scope));
             typeParamRows.put(param, typeParams.size());
         }
     }
@@ -505,7 +516,9 @@ public final class ModuleWriter {
         for (int i = 0; i < typeParams.size(); i++) {
             GenericParamRow row = typeParams.get(i);
             for (TypeHandle bound : row.param().bounds()) {
-                int token = typeToken(bound, "a bound of type parameter " + row.param().name() + " of " + row.owner());
+                String what = "a bound of type parameter " + row.param().name() + " of " + row.owner();
+                int token = typeToken(bound, what);
+                check(Signatures.useProblem(bound, row.scope(), module.name()), what);
                 constraints.add(new ConstraintRow(i + 1, token, bound));
             }
         }
@@ -596,6 +609,8 @@ public final class ModuleWriter {
                     int token = memberToken(overridden, "method " + type.qualifiedName() + "::" + method.name()
                             + " overrides");
                     check(overrideProblem(type, method, overridden));
+                    check(Signatures.useProblem(overridden, scope(type), module.name()), "method " + type.qualifiedName()
+                            + "::" + method.name() + " overrides " + overriddenName(token));
                     overrides.add(new OverrideRow(i + 1, methodRows.getOrDefault(method, 0), token));
                 }
             }
@@ -1027,8 +1042,9 @@ public final class ModuleWriter {
         return (visibility & (visibility - 1)) == 0 ? null : owner + " has more than one visibility flag (BC-11)";
     }
 
-    // A GenericParam row: the token of its owner, its index, the type parameter, and the owner as messages name it.
-    private record GenericParamRow(int token, int index, GenericParamDef param, String owner) {
+    // A GenericParam row: the token of its owner, its index, the type parameter, the owner as messages name it,
+    // and the scope of its bounds.
+    private record GenericParamRow(int token, int index, GenericParamDef param, String owner, Signatures.Scope scope) {
     }
 
     // A GenericConstraint row: the GenericParam row, the token of the bound, and the bound.

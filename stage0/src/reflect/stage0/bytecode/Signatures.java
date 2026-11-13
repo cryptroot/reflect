@@ -36,7 +36,7 @@ final class Signatures {
         @Nullable TypeHandle handle(int token);
     }
 
-    /** The type parameters that VAR and MVAR may name; typeParams is -1 when they are not known. */
+    /** The type parameters that VAR and MVAR may name; a count is -1 when they are not known. */
     record Scope(int typeParams, int methodParams) {
     }
 
@@ -79,7 +79,8 @@ final class Signatures {
     /**
      * The first rule that the type of a TypeSpec row breaks, or null: a type by name has its TypeDef or
      * TypeRef row, so each type has one token, and the type stands where a signature lists a type, without
-     * BYREF (BC-24, Q99).
+     * BYREF (BC-24, Q99). The row serves every type and method that names it, so each use checks its VAR
+     * and MVAR (useProblem).
      */
     static @Nullable String specProblem(TypeSig type, String module) {
         if (type instanceof TypeSig.Named) {
@@ -88,7 +89,21 @@ final class Signatures {
         if (type instanceof TypeSig.ByRef) {
             return "BYREF stands only as a type that a signature lists, never in a TypeSpec (Q99)";
         }
-        return problem(type, OTHER, ModuleWriter.DEFINITION, module);
+        return problem(type, OTHER, ModuleWriter.ANY, module);
+    }
+
+    /**
+     * Why a type or a method with these type parameters in scope cannot name the row, or null: a TypeSpec
+     * row, and the TypeSpec parent of a MemberRef row, serve every type and method that names them, so
+     * each use checks their VAR and MVAR (Q120).
+     */
+    static @Nullable String useProblem(@Nullable Handle handle, Scope scope, String module) {
+        Handle type = handle instanceof MemberRef ref ? ref.parent() : handle;
+        if (!(type instanceof TypeSpec spec)) {
+            return null;
+        }
+        String problem = problem(spec.type(), OTHER, scope, module);
+        return problem == null ? null : "TypeSpec " + spec.qualifiedName() + ": " + problem;
     }
 
     /** The first rule that the types of a LOCALS signature break, or null. */
@@ -149,7 +164,7 @@ final class Signatures {
         if (type instanceof TypeSig.TypeVar variable) {
             int index = variable.index();
             if (variable.method()) {
-                return index >= 0 && index < scope.methodParams() ? null
+                return index >= 0 && (scope.methodParams() < 0 || index < scope.methodParams()) ? null
                         : "MVAR " + (index & 0xFFFFFFFFL) + " names no type parameter of the method (BC-03)";
             }
             return index >= 0 && (scope.typeParams() < 0 || index < scope.typeParams()) ? null

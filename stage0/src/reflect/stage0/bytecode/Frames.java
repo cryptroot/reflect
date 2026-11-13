@@ -63,6 +63,22 @@ final class Frames {
         return problem != null ? problem : typesProblem(frame.stack());
     }
 
+    /** Why a body with these type parameters in scope cannot name the rows of the frame, or null (Q120). */
+    static @Nullable String useProblem(Frame frame, Signatures.Scope scope, String module) {
+        String problem = null;
+        for (Frame.VType type : frame.slots()) {
+            if (problem == null) {
+                problem = Signatures.useProblem(type.type(), scope, module);
+            }
+        }
+        for (Frame.VType type : frame.stack()) {
+            if (problem == null) {
+                problem = Signatures.useProblem(type.type(), scope, module);
+            }
+        }
+        return problem;
+    }
+
     private static @Nullable String typesProblem(List<Frame.VType> types) {
         for (Frame.VType type : types) {
             int tag = type.tag();
@@ -111,10 +127,10 @@ final class Frames {
 
     /**
      * Reads the frames of a body whose instructions start at these code offsets, the end of the code
-     * included, and checks each one at its offset.
+     * included, and with these type parameters in scope, and checks each one at its offset.
      */
     static void read(ByteSource in, MethodBody body, Map<Integer, Integer> starts, Code.Targets targets,
-            Code.Handles handles, int arguments) throws ModuleFormatException {
+            Code.Handles handles, int arguments, Signatures.Scope scope, String module) throws ModuleFormatException {
         int countAt = in.position();
         int count = in.uleb();
         // A frame takes at least three bytes.
@@ -137,7 +153,7 @@ final class Frames {
                         + " (BC-19)" : "the stack map frames are not sorted by code offset (BC-19)");
             }
             Label label = targets.marked(offset, index, body);
-            var frame = new Frame(label, read(in, handles), read(in, handles));
+            var frame = new Frame(label, read(in, handles, scope, module), read(in, handles, scope, module));
             String problem = problem(frame, body, arguments, places);
             if (problem != null) {
                 throw new ModuleFormatException(at, problem);
@@ -149,7 +165,8 @@ final class Frames {
 
     // A count, then the verification types; a tag decides whether a token follows, so the reader
     // checks it where it reads it.
-    private static List<Frame.VType> read(ByteSource in, Code.Handles handles) throws ModuleFormatException {
+    private static List<Frame.VType> read(ByteSource in, Code.Handles handles, Signatures.Scope scope, String module)
+            throws ModuleFormatException {
         int countAt = in.position();
         int count = in.uleb();
         if (count < 0 || count > in.remaining()) {
@@ -170,6 +187,10 @@ final class Frames {
                 if (!(handles.handle(token) instanceof TypeHandle handle)) {
                     throw new ModuleFormatException(tokenAt, "token " + ModuleFormatException.hex(token & 0xFFFFFFFFL)
                             + " does not name a TypeDef, TypeRef or TypeSpec row (BC-19)");
+                }
+                String use = Signatures.useProblem(handle, scope, module);
+                if (use != null) {
+                    throw new ModuleFormatException(tokenAt, use);
                 }
                 type = handle;
             }

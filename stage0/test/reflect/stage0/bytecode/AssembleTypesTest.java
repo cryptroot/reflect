@@ -318,6 +318,10 @@ public final class AssembleTypesTest {
         unassemblable(core + ".typespec x.Y[]",
                 "5:11: RFA0202: no required module holds the namespace x of x.Y; name its module in brackets (Q76)");
         unassemblable(core + ".typespec int x", "5:15: RFA0101: expected a directive of the module, found x");
+        // A row that .typespec or .memberref declares serves every use, so its VAR and MVAR wait for the uses (Q120).
+        assertEquals(".module m 0.0.0\n.requires reflect.core\n\n.class a.A {\n}\n\n.typespec !0\n.typespec !!1\n"
+                + ".memberref reflect.core.Int32 reflect.core.List<!0>::count\n", DisassemblerTest.roundTrip(core
+                + ".typespec !0\n.typespec !!1\n.memberref int reflect.core.List<!0>::count\n"));
     }
 
     @Test

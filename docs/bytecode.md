@@ -348,10 +348,10 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
 
 ## 4. Signatures
 
-- **BC-03 [Proposed; primitives in tokens and `BYREF` Decided, Q81, Q84]** A type signature is a
-  code byte followed by its operands. A signature in BLOBS starts with its kind, `FIELD`, `METHOD`,
-  `LOCALS` or `INSTANTIATION`; a `TypeSpec` blob is a bare type. `<tok>` is a ULEB128 token of a
-  `TypeDef` or `TypeRef` row; `<n>` and `<count>` are ULEB128.
+- **BC-03 [Proposed; primitives in tokens, `BYREF` and the scope of `TypeSpec` rows Decided, Q81,
+  Q84, Q120]** A type signature is a code byte followed by its operands. A signature in BLOBS
+  starts with its kind, `FIELD`, `METHOD`, `LOCALS` or `INSTANTIATION`; a `TypeSpec` blob is a bare
+  type. `<tok>` is a ULEB128 token of a `TypeDef` or `TypeRef` row; `<n>` and `<count>` are ULEB128.
 
   | Code | Name | Meaning | Operands |
   |---|---|---|---|
@@ -425,6 +425,12 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
   - `VAR` names a type parameter of the type that declares the member, and `MVAR` one of the
     method. In a `MemberRef`, `MVAR` names one of its own `GENERIC` count, and `VAR` is not
     checked, since the parent's type parameters are declared in another module (Q74).
+  - A `TypeSpec` row serves every type and method that names it, and so does the `TypeSpec`
+    parent of a `MemberRef` row, so each use checks their `VAR` and `MVAR` against the type
+    parameters in its scope: those of the type for a base type, an interface, a bound of a type
+    parameter of the type and an `Override` row, and those of the type and the method for a bound
+    of a type parameter of the method and for the instructions, regions and frames of a body. A row
+    that nothing names has no scope (Q120).
   - The last parameter of a `VARIADIC` signature is an `ARRAY` (MEM-10).
   - The signature of a `Method` row has `STATIC` exactly when the row has it, `GENERIC` exactly
     when the method has `GenericParam` rows, with one type parameter per row (BC-24), and one

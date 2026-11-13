@@ -67,8 +67,8 @@ final class Code {
     }
 
     /**
-     * The first rule that the body of a method with this many arguments breaks, or null; its locals may name
-     * the type parameters in scope, those of the method and of its type.
+     * The first rule that the body of a method with this many arguments breaks, or null; its locals, and the
+     * rows that it names, may name the type parameters in scope, those of the method and of its type.
      */
     static @Nullable String problem(MethodBody body, int arguments, Signatures.Scope scope, String module) {
         String stack = stackProblem(body.maxStack());
@@ -87,6 +87,9 @@ final class Code {
             if (problem == null) {
                 problem = targetProblem(code.get(i), body);
             }
+            if (problem == null) {
+                problem = useProblem(code.get(i), scope, module);
+            }
             if (problem != null) {
                 return "instruction " + i + ": " + problem;
             }
@@ -98,6 +101,9 @@ final class Code {
         }
         for (int i = 0; i < regions.size(); i++) {
             String problem = Regions.problem(regions.get(i), body);
+            if (problem == null) {
+                problem = Signatures.useProblem(regions.get(i).type(), scope, module);
+            }
             if (problem != null) {
                 return "region " + i + ": " + problem;
             }
@@ -110,6 +116,9 @@ final class Code {
         List<Frame> frames = body.frames();
         for (int i = 0; i < frames.size(); i++) {
             String problem = Frames.problem(frames.get(i), body, arguments, places);
+            if (problem == null) {
+                problem = Frames.useProblem(frames.get(i), scope, module);
+            }
             if (problem != null) {
                 return "frame " + i + ": " + problem;
             }
@@ -175,6 +184,24 @@ final class Code {
                 return (argument ? "argument " : "local ") + (index.index() & 0xFFFFFFFFL) + " does not exist; the "
                         + (argument ? "method has " + count + " arguments" : "body has " + count + " locals") + " (BC-04)";
             }
+        }
+        return null;
+    }
+
+    /** Why a body with these type parameters in scope cannot name the rows of the instruction, or null (Q120). */
+    static @Nullable String useProblem(Instruction instruction, Signatures.Scope scope, String module) {
+        if (instruction instanceof Instruction.Type type) {
+            return Signatures.useProblem(type.type(), scope, module);
+        }
+        if (instruction instanceof Instruction.Field field) {
+            return Signatures.useProblem(field.field(), scope, module);
+        }
+        if (instruction instanceof Instruction.Method method) {
+            return Signatures.useProblem(method.method(), scope, module);
+        }
+        if (instruction instanceof Instruction.Constrained constrained) {
+            String problem = Signatures.useProblem(constrained.type(), scope, module);
+            return problem != null ? problem : Signatures.useProblem(constrained.method(), scope, module);
         }
         return null;
     }
@@ -406,6 +433,7 @@ final class Code {
             starts.put(start - targets.start, body.code().size());
             Instruction instruction = decode(code, literals, handles, targets);
             check(start, problem(instruction, arguments, body.locals().size()));
+            check(start, useProblem(instruction, scope, module));
             body.code().add(instruction);
             body.offsets().add(start - targets.start);
         }
@@ -420,8 +448,8 @@ final class Code {
         }
         in.skip(size);
         starts.put(size, body.code().size());
-        Regions.read(in, body, starts, targets, handles);
-        Frames.read(in, body, starts, targets, handles, arguments);
+        Regions.read(in, body, starts, targets, handles, scope, module);
+        Frames.read(in, body, starts, targets, handles, arguments, scope, module);
         return new Decoded(body, starts, targets);
     }
 

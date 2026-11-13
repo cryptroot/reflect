@@ -78,11 +78,12 @@ public final class ModuleReader {
         List<NamedRow> fieldRows = readNames(TableId.FIELD);
         List<NamedRow> methodRows = readNames(TableId.METHOD);
         List<ParamDef> params = readParams();
-        List<GenericParamDef> typeParams = readTypeParams(typeParamRuns, methodRuns, methodRows);
+        var boundScopes = new ArrayList<Signatures.Scope>();
+        List<GenericParamDef> typeParams = readTypeParams(typeParamRuns, methodRuns, methodRows, boundScopes);
         readTypeSpecs();
         List<FieldDef> fields = readFields(fieldRows, fieldRuns);
         List<MethodDef> methods = readMethods(methodRows, methodRuns, paramRuns, typeParamRuns, typeParams);
-        readConstraints(typeParams);
+        readConstraints(typeParams, boundScopes);
         readInterfaceImpls();
         for (MemberRef ref : readMemberRefs()) {
             module.memberRefs().add(ref);
@@ -98,6 +99,8 @@ public final class ModuleReader {
             if (base != 0) {
                 type.setBase(typeHandle(base));
                 check(tables.offset(TableId.TYPE_DEF, row, 4), ModuleWriter.baseProblem(type));
+                check(tables.offset(TableId.TYPE_DEF, row, 4), Signatures.useProblem(type.base(), ModuleWriter.scope(type),
+                        moduleName));
             }
             for (int field = fieldRuns[row]; field < fieldRuns[row + 1]; field++) {
                 check(tables.offset(TableId.FIELD, field, 0), ModuleWriter.fieldRepeats(type, type.fields().size(),
@@ -327,9 +330,10 @@ public final class ModuleReader {
 
     // Each run of GenericParam rows gives the owner and the index of its rows (§3.1), so the rows are sorted by
     // their key. The type parameters of a type join it at once, since signatures instantiate the type; those of
-    // a method join it when its signature is read.
-    private List<GenericParamDef> readTypeParams(int[] runs, int[] methodRuns, List<NamedRow> methodRows)
-            throws ModuleFormatException {
+    // a method join it when its signature is read. Each row adds to scopes the type parameters that its bounds
+    // may name: those of its owner, and of the type of a method.
+    private List<GenericParamDef> readTypeParams(int[] runs, int[] methodRuns, List<NamedRow> methodRows,
+            List<Signatures.Scope> scopes) throws ModuleFormatException {
         var params = new ArrayList<GenericParamDef>();
         int types = typeDefs.size();
         for (int owner = 1; owner < runs.length - 1; owner++) {
@@ -337,6 +341,9 @@ public final class ModuleReader {
             int token = type ? (TableId.TYPE_DEF << 24) | owner : (TableId.METHOD << 24) | (owner - types);
             String name = type ? "type " + typeDefs.get(owner - 1).qualifiedName() : "method "
                     + ownerOf(methodRuns, owner - types) + "::" + methodRows.get(owner - types - 1).name();
+            int count = runs[owner + 1] - runs[owner];
+            var scope = type ? new Signatures.Scope(count, 0) : new Signatures.Scope(typeDefs.get(ownerRow(methodRuns,
+                    owner - types) - 1).typeParams().size(), count);
             var run = new ArrayList<GenericParamDef>();
             for (int row = runs[owner]; row < runs[owner + 1]; row++) {
                 if (value(TableId.GENERIC_PARAM, row, 0) != token) {
@@ -358,6 +365,7 @@ public final class ModuleReader {
                 }
                 run.add(param);
                 params.add(param);
+                scopes.add(scope);
                 if (type) {
                     typeDefs.get(owner - 1).typeParams().add(param);
                 }
@@ -438,8 +446,10 @@ public final class ModuleReader {
         return params;
     }
 
-    // Adds the bound of each row to its type parameter, in row order.
-    private void readConstraints(List<GenericParamDef> typeParams) throws ModuleFormatException {
+    // Adds the bound of each row to its type parameter, in row order; the bound may name the type parameters
+    // in the scope of its parameter.
+    private void readConstraints(List<GenericParamDef> typeParams, List<Signatures.Scope> scopes)
+            throws ModuleFormatException {
         int previousParam = 0;
         int previousBound = 0;
         for (int row = 1; row <= tables.rows(TableId.GENERIC_CONSTRAINT); row++) {
@@ -456,7 +466,10 @@ public final class ModuleReader {
                             : "the GenericConstraint rows are not sorted by parameter and bound (BC-24)");
                 }
             }
-            typeParams.get(param - 1).bounds().add(typeHandle(bound));
+            TypeHandle handle = typeHandle(bound);
+            check(tables.offset(TableId.GENERIC_CONSTRAINT, row, 1), Signatures.useProblem(handle, scopes.get(param - 1),
+                    moduleName));
+            typeParams.get(param - 1).bounds().add(handle);
             previousParam = param;
             previousBound = bound;
         }
@@ -485,6 +498,8 @@ public final class ModuleReader {
                 throw new ModuleFormatException(tables.offset(TableId.INTERFACE_IMPL, row, 1), "the InterfaceImpl row"
                         + " names " + def.qualifiedName() + ", which is not an interface (BC-11)");
             }
+            check(tables.offset(TableId.INTERFACE_IMPL, row, 1), Signatures.useProblem(implemented,
+                    ModuleWriter.scope(typeDefs.get(type - 1)), moduleName));
             typeDefs.get(type - 1).interfaces().add(implemented);
             previousType = type;
             previousToken = token;
@@ -574,6 +589,8 @@ public final class ModuleReader {
                 }
                 overridden = ref;
             }
+            check(tables.offset(TableId.OVERRIDE, row, 2), Signatures.useProblem(overridden,
+                    ModuleWriter.scope(typeDefs.get(type - 1)), moduleName));
             method.overrides().add(overridden);
             previousType = type;
             previousToken = token;
@@ -616,11 +633,16 @@ public final class ModuleReader {
 
     // The qualified name of the type whose run of rows holds the row.
     private String ownerOf(int[] runs, int row) {
+        return typeDefs.get(ownerRow(runs, row) - 1).qualifiedName();
+    }
+
+    // The TypeDef row whose run of rows holds the row.
+    private static int ownerRow(int[] runs, int row) {
         int type = 1;
         while (runs[type + 1] <= row) {
             type++;
         }
-        return typeDefs.get(type - 1).qualifiedName();
+        return type;
     }
 
     // The bodies follow one another from CODE offset 0 in the order of their Method rows (BC-17).

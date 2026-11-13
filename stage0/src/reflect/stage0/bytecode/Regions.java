@@ -125,10 +125,10 @@ final class Regions {
 
     /**
      * Reads the regions of a body whose instructions start at these code offsets, the end of the code
-     * included, and checks each one at its offset.
+     * included, and with these type parameters in scope, and checks each one at its offset.
      */
     static void read(ByteSource in, MethodBody body, Map<Integer, Integer> starts, Code.Targets targets,
-            Code.Handles handles) throws ModuleFormatException {
+            Code.Handles handles, Signatures.Scope scope, String module) throws ModuleFormatException {
         int countAt = in.position();
         int count = in.uleb();
         if (count < 0 || count > Limits.MAX_REGIONS) {
@@ -164,6 +164,10 @@ final class Regions {
                 if (!(handles.handle(key[4]) instanceof TypeHandle handle)) {
                     throw new ModuleFormatException(typeAt, "token " + ModuleFormatException.hex(key[4] & 0xFFFFFFFFL)
                             + " does not name a TypeDef, TypeRef or TypeSpec row (BC-18)");
+                }
+                String use = Signatures.useProblem(handle, scope, module);
+                if (use != null) {
+                    throw new ModuleFormatException(typeAt, use);
                 }
                 type = handle;
             }
