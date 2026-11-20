@@ -80,19 +80,23 @@ public final class ModuleReader {
         List<ParamDef> params = readParams();
         var boundScopes = new ArrayList<Signatures.Scope>();
         List<GenericParamDef> typeParams = readTypeParams(typeParamRuns, methodRuns, methodRows, boundScopes);
+        if (main != 0) {
+            check(tables.offset(TableId.MODULE, 1, 5), ModuleWriter.mainProblem(typeDefs.get(main - 1)));
+        }
         readTypeSpecs();
         List<FieldDef> fields = readFields(fieldRows, fieldRuns);
         List<MethodDef> methods = readMethods(methodRows, methodRuns, paramRuns, typeParamRuns, typeParams);
+        Map<Handle, TypeDef> owners = owners(fields, fieldRuns, methods, methodRuns);
         readConstraints(typeParams, boundScopes);
         readInterfaceImpls();
         for (MemberRef ref : readMemberRefs()) {
             module.memberRefs().add(ref);
         }
         // Override rows hold no heap reference, so they are read after the MemberRef rows that they name.
-        readOverrides(methodRuns, methods, module.memberRefs());
+        readOverrides(methodRuns, methods, module.memberRefs(), owners);
         readConstants(fields, fieldRuns);
         Map<Integer, Code.Decoded> bodies = readBodies(methods, methodRuns, token -> rowOf(token, fields, methods,
-                module.memberRefs()));
+                module.memberRefs()), owners);
         for (int row = 1; row <= typeDefRows.size(); row++) {
             TypeDef type = typeDefs.get(row - 1);
             int base = typeDefRows.get(row - 1).base();
@@ -541,10 +545,25 @@ public final class ModuleReader {
         return refs;
     }
 
+    // The type whose run of rows holds each Field and Method row, which a use of a member of a generic type
+    // needs (Q120).
+    private Map<Handle, TypeDef> owners(List<FieldDef> fields, int[] fieldRuns, List<MethodDef> methods, int[] methodRuns) {
+        Map<Handle, TypeDef> owners = new HashMap<>();
+        for (int type = 1; type <= typeDefs.size(); type++) {
+            for (int row = fieldRuns[type]; row < fieldRuns[type + 1]; row++) {
+                owners.put(fields.get(row - 1), typeDefs.get(type - 1));
+            }
+            for (int row = methodRuns[type]; row < methodRuns[type + 1]; row++) {
+                owners.put(methods.get(row - 1), typeDefs.get(type - 1));
+            }
+        }
+        return owners;
+    }
+
     // Adds the overridden method of each row to its implementation, in row order. The implementation is
     // in the run of Method rows of the row's type, and the overridden method outside it (Q97).
-    private void readOverrides(int[] methodRuns, List<MethodDef> methods, List<MemberRef> refs)
-            throws ModuleFormatException {
+    private void readOverrides(int[] methodRuns, List<MethodDef> methods, List<MemberRef> refs,
+            Map<Handle, TypeDef> owners) throws ModuleFormatException {
         int previousType = 0;
         int previousToken = 0;
         for (int row = 1; row <= tables.rows(TableId.OVERRIDE); row++) {
@@ -589,6 +608,7 @@ public final class ModuleReader {
                 }
                 overridden = ref;
             }
+            check(tables.offset(TableId.OVERRIDE, row, 2), Signatures.memberProblem(overridden, owners.get(overridden)));
             check(tables.offset(TableId.OVERRIDE, row, 2), Signatures.useProblem(overridden,
                     ModuleWriter.scope(typeDefs.get(type - 1)), moduleName));
             method.overrides().add(overridden);
@@ -648,8 +668,8 @@ public final class ModuleReader {
     // The bodies follow one another from CODE offset 0 in the order of their Method rows (BC-17).
     // They are read after every table, since their heap entries come last (BC-24). Returns them by
     // row, with the code offsets that DEBUG names.
-    private Map<Integer, Code.Decoded> readBodies(List<MethodDef> methods, int[] methodRuns, Code.Handles rows)
-            throws ModuleFormatException {
+    private Map<Integer, Code.Decoded> readBodies(List<MethodDef> methods, int[] methodRuns, Code.Handles rows,
+            Map<Handle, TypeDef> owners) throws ModuleFormatException {
         Map<Integer, Code.Decoded> bodies = new HashMap<>();
         int first = 0;
         for (int row = methods.size(); row >= 1; row--) {
@@ -686,7 +706,7 @@ public final class ModuleReader {
                         + " at CODE offset " + hex(offset) + " (BC-17)");
             }
             Code.Decoded decoded = Code.body(code, blobs, literals, rows, Code.arguments(method.signature()),
-                    ModuleWriter.scope(typeDefs.get(type - 1), method), moduleName);
+                    ModuleWriter.scope(typeDefs.get(type - 1), method), moduleName, owners);
             method.setBody(decoded.body());
             bodies.put(row, decoded);
         }

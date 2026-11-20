@@ -119,9 +119,10 @@ emit and the VM (ARC-11). Conventions: [architecture.md](architecture.md) §0.
 
 ## 3. Metadata tables
 
-- **BC-11 [Proposed; names, member signatures, `TypeSpec` and `Constant` rows and the names of type
-  parameters Decided, Q83, Q85, Q98, Q99, Q109, Q130]** Tables, their IDs and their main columns,
-  sorted by the key in parentheses; a table without a key keeps its rows in runs by owner (§3.1):
+- **BC-11 [Proposed; names, member signatures, `TypeSpec` and `Constant` rows, the names of type
+  parameters and the rows of generic types Decided, Q83, Q85, Q98, Q99, Q109, Q120, Q130, Q132]**
+  Tables, their IDs and their main columns, sorted by the key in parentheses; a table without a key
+  keeps its rows in runs by owner (§3.1):
 
   | ID | Table | Columns |
   |---|---|---|
@@ -197,7 +198,7 @@ u32, in the order given:
 | `Module` | `minor` | version minor |
 | `Module` | `patch` | version patch |
 | `Module` | `flags` | no flag is defined yet |
-| `Module` | `main` | `TypeDef` row of the descriptor's `main` class (VM-12), or 0 |
+| `Module` | `main` | `TypeDef` row of the descriptor's `main` class (VM-12), a type without type parameters (Q132), or 0 |
 | `ModuleRef` | `name` | IDENTS offset of a required module |
 | `ModuleRef` | `flags` | `ModuleRef` flags |
 | `Export` | `namespace` | IDENTS offset, not 0, since no module exports the global namespace (MOD-01) |
@@ -280,6 +281,12 @@ u32, in the order given:
   the `TypeSpec` row of that type, so each type has one token (BC-24). A `TypeSpec` row holds a
   primitive (Q81), a nullable type, an array, an instantiation, a type parameter, an intersection or
   a pointer, never a type by name, `VOID`, a wildcard or `BYREF` (Q99).
+- The `TypeDef` row of a type with type parameters names no instantiation (Q120), so no instruction,
+  region, stack map frame, base type, interface or bound names it, and no instruction or `Override`
+  row names a `Field` or `Method` row of the type. Code names the type through the `TypeSpec` row of
+  an instantiation, `Box<!0>` in the code of `Box` itself and `Box<int>` elsewhere, and its members
+  through `MemberRef` rows whose parent is that `TypeSpec` row. The `main` class has no type
+  parameters, since VM-12 runs `main` without type arguments (Q132).
 - Keys compare column by column: identifiers by their UTF-8 bytes, signatures by their bytes, and
   the other columns as unsigned numbers.
 - A constructor is named `new` and a static initializer `static`. Both have the `CONSTRUCTOR`

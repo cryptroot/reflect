@@ -68,9 +68,11 @@ final class Code {
 
     /**
      * The first rule that the body of a method with this many arguments breaks, or null; its locals, and the
-     * rows that it names, may name the type parameters in scope, those of the method and of its type.
+     * rows that it names, may name the type parameters in scope, those of the method and of its type. The
+     * owners give the type of each Field and Method row of the module.
      */
-    static @Nullable String problem(MethodBody body, int arguments, Signatures.Scope scope, String module) {
+    static @Nullable String problem(MethodBody body, int arguments, Signatures.Scope scope, String module,
+            Map<Handle, TypeDef> owners) {
         String stack = stackProblem(body.maxStack());
         if (stack != null) {
             return stack;
@@ -88,7 +90,7 @@ final class Code {
                 problem = targetProblem(code.get(i), body);
             }
             if (problem == null) {
-                problem = useProblem(code.get(i), scope, module);
+                problem = useProblem(code.get(i), scope, module, owners);
             }
             if (problem != null) {
                 return "instruction " + i + ": " + problem;
@@ -188,22 +190,34 @@ final class Code {
         return null;
     }
 
-    /** Why a body with these type parameters in scope cannot name the rows of the instruction, or null (Q120). */
-    static @Nullable String useProblem(Instruction instruction, Signatures.Scope scope, String module) {
+    /**
+     * Why a body with these type parameters in scope cannot name the rows of the instruction, or null: a row
+     * of a type with type parameters, or of its member, names no instantiation, and a TypeSpec row serves
+     * every use (Q120). The owners give the type of each Field and Method row of the module.
+     */
+    static @Nullable String useProblem(Instruction instruction, Signatures.Scope scope, String module,
+            Map<Handle, TypeDef> owners) {
         if (instruction instanceof Instruction.Type type) {
             return Signatures.useProblem(type.type(), scope, module);
         }
         if (instruction instanceof Instruction.Field field) {
-            return Signatures.useProblem(field.field(), scope, module);
+            return useProblem(field.field(), scope, module, owners);
         }
         if (instruction instanceof Instruction.Method method) {
-            return Signatures.useProblem(method.method(), scope, module);
+            return useProblem(method.method(), scope, module, owners);
         }
         if (instruction instanceof Instruction.Constrained constrained) {
             String problem = Signatures.useProblem(constrained.type(), scope, module);
-            return problem != null ? problem : Signatures.useProblem(constrained.method(), scope, module);
+            return problem != null ? problem : useProblem(constrained.method(), scope, module, owners);
         }
         return null;
+    }
+
+    // Why the body cannot name the field or the method: its row, or the TypeSpec parent of its MemberRef.
+    private static @Nullable String useProblem(Handle member, Signatures.Scope scope, String module,
+            Map<Handle, TypeDef> owners) {
+        String problem = Signatures.memberProblem(member, owners.get(member));
+        return problem != null ? problem : Signatures.useProblem(member, scope, module);
     }
 
     /** Whether the n operand of the instruction names an argument, as for ldarg, starg and ldarga, or a local. */
@@ -395,11 +409,11 @@ final class Code {
 
     /**
      * Decodes the body at the position of the source, which ends where CODE does, for a method with
-     * this many arguments and these type parameters in scope. Each error names its offset: a malformed
-     * instruction its own.
+     * this many arguments and these type parameters in scope, where the owners give the type of each
+     * Field and Method row. Each error names its offset: a malformed instruction its own.
      */
     static Decoded body(ByteSource in, HeapReader blobs, HeapReader literals, Handles handles, int arguments,
-            Signatures.Scope scope, String module) throws ModuleFormatException {
+            Signatures.Scope scope, String module, Map<Handle, TypeDef> owners) throws ModuleFormatException {
         int at = in.position();
         int maxStack = in.uleb();
         check(at, stackProblem(maxStack));
@@ -433,7 +447,7 @@ final class Code {
             starts.put(start - targets.start, body.code().size());
             Instruction instruction = decode(code, literals, handles, targets);
             check(start, problem(instruction, arguments, body.locals().size()));
-            check(start, useProblem(instruction, scope, module));
+            check(start, useProblem(instruction, scope, module, owners));
             body.code().add(instruction);
             body.offsets().add(start - targets.start);
         }

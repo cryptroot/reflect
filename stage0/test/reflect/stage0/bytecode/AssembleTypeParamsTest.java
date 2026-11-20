@@ -106,6 +106,64 @@ public final class AssembleTypeParamsTest {
                 "3:24: RFA0301: MVAR 0 names no type parameter of the method (BC-03)");
     }
 
+    @Test
+    public static void theRowsOfAGenericTypeAndItsMembersNameNoInstantiation() throws Exception {
+        // Each use names an instantiation, and a member of one through a MemberRef (Q120, Q132).
+        String box = ".class public m.Box<T> {\n"
+                + "    .field public static int count\n"
+                + "    .method public static void make() {\n"
+                + "        ret\n"
+                + "    }\n"
+                + "    .method public virtual abstract void v() {\n"
+                + "    }\n"
+                + "}\n"
+                + ".class public interface m.Face<F> {\n"
+                + "}\n";
+        String plain = ".class public abstract m.Plain<W extends m.Face<int>> extends m.Box<int> implements m.Face<int> {\n"
+                + "    .method public static void m() {\n"
+                + "    L0:\n"
+                + "        ldnull\n"
+                + "        castclass m.Box<int>\n"
+                + "        pop\n"
+                + "        ldsfld int m.Box<int>::count\n"
+                + "        pop\n"
+                + "        call static void m.Box<int>::make()\n"
+                + "        leave L2\n"
+                + "    L1:\n"
+                + "        .stackmap () (ref m.Box<int>)\n"
+                + "        pop\n"
+                + "        leave L2\n"
+                + "    L2:\n"
+                + "        ret\n"
+                + "        .try L0 L1 .catch m.Box<int> L1 L2\n"
+                + "    }\n"
+                + "    .method public virtual abstract void v() {\n"
+                + "        .override void m.Box<int>::v()\n"
+                + "    }\n"
+                + "}\n";
+        ModuleDef module = ModuleReader.read(assemble(M + ".main m.Main\n" + box + plain
+                + ".class public m.Main {\n}\n"));
+        assertEquals(3, module.memberRefs().size());
+        String message = ": RFA0301: m.Box has type parameters, so only an instantiation names it (Q120)";
+        String member = " belongs to a type with type parameters, so only a MemberRef of an instantiation names it (Q120)";
+        unassemblable(M + box + plain.replace("extends m.Box<int>", "extends m.Box"), "13:63" + message);
+        unassemblable(M + box + plain.replace("implements m.Face<int>", "implements m.Face"),
+                "13:85: RFA0301: m.Face has type parameters, so only an instantiation names it (Q120)");
+        unassemblable(M + box + plain.replace("W extends m.Face<int>", "W extends m.Face"),
+                "13:42: RFA0301: m.Face has type parameters, so only an instantiation names it (Q120)");
+        unassemblable(M + box + plain.replace("castclass m.Box<int>", "castclass m.Box"), "17:19" + message);
+        unassemblable(M + box + plain.replace("(ref m.Box<int>)", "(ref m.Box)"), "24:27" + message);
+        unassemblable(M + box + plain.replace(".catch m.Box<int>", ".catch m.Box"), "29:27" + message);
+        unassemblable(M + box + plain.replace("int m.Box<int>::count", "int m.Box::count"),
+                "19:20: RFA0301: field m.Box::count" + member);
+        unassemblable(M + box + plain.replace("void m.Box<int>::make()", "void m.Box::make()"),
+                "21:26: RFA0301: method m.Box::make" + member);
+        unassemblable(M + box + plain.replace("void m.Box<int>::v()", "void m.Box::v()"),
+                "32:24: RFA0301: method m.Box::v" + member);
+        unassemblable(M + ".main m.Box\n" + box, "3:7: RFA0301: the main class m.Box has type parameters, but VM-12"
+                + " runs main without type arguments (Q132)");
+    }
+
     private static TypeDef type(ModuleDef module, String name) {
         for (TypeDef type : module.types()) {
             if (type.qualifiedName().equals(name)) {

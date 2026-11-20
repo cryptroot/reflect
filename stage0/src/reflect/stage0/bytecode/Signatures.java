@@ -93,17 +93,47 @@ final class Signatures {
     }
 
     /**
-     * Why a type or a method with these type parameters in scope cannot name the row, or null: a TypeSpec
-     * row, and the TypeSpec parent of a MemberRef row, serve every type and method that names them, so
-     * each use checks their VAR and MVAR (Q120).
+     * Why a type or a method with these type parameters in scope cannot name the row, or null: the row of a
+     * type with type parameters names no instantiation (definitionProblem), and a TypeSpec row, and the
+     * TypeSpec parent of a MemberRef row, serve every type and method that names them, so each use checks
+     * their VAR and MVAR (Q120).
      */
     static @Nullable String useProblem(@Nullable Handle handle, Scope scope, String module) {
+        String definition = definitionProblem(handle);
+        if (definition != null) {
+            return definition;
+        }
         Handle type = handle instanceof MemberRef ref ? ref.parent() : handle;
         if (!(type instanceof TypeSpec spec)) {
             return null;
         }
         String problem = problem(spec.type(), OTHER, scope, module);
         return problem == null ? null : "TypeSpec " + spec.qualifiedName() + ": " + problem;
+    }
+
+    /**
+     * Why a use cannot name the row, or null: the TypeDef row of a type with type parameters names no
+     * instantiation, so code, a base type, an interface and a bound name a TypeSpec row of one, such as
+     * Box<!0> or Box<int>, instead, and the main class has no type parameters (Q120, Q132).
+     */
+    static @Nullable String definitionProblem(@Nullable Handle handle) {
+        return handle instanceof TypeDef def && !def.typeParams().isEmpty() ? def.qualifiedName()
+                + " has type parameters, so only an instantiation names it (Q120)" : null;
+    }
+
+    /**
+     * Why a use cannot name the Field or Method row of the type, or null: the members of a type with type
+     * parameters name no instantiation, so code and an Override row name them through a MemberRef row whose
+     * parent is a TypeSpec row of one (Q120). The type is null for a row that no type of the module lists.
+     */
+    static @Nullable String memberProblem(Handle member, @Nullable TypeDef type) {
+        if (type == null || type.typeParams().isEmpty()) {
+            return null;
+        }
+        String name = member instanceof FieldDef field ? "field " + type.qualifiedName() + "::" + field.name()
+                : "method " + type.qualifiedName() + "::" + ((MethodDef) member).name();
+        return name + " belongs to a type with type parameters, so only a MemberRef of an instantiation names it"
+                + " (Q120)";
     }
 
     /** The first rule that the types of a LOCALS signature break, or null. */

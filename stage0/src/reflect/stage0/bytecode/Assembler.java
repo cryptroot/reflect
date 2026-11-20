@@ -140,6 +140,7 @@ public final class Assembler {
         if (type == null) {
             throw Parser.error(Diagnostic.NO_TYPE, name.token(), "the module defines no type " + name.qualified());
         }
+        check(name.token(), ModuleWriter.mainProblem(type));
         module.setMain(type);
     }
 
@@ -956,12 +957,13 @@ public final class Assembler {
             type = reference(first, Signatures.OTHER);
             holder = parser.type("the type that holds the field");
         }
-        TypeHandle parent = tokenType(holder);
+        TypeHandle parent = typeRow(holder);
         parser.expect("::");
         Token name = parser.identifier("the name of a field");
         if (parent instanceof TypeDef def) {
             for (FieldDef field : def.fields()) {
                 if (field.name().equals(name.text()) && (type == null || type.equals(field.type()))) {
+                    check(holder.token(), Signatures.memberProblem(field, def));
                     return field;
                 }
             }
@@ -986,7 +988,7 @@ public final class Assembler {
             returnType = reference(first, Signatures.RETURN);
             holder = parser.type("the type that holds the method");
         }
-        TypeHandle parent = tokenType(holder);
+        TypeHandle parent = typeRow(holder);
         parser.expect("::");
         Token name = parser.identifier("the name of a method");
         MethodSig parsed = parameters(isStatic, returnType == null ? new TypeSig.Primitive(SigCode.VOID) : returnType);
@@ -995,6 +997,7 @@ public final class Assembler {
                 boolean same = returnType == null ? method.signature().params().equals(parsed.params())
                         : method.signature().equals(parsed);
                 if (method.name().equals(name.text()) && same) {
+                    check(holder.token(), Signatures.memberProblem(method, def));
                     return method;
                 }
             }
@@ -1079,7 +1082,7 @@ public final class Assembler {
         boolean isStatic = parser.accept("static");
         TypeSyntax first = parser.returnType("the type of a member");
         TypeSyntax holder = parser.type("the type that holds the member");
-        TypeHandle parent = tokenType(holder);
+        TypeHandle parent = typeRow(holder);
         if (parent instanceof TypeDef def) {
             throw Parser.error(Diagnostic.FORMAT, holder.token(), "the module defines " + def.qualifiedName()
                     + ", and .memberref declares a member of another module (Q80)");
@@ -1253,10 +1256,18 @@ public final class Assembler {
         return new TypeSig.GenericInst(type, arguments);
     }
 
-    // The row of a type in a token, as the base type and an interface are: the TypeDef or TypeRef row of a
-    // type by name, and the TypeSpec row of any other type (Q99). A primitive's struct by name is the
-    // primitive, but in brackets it is the struct's own row, which a token may name (Q81).
+    // The row of a type in a token, as the base type and an interface are, which is no row of a type with type
+    // parameters, since that names no instantiation (Q120, Q132).
     private TypeHandle tokenType(TypeSyntax syntax) throws AssemblyException {
+        TypeHandle handle = typeRow(syntax);
+        check(syntax.token(), Signatures.definitionProblem(handle));
+        return handle;
+    }
+
+    // The row of a type in a token, or of the type that holds a member: the TypeDef or TypeRef row of a type
+    // by name, and the TypeSpec row of any other type (Q99). A primitive's struct by name is the primitive,
+    // but in brackets it is the struct's own row, which a token may name (Q81).
+    private TypeHandle typeRow(TypeSyntax syntax) throws AssemblyException {
         if (syntax instanceof TypeSyntax.Named named && named.arguments().isEmpty() && primitiveStruct(named) == 0
                 && typeParam(named) == null) {
             TypeHandle handle = handle(named);

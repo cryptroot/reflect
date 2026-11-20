@@ -68,6 +68,8 @@ public final class ModuleWriter {
     private final Map<MemberRef, Integer> memberRefRows = new HashMap<>();
     private final Map<MemberRef, byte[]> memberRefSignatures = new HashMap<>();
     private final List<OverrideRow> overrides = new ArrayList<>();
+    // The type that lists each Field and Method row, which a use of a member of a generic type needs (Q120).
+    private final Map<Handle, TypeDef> owners = new HashMap<>();
 
     private ModuleWriter(ModuleDef module) {
         this.module = module;
@@ -79,6 +81,7 @@ public final class ModuleWriter {
         writer.numberModuleRefs();
         writer.sortExports();
         writer.numberTypeDefs();
+        check(mainProblem(module.main()));
         writer.numberTypeRefs();
         writer.numberTypeSpecs();
         writer.sortInterfaceImpls();
@@ -108,6 +111,12 @@ public final class ModuleWriter {
             }
             moduleRefRows.put(moduleRefs.get(i), i + 1);
         }
+    }
+
+    /** Why the type cannot be the main class, or null: VM-12 runs main without type arguments (Q132). */
+    static @Nullable String mainProblem(@Nullable TypeDef main) {
+        return main != null && !main.typeParams().isEmpty() ? "the main class " + main.qualifiedName()
+                + " has type parameters, but VM-12 runs main without type arguments (Q132)" : null;
     }
 
     /** Why the module cannot require the module of this name, or null: a requires cycle is an error (MOD-03). */
@@ -408,8 +417,17 @@ public final class ModuleWriter {
     }
 
     // Field and Method rows keep the runs of their types in row order, and Param rows the runs of
-    // their methods. An empty run starts where the next one does, so with no rows it starts at 1.
+    // their methods. An empty run starts where the next one does, so with no rows it starts at 1. A
+    // body may name a member of a type that comes later, so each member has its type first.
     private void numberMembers() throws ModuleFormatException {
+        for (TypeDef type : typeDefs) {
+            for (FieldDef field : type.fields()) {
+                owners.put(field, type);
+            }
+            for (MethodDef method : type.methods()) {
+                owners.put(method, type);
+            }
+        }
         for (TypeDef type : typeDefs) {
             firstFields.put(type, fields.size() + 1);
             for (int i = 0; i < type.fields().size(); i++) {
@@ -435,7 +453,8 @@ public final class ModuleWriter {
                 check(methodRepeats(type, i, method));
                 MethodBody body = method.body();
                 if (body != null) {
-                    check(Code.problem(body, Code.arguments(method.signature()), scope(type, method), module.name()), owner);
+                    check(Code.problem(body, Code.arguments(method.signature()), scope(type, method), module.name(),
+                            owners), owner);
                 }
                 methods.add(method);
                 methodRows.put(method, methods.size());
@@ -609,8 +628,10 @@ public final class ModuleWriter {
                     int token = memberToken(overridden, "method " + type.qualifiedName() + "::" + method.name()
                             + " overrides");
                     check(overrideProblem(type, method, overridden));
-                    check(Signatures.useProblem(overridden, scope(type), module.name()), "method " + type.qualifiedName()
-                            + "::" + method.name() + " overrides " + overriddenName(token));
+                    String what = "method " + type.qualifiedName() + "::" + method.name() + " overrides "
+                            + overriddenName(token);
+                    check(Signatures.memberProblem(overridden, owners.get(overridden)), what);
+                    check(Signatures.useProblem(overridden, scope(type), module.name()), what);
                     overrides.add(new OverrideRow(i + 1, methodRows.getOrDefault(method, 0), token));
                 }
             }
