@@ -61,7 +61,7 @@ public final class Vm {
     private final PrintStream out;
     private final PrintStream err;
     private final Map<TypeDef, RuntimeType> types = new IdentityHashMap<>();
-    private final Map<RuntimeType.Element, RuntimeType> arrays = new HashMap<>();
+    private final Map<RuntimeType.Closed, RuntimeType> arrays = new HashMap<>();
     private final Map<String, String> literals = new HashMap<>();
     // One slot for each one-byte opcode, then one for each two-byte opcode.
     private final long[] counts = new long[0x200];
@@ -108,7 +108,7 @@ public final class Vm {
                 Modules graph = resolve(main, source);
                 RuntimeMethod entry = entry(graph.main(), mainClass);
                 // main receives its arguments as a reflect.core.String[] (Q111).
-                ArrayInstance strings = array(new RuntimeType.Element(0, core("String", "main"), false))
+                ArrayInstance strings = array(new RuntimeType.Closed(0, core("String", "main"), false))
                         .allocate(args.size());
                 for (int i = 0; i < args.size(); i++) {
                     ((Object[]) strings.elements())[i] = args.get(i);
@@ -441,7 +441,7 @@ public final class Vm {
      * The run-time type of the arrays of an element type (VM-03, Q106): one per element type, its nullability
      * included, which extends reflect.core.Array.
      */
-    RuntimeType array(RuntimeType.Element element) {
+    RuntimeType array(RuntimeType.Closed element) {
         RuntimeType type = arrays.get(element);
         if (type == null) {
             type = new RuntimeType(core("Array", element.name() + "[]"), element);
@@ -454,30 +454,30 @@ public final class Vm {
      * The element type that the token of a newarr of the module names (Q106): a primitive, a class, an interface or
      * an enum, an array type, or the nullable form of a class, an interface or an array type (NUL-01).
      */
-    RuntimeType.Element element(RuntimeModule from, TypeHandle handle) {
+    RuntimeType.Closed element(RuntimeModule from, TypeHandle handle) {
         return handle instanceof TypeSpec spec ? element(from, spec.type()) : element(from, handle, false);
     }
 
     /** The element type of arrays of a type that a signature of the module holds (Q106). */
-    RuntimeType.Element element(RuntimeModule from, TypeSig type) {
+    RuntimeType.Closed element(RuntimeModule from, TypeSig type) {
         boolean nullable = type instanceof TypeSig.NullableRef;
         TypeSig inner = type instanceof TypeSig.NullableRef wrapped ? wrapped.type() : type;
         return switch (inner) {
-            case TypeSig.Primitive primitive -> new RuntimeType.Element(primitive.code(), null, false);
+            case TypeSig.Primitive primitive -> new RuntimeType.Closed(primitive.code(), null, false);
             case TypeSig.Named named -> element(from, named.type(), nullable);
-            case TypeSig.ArrayOf array -> new RuntimeType.Element(0, array(element(from, array.element())), nullable);
+            case TypeSig.ArrayOf array -> new RuntimeType.Closed(0, array(element(from, array.element())), nullable);
             default -> throw new Stop("VM0 does not run arrays of " + Spelling.name(type) + " yet");
         };
     }
 
     // The element type of a class, an interface or an enum that an element type names; the arrays of an enum take the
     // storage kind of its backing type (Q106, Q107), and arrays of structs wait for v0.4.
-    private RuntimeType.Element element(RuntimeModule from, TypeHandle handle, boolean nullable) {
+    private RuntimeType.Closed element(RuntimeModule from, TypeHandle handle, boolean nullable) {
         RuntimeType type = type(from, handle);
         if (type.isValueType() && type.backing() == 0) {
             throw new Stop("VM0 does not run arrays of structs yet, such as " + type.name());
         }
-        return new RuntimeType.Element(type.backing(), type, nullable);
+        return new RuntimeType.Closed(type.backing(), type, nullable);
     }
 
     /**

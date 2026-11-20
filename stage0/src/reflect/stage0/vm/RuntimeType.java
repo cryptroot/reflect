@@ -26,7 +26,7 @@ import reflect.stage0.lib.Nullable;
 final class RuntimeType {
     private final RuntimeModule module;
     private final @Nullable TypeDef definition;
-    private final @Nullable Element element;
+    private final @Nullable Closed element;
     private final String name;
     private final @Nullable RuntimeType base;
     private final List<RuntimeType> interfaces = new ArrayList<>();
@@ -97,7 +97,7 @@ final class RuntimeType {
      * The run-time type of the arrays of an element type (VM-03, Q106), which extends reflect.core.Array: it
      * has the vtable of that class, and no fields, interfaces or initializer of its own.
      */
-    RuntimeType(RuntimeType array, Element element) {
+    RuntimeType(RuntimeType array, Closed element) {
         module = array.module;
         definition = null;
         this.element = element;
@@ -472,18 +472,19 @@ final class RuntimeType {
     }
 
     /**
-     * The element type of an array type (Q106): a primitive, or a run-time type and whether the element type is its
-     * nullable form (NUL-01), with the signature code of the primitive whose storage kind the elements take: the
-     * primitive itself, the backing type of an enum (Q107), or 0 for references. Element types are equal when they
-     * are one primitive, or one run-time type with one nullability, so each array type has one run-time type.
+     * A closed type, which names no type parameter, as the element type of an array type is (Q106): a primitive, or a
+     * run-time type and whether the type is its nullable form (NUL-01), with the signature code of the primitive whose
+     * storage kind its values take: the primitive itself, the backing type of an enum (Q107), or 0 for references.
+     * Closed types are equal when they are one primitive, or one run-time type with one nullability, so each array
+     * type has one run-time type.
      */
-    record Element(int storage, @Nullable RuntimeType type, boolean nullable) {
-        /** The element type as GEN-12 spells it. */
+    record Closed(int storage, @Nullable RuntimeType type, boolean nullable) {
+        /** The type as GEN-12 spells it. */
         String name() {
             return type == null ? Spelling.struct(storage) : type.name() + (nullable ? "?" : "");
         }
 
-        /** A Java array of the storage kind of the element type (BC-04), with each element at zero. */
+        /** A Java array of the storage kind of the type, as the elements of its arrays (BC-04), each at zero. */
         Object elements(int length) {
             return switch (storage) {
                 case SigCode.BOOLEAN, SigCode.I8, SigCode.U8 -> new byte[length];
