@@ -528,8 +528,12 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
   reference `stelem` checks no element type, since arrays are invariant (NUL-07); `castclass` throws
   `ClassCastException`, or `NullPointerException` for null to a non-null type (NUL-05); `checkalive`
   throws `ObjectDestroyedException`.
-- **BC-15 [Proposed]** A class handle on the stack is a `Class<T>` reference. Every run-time type
-  owns its `Class<T>` object from creation, so `ldtype`, `getclass` and `ldrecv` never allocate.
+- **BC-15 [Proposed; class objects Decided, Q123]** A class handle on the stack is a `Class<T>`
+  reference, whose `T` is its type. Every run-time type owns its `Class<T>` object from creation, so
+  `ldtype`, `getclass` and `ldrecv` never allocate, and two loads give one object; VM0 makes it at
+  the first `ldtype` or `getclass` of the type. `T?` has a class object of its own, whose run-time
+  type is `Class<T?>`, a primitive shares the one of its struct (NUM-01), and `getclass` of a box
+  gives the one of its value type (Q123).
 - **BC-05 [Proposed]** Receivers (SVD-09): `call C::m` on a static passes `C` as `R`;
   `call.recv C::m` pops a class handle (a subtype of `C`) and passes it; `call.svirt C::m` pops one
   and dispatches through it; `ldrecv` pushes the current frame's `R`. Calls to `reflect.vm.Magic`

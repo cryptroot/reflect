@@ -39,8 +39,10 @@ final class RuntimeMethod {
         arguments = definition.signature().params().size() + (isStatic ? 0 : 1);
         returnsValue = !(definition.signature().returnType() instanceof TypeSig.Primitive primitive
                 && primitive.code() == SigCode.VOID);
+        // Each instantiation runs the native of its definition.
         nativeCode = (definition.flags() & Flags.METHOD_NATIVE) == 0 ? null : Natives.find(type.module().name(),
-                Spelling.method(type.name(), definition.name(), definition.signature(), type.module().name(), false));
+                Spelling.method(type.definition().qualifiedName(), definition.name(), definition.signature(),
+                type.module().name(), false));
         MethodBody body = definition.body();
         maxStack = body == null ? 0 : body.maxStack();
         if (body == null) {

@@ -67,6 +67,18 @@
 .class public abstract reflect.core.Array extends reflect.core.Object {
 }
 
+// The class object of a type, whose type argument is the type (BC-15, Q123): ldtype and getclass give it, and
+// VM0 makes one per type, T? and each instantiation included.
+.class public final reflect.core.Class<T> extends reflect.core.Object {
+    // The property name: the type as GEN-12 spells it (MEM-13, Q123).
+    .method public native reflect.core.String get_name() {
+    }
+    // The name, as .NET's Type.ToString() gives it (Q123).
+    .method public virtual native reflect.core.String toString() {
+        .override reflect.core.String reflect.core.Object::toString()
+    }
+}
+
 // The exception classes (EXC-01, EXC-05, Q112). Only the constructors of Throwable set its fields.
 .class public reflect.core.Throwable {
     .field private final reflect.core.String? message

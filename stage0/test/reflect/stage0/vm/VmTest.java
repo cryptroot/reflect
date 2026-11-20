@@ -167,8 +167,8 @@ public final class VmTest {
         assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 2: VM0 runs the instructions of R0 only, and"
                 + " div.u32 is not one\n"), run(program("        ldc.i4 1\n        ldc.i4 2\n        div.u32\n"
                 + "        ret\n", "")));
-        assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 0: VM0 does not run ldtype yet\n"),
-                run(program("        ldtype m.App\n        ret\n", "")));
+        assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 0: VM0 does not run ldloca yet\n"),
+                run(program("        .locals (int x)\n        ldloca 0\n        pop\n        ret\n", "")));
         assertEquals(new Run(2, null, "", "vm0: m.App::main: the code ends without ret\n"),
                 run(program("        ldstr \"x\"\n", "")));
         String struct = ".class public struct m.S {\n}\n";
@@ -295,6 +295,23 @@ public final class VmTest {
                 + " null\n"), run(program(load + "        ldc.i4 1\n        stfld int m.P::x\n        ret\n", "") + point));
         assertEquals(new Run(1, NULL_POINTER_EXCEPTION, "", NULL_POINTER_EXCEPTION + ": call void m.P::f(): the receiver"
                 + " is null\n"), run(program(load + "        call void m.P::f()\n        ret\n", "") + point));
+        // getclass reads the run-time type of its object (Q123).
+        assertEquals(new Run(1, NULL_POINTER_EXCEPTION, "", NULL_POINTER_EXCEPTION + ": getclass: the object is null\n"),
+                run(program(load + "        getclass\n        pop\n        ret\n", "") + point));
+    }
+
+    @Test
+    public static void ldtypeAndGetclassNeedReflectCoreClass() throws Exception {
+        // VM0 needs reflect.core.Class, whose objects are the class objects of the types, as it needs
+        // reflect.core.Object (BC-15, Q123).
+        String lib = Files.readString(Path.of("tests/bytecode/lib/reflect.core.rfla"));
+        int start = lib.indexOf(".class public final reflect.core.Class<T>");
+        Map<String, String> core = Map.of("reflect.core", lib.substring(0, start) + lib.substring(lib.indexOf("\n}\n", start)
+                + 3));
+        assertEquals(new Run(2, null, "", "vm0: ldtype needs reflect.core.Class, which the module graph does not hold\n"),
+                run(program("        ldtype m.App\n        pop\n        ret\n", ""), null, core));
+        assertEquals(new Run(2, null, "", "vm0: getclass needs reflect.core.Class, which the module graph does not hold\n"),
+                run(program("        ldstr \"x\"\n        getclass\n        pop\n        ret\n", ""), null, core));
     }
 
     @Test

@@ -61,6 +61,7 @@ public final class Vm {
     private final PrintStream err;
     private final Map<Instantiation, RuntimeType> types = new HashMap<>();
     private final Map<RuntimeType.Closed, RuntimeType> arrays = new HashMap<>();
+    private final Map<RuntimeType.Closed, Instance> classes = new HashMap<>();
     private final Map<String, String> literals = new HashMap<>();
     // One slot for each one-byte opcode, then one for each two-byte opcode.
     private final long[] counts = new long[0x200];
@@ -484,13 +485,45 @@ public final class Vm {
     }
 
     /**
+     * The class object of a closed type (BC-15, Q123): an object of reflect.core.Class<T> whose type argument is the
+     * type, made at its first use, so each type has one. T? has one of its own, a primitive shares the one of its struct
+     * (NUM-01), and VM0 needs reflect.core.Class as it needs reflect.core.Object.
+     */
+    Instance classObject(RuntimeType.Closed type, String user) {
+        RuntimeType named = type.type();
+        int code = named == null ? 0 : primitive(named);
+        RuntimeType.Closed key = code == 0 ? type : new RuntimeType.Closed(code, null, false);
+        Instance object = classes.get(key);
+        if (object == null) {
+            @Nullable Modules graph = modules;
+            @Nullable RuntimeModule core = graph == null ? null : graph.named(CORE);
+            @Nullable TypeDef definition = core == null ? null : core.type(CORE + ".Class");
+            if (core == null || definition == null) {
+                throw new Stop(user + " needs " + CORE + ".Class, which the module graph does not hold");
+            }
+            object = type(core, definition, List.of(key)).allocate();
+            classes.put(key, object);
+        }
+        return object;
+    }
+
+    /** The class object of a run-time type, such as that of an object, or the value type of a box (Q123). */
+    Instance classObject(RuntimeType type, String user) {
+        return classObject(closed(type), user);
+    }
+
+    /**
      * The element type that the token of a newarr of the module names (Q106): a primitive, a class, an interface, an
      * enum, an instantiation or an array type, or the nullable form of a class, an interface, an instantiation or an
      * array type (NUL-01).
      */
     RuntimeType.Closed element(RuntimeModule from, TypeHandle handle) {
-        return element(handle instanceof TypeSpec spec ? closed(from, spec.type(), null)
-                : closed(type(from, handle)));
+        return element(closed(from, handle));
+    }
+
+    /** The closed type that a type token of the module names in code: a TypeDef, TypeRef or TypeSpec row (BC-04). */
+    RuntimeType.Closed closed(RuntimeModule from, TypeHandle handle) {
+        return handle instanceof TypeSpec spec ? closed(from, spec.type(), null) : closed(type(from, handle));
     }
 
     /** The element type of arrays of a type that a signature of the module holds (Q106). */

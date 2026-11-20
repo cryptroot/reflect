@@ -1,0 +1,105 @@
+// expect-output: reflect.core.String
+// expect-output: reflect.core.String?
+// expect-output: false
+// expect-output: reflect.core.Int32
+// expect-output: true
+// expect-output: true
+// expect-output: classes.Box<reflect.core.String?>
+// expect-output: true
+// expect-output: false
+// expect-output: true
+// expect-output: classes.Color
+// expect-output: reflect.core.Int32[]
+// expect-output: true
+// expect-output: reflect.core.Class<reflect.core.String?>
+// expect-output: true
+// expect-output: false
+.module classes 0.0.0
+.main classes.App
+.requires reflect.core
+.requires reflect.io
+
+// Each type has one class object, an object of Class<T> whose name spells the type as GEN-12 does, which
+// ldtype and getclass give (BC-15, Q123). T? has one of its own, int shares the one of its struct, a box
+// gives the one of its value type, and each instantiation, nullability included, has its own.
+.class public final classes.Box<T> {
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Object::new()
+        ret
+    }
+}
+
+.class public enum classes.Color : int {
+}
+
+.class public final classes.App {
+    .method public static void main(reflect.core.String[] args) {
+        ldtype   reflect.core.String
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldtype   reflect.core.String?
+        call     reflect.core.String reflect.core.Class<reflect.core.String?>::get_name()
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldtype   reflect.core.String
+        ldtype   reflect.core.String?
+        ceq.ref
+        call     static void classes.App::show(boolean)
+        ldtype   int
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldtype   int
+        ldtype   [reflect.core]reflect.core.Int32
+        ceq.ref
+        call     static void classes.App::show(boolean)
+        ldc.i4   7
+        box      int
+        getclass
+        ldtype   int
+        ceq.ref
+        call     static void classes.App::show(boolean)
+        ldtype   classes.Box<reflect.core.String?>
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldtype   classes.Box<reflect.core.String?>
+        ldtype   classes.Box<reflect.core.String?>
+        ceq.ref
+        call     static void classes.App::show(boolean)
+        ldtype   classes.Box<reflect.core.String>
+        ldtype   classes.Box<reflect.core.String?>
+        ceq.ref
+        call     static void classes.App::show(boolean)
+        newobj   void classes.Box<reflect.core.String>::new()
+        getclass
+        ldtype   classes.Box<reflect.core.String>
+        ceq.ref
+        call     static void classes.App::show(boolean)
+        ldc.i4   0
+        box      valuetype classes.Color
+        getclass
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldc.i4   2
+        newarr   int
+        getclass
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldstr    "text"
+        getclass
+        ldtype   reflect.core.String
+        ceq.ref
+        call     static void classes.App::show(boolean)
+        // A class object is an object of Class<T> too, whose own class object is that of Class<String?>.
+        ldtype   reflect.core.String?
+        getclass
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldtype   reflect.core.String?
+        instanceof reflect.core.Class<reflect.core.String?>
+        call     static void classes.App::show(boolean)
+        ldtype   reflect.core.String?
+        instanceof reflect.core.Class<reflect.core.String>
+        call     static void classes.App::show(boolean)
+        ret
+    }
+    .method static void show(boolean value) {
+        ldarg    value
+        call     static reflect.core.String reflect.core.String::valueOf(boolean)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}

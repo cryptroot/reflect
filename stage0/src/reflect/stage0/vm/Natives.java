@@ -26,10 +26,13 @@ final class Natives {
     }
 
     // The text of a number is Java's (NUM-05, Q87), and the default text of an object the qualified name of its
-    // run-time type (MEM-07, Q103). The members of String compare and index UTF-16 code units (NUM-05, Q110).
+    // run-time type (MEM-07, Q103). The members of String compare and index UTF-16 code units (NUM-05, Q110). A
+    // class object gives the name of its type, the type argument of its class (Q123).
     private static final Map<String, Entry> TABLE = Map.ofEntries(
             Map.entry("reflect.core.String reflect.core.Object::toString()",
                     new Entry("reflect.core", (vm, arguments) -> vm.typeOf(arguments[0]).name())),
+            Map.entry("reflect.core.String reflect.core.Class::get_name()", new Entry("reflect.core", Natives::className)),
+            Map.entry("reflect.core.String reflect.core.Class::toString()", new Entry("reflect.core", Natives::className)),
             Map.entry("boolean reflect.core.String::equals(reflect.core.Object?)",
                     new Entry("reflect.core", (vm, arguments) -> arguments[0].equals(arguments[1]) ? 1 : 0)),
             Map.entry("int reflect.core.String::get_length()",
@@ -83,6 +86,11 @@ final class Natives {
     private static @Nullable Object valueOf(Vm vm, Object[] arguments) {
         Object value = arguments[0];
         return value == null ? "null" : vm.text(value);
+    }
+
+    // Class.get_name() and Class.toString(): the type of the class object as GEN-12 spells it (Q123).
+    private static @Nullable Object className(Vm vm, Object[] arguments) {
+        return ((Instance) arguments[0]).type().arguments().get(0).name();
     }
 
     // String.charAt(int): the code unit at the index as a char, and outside the string an IndexOutOfBoundsException

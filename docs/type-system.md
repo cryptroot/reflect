@@ -106,7 +106,8 @@ Shapes are not nominal interfaces and are not yet part of the baseline type rule
 
   Value types are not subtypes of `Object`; they box. `int` to `int?` wraps; `String` to
   `String?` is subtyping. Tuple types are invariant [Proposed].
-- **TYP-03 [Decided, details Proposed; unboxing Decided, Q107]** Conversions:
+- **TYP-03 [Decided, details Proposed; unboxing Decided, Q107; the class of a box Decided, Q123]**
+  Conversions, where a box has the run-time type of its value type, and so its class object (Q123):
   - Implicit: identity, subtyping, numeric widening (§4), constant narrowing that fits
     (LEX-05), boxing to `Object`, `Object?` or an implemented interface, wrapping `T` to `T?` for
     value types, `null` to any nullable type, element-wise tuple conversion, lambda or method
@@ -143,10 +144,11 @@ Shapes are not nominal interfaces and are not yet part of the baseline type rule
 
 ## 3. Null safety and arrays (NUL)
 
-- **NUL-01 [Decided, Q09]** Nullability is reified: for reference types `T` and `T?` are distinct
+- **NUL-01 [Decided, Q09, Q123]** Nullability is reified: for reference types `T` and `T?` are distinct
   run-time types. `List<String>` and `List<String?>` are two classes sharing code, `String[]` and
   `String?[]` are two array types that never convert to each other (NUL-07), and reflection
-  reports it (ex §2.10, §3.5).
+  reports it (ex §2.10, §3.5): `String?` has a class object of its own, an object of
+  `Class<String?>`, so a `Class<String?>` never holds the class object of `String` (BC-15, Q123).
 - **NUL-02 [Decided]** Types are non-null unless written `T?`. Operators: `a?.b` (short-circuits
   the rest of the chain; `nick?.length` is `int?`), `a?[i]`, `a ?? b` (the right side may be
   `throw`), `a ??= b`, postfix `a!` (throws `NullPointerException` on null), and `x == null`,

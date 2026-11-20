@@ -128,6 +128,15 @@ final class Interpreter {
                         }
                         stack[sp++] = links[pc];
                     }
+                    // ldtype pushes the class object of the type that it names, linked at its first execution (VM-16),
+                    // which initializes no class (BC-15, Q123).
+                    case Opcode.LDTYPE -> {
+                        if (links[pc] == null) {
+                            links[pc] = vm.classObject(vm.closed(method.type().module(),
+                                    ((Instruction.Type) instruction).type()), "ldtype");
+                        }
+                        stack[sp++] = links[pc];
+                    }
                     // ldconst reads the Constant row of a const field, which is no active use of its class (Q98).
                     case Opcode.LDCONST -> {
                         if (links[pc] == null) {
@@ -531,6 +540,15 @@ final class Interpreter {
                             throw new Fault(Fault.CLASS_CAST_EXCEPTION, vm.typeOf(value).name() + " cannot be cast to "
                                     + tested.name());
                         }
+                    }
+                    // getclass pushes the class object of the run-time type of an object, that of its value type for a box,
+                    // and throws NullPointerException for null (BC-14, BC-15, Q123).
+                    case Opcode.GETCLASS -> {
+                        Object value = reference(stack[sp - 1], method, pc);
+                        if (value == null) {
+                            throw new Fault(Fault.NULL_POINTER_EXCEPTION, "getclass: the object is null");
+                        }
+                        stack[sp - 1] = vm.classObject(vm.typeOf(value), "getclass");
                     }
                     // box makes a box of the value type that it names, which keeps the value as a field of the type does
                     // (Q107).
