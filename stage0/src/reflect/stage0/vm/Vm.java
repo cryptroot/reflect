@@ -517,18 +517,21 @@ public final class Vm {
      * enum, an instantiation or an array type, or the nullable form of a class, an interface, an instantiation or an
      * array type (NUL-01).
      */
-    RuntimeType.Closed element(RuntimeModule from, TypeHandle handle) {
-        return element(closed(from, handle));
+    RuntimeType.Closed element(RuntimeModule from, TypeHandle handle, @Nullable List<RuntimeType.Closed> context) {
+        return element(closed(from, handle, context));
     }
 
-    /** The closed type that a type token of the module names in code: a TypeDef, TypeRef or TypeSpec row (BC-04). */
-    RuntimeType.Closed closed(RuntimeModule from, TypeHandle handle) {
-        return handle instanceof TypeSpec spec ? closed(from, spec.type(), null) : closed(type(from, handle));
+    /**
+     * The closed type that a type token of the module names in code, a TypeDef, TypeRef or TypeSpec row (BC-04), in the
+     * context that closed takes.
+     */
+    RuntimeType.Closed closed(RuntimeModule from, TypeHandle handle, @Nullable List<RuntimeType.Closed> context) {
+        return handle instanceof TypeSpec spec ? closed(from, spec.type(), context) : closed(type(from, handle));
     }
 
-    /** The element type of arrays of a type that a signature of the module holds (Q106). */
-    RuntimeType.Closed element(RuntimeModule from, TypeSig type) {
-        return element(closed(from, type, null));
+    /** The element type of arrays of a type that a signature of the module holds (Q106), in the context. */
+    RuntimeType.Closed element(RuntimeModule from, TypeSig type, @Nullable List<RuntimeType.Closed> context) {
+        return element(closed(from, type, context));
     }
 
     // The element type of arrays of a closed type; the arrays of an enum take the storage kind of its backing type
@@ -542,8 +545,9 @@ public final class Vm {
 
     /**
      * The closed type that a signature of the module holds, where VAR n names the type argument n of the context (BC-03):
-     * the type arguments of a run-time type, whose signatures VM0 reads, or null in code, where VM0 does not run type
-     * parameters yet. Pointers, references, wildcards and intersections wait for their stages.
+     * the type arguments of a run-time type, whose signatures and instance code VM0 reads (RuntimeMethod.context), or
+     * null in static code, where VM0 does not run type parameters yet. Pointers, references, wildcards and intersections
+     * wait for their stages.
      */
     RuntimeType.Closed closed(RuntimeModule from, TypeSig type, @Nullable List<RuntimeType.Closed> context) {
         return switch (type) {
@@ -565,11 +569,11 @@ public final class Vm {
         return new RuntimeType.Closed(storage, type, false);
     }
 
-    // The type argument that VAR n names in the context (BC-03). VM0 does not run type parameters in code, nor those
-    // of methods, yet.
+    // The type argument that VAR n names in the context (BC-03). VM0 does not run type parameters in static code, nor
+    // those of methods, yet.
     private static RuntimeType.Closed argument(TypeSig.TypeVar variable, @Nullable List<RuntimeType.Closed> context) {
         if (variable.method() || context == null) {
-            throw new Stop("VM0 does not run type parameters " + (variable.method() ? "of methods" : "in code") + " yet,"
+            throw new Stop("VM0 does not run type parameters " + (variable.method() ? "of methods" : "in static code") + " yet,"
                     + " such as " + Spelling.name(variable));
         }
         return context.get(variable.index());
@@ -631,13 +635,17 @@ public final class Vm {
         return Interpreter.invoke(this, Interpreter.dispatch(this, method, value), new Object[] {value});
     }
 
-    /** The run-time field that a field token of the module names: a Field row, or a MemberRef (Q69). */
-    RuntimeField field(RuntimeModule from, FieldHandle handle) {
+    /**
+     * The run-time field that a field token of the module names: a Field row, or a MemberRef (Q69), whose parent names
+     * VAR n as the type argument n of the context: a field of the instantiation, by the type that its definition holds
+     * (Q120).
+     */
+    RuntimeField field(RuntimeModule from, FieldHandle handle, @Nullable List<RuntimeType.Closed> context) {
         if (handle instanceof FieldDef definition) {
             return type(from, from.owner(definition)).field(definition);
         }
         MemberRef ref = (MemberRef) handle;
-        RuntimeType parent = type(from, ref.parent());
+        RuntimeType parent = type(from, ref.parent(), context);
         TypeSig type = ((FieldSig) ref.signature()).type();
         String wanted = Spelling.type(type, from.name(), true);
         for (FieldDef definition : parent.definition().fields()) {
@@ -650,7 +658,7 @@ public final class Vm {
                 + Spelling.field(parent.name(), ref.name(), type, from.name(), false));
     }
 
-    /** The run-time type that a type token or a signature of the module names in code (README §7.10). */
+    /** The run-time type that a type token or a signature of the module names, where no type parameter stands. */
     RuntimeType type(RuntimeModule from, TypeHandle handle) {
         return type(from, handle, null);
     }
@@ -716,11 +724,6 @@ public final class Vm {
                     + ref.qualifiedName());
         }
         return definition;
-    }
-
-    /** The run-time method that a method token of the module names in code: a Method row, or a MemberRef (Q69). */
-    RuntimeMethod method(RuntimeModule from, MethodHandle handle) {
-        return method(from, handle, null);
     }
 
     /**

@@ -1,0 +1,193 @@
+// expect-output: text
+// expect-output: 42
+// expect-output: null
+// expect-output: 0
+// expect-output: reflect.core.String?
+// expect-output: reflect.core.Int32
+// expect-output: reflect.core.String?[]
+// expect-output: reflect.core.Int32[]
+// expect-output: code.Box<code.Box<reflect.core.String>>
+// expect-output: true
+// expect-output: false
+// expect-output: 7
+// expect-output: reflect.core.Int64
+// expect-output: 3
+// expect-output: text
+// expect-output: caught
+.module code 0.0.0
+.main code.App
+.requires reflect.core
+.requires reflect.io
+
+// The code of an instance method, a constructor included, names the type arguments of the instantiation that
+// it runs for as VAR (GEN-09, VM-17): its fields and methods through Box<!0>, its locals of type !0, which
+// start at the zero value of the argument, ldtype !0, newarr !0, newobj of Box<Box<!0>>, a type test of
+// Box<!0>, ldconst and callvirt through Box<!0>, and a catch of Fail<!0>. A method of Box<int> runs as one of
+// Box<int> on an IntBox too, and the constructor of Sub<A> calls the one of Box<A>.
+.class public code.Box<T> {
+    .field public !0 item
+    .field public static const int SIZE = 3
+    .method public void new(T item) {
+        ldarg    0
+        call     void reflect.core.Object::new()
+        ldarg    0
+        ldarg    item
+        stfld    !0 code.Box<T>::item
+        ret
+    }
+    .method public T get() {
+        ldarg    0
+        ldfld    code.Box<T>::item
+        ret
+    }
+    .method public T zero() {
+        .locals (T zero)
+        ldloc    zero
+        ret
+    }
+    .method public reflect.core.Class<?> kind() {
+        ldtype   T
+        ret
+    }
+    .method public reflect.core.Class<?> arrays() {
+        ldc.i4   2
+        newarr   T
+        getclass
+        ret
+    }
+    .method public code.Box<code.Box<T>> wrap() {
+        ldarg    0
+        newobj   void code.Box<code.Box<T>>::new(!0)
+        ret
+    }
+    .method public boolean same(reflect.core.Object? other) {
+        ldarg    other
+        instanceof code.Box<T>
+        ret
+    }
+    .method public int size() {
+        ldconst  int code.Box<T>::SIZE
+        ret
+    }
+    .method public T again() {
+        ldarg    0
+        callvirt !0 code.Box<T>::get()
+        ret
+    }
+    .method public void catches() {
+    L0:
+        newobj   void code.Fail<reflect.core.String>::new()
+        throw
+    L1:
+        pop
+        ldstr    "caught"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        leave    L2
+    L2:
+        ret
+        .try L0 L1 .catch code.Fail<T> L1 L2
+    }
+}
+
+.class public code.Fail<E> extends reflect.core.Exception {
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Exception::new()
+        ret
+    }
+}
+
+.class public final code.IntBox extends code.Box<int> {
+    .method public void new(int item) {
+        ldarg    0
+        ldarg    item
+        call     void code.Box<int>::new(!0)
+        ret
+    }
+}
+
+.class public final code.Sub<A> extends code.Box<A> {
+    .method public void new(A item) {
+        ldarg    0
+        ldarg    item
+        call     void code.Box<A>::new(!0)
+        ret
+    }
+}
+
+.class public final code.App {
+    .method public static void main(reflect.core.String[] args) {
+        .locals (code.Box<reflect.core.String> text, code.Box<int> number)
+        ldstr    "text"
+        newobj   void code.Box<reflect.core.String>::new(!0)
+        stloc    text
+        ldloc    text
+        call     !0 code.Box<reflect.core.String>::get()
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldc.i4   42
+        newobj   void code.IntBox::new(int)
+        stloc    number
+        ldloc    number
+        call     !0 code.Box<int>::get()
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldloc    text
+        call     !0 code.Box<reflect.core.String>::zero()
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldloc    number
+        call     !0 code.Box<int>::zero()
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldnull
+        newobj   void code.Box<reflect.core.String?>::new(!0)
+        call     reflect.core.Class<?> code.Box<reflect.core.String?>::kind()
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldloc    number
+        call     reflect.core.Class<?> code.Box<int>::kind()
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldnull
+        newobj   void code.Box<reflect.core.String?>::new(!0)
+        call     reflect.core.Class<?> code.Box<reflect.core.String?>::arrays()
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldloc    number
+        call     reflect.core.Class<?> code.Box<int>::arrays()
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldloc    text
+        call     code.Box<code.Box<!0>> code.Box<reflect.core.String>::wrap()
+        getclass
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldloc    text
+        ldloc    text
+        call     boolean code.Box<reflect.core.String>::same(reflect.core.Object?)
+        call     static void code.App::show(boolean)
+        ldloc    text
+        ldnull
+        newobj   void code.Box<reflect.core.String?>::new(!0)
+        call     boolean code.Box<reflect.core.String>::same(reflect.core.Object?)
+        call     static void code.App::show(boolean)
+        ldc.i8   7
+        newobj   void code.Sub<long>::new(!0)
+        dup
+        call     !0 code.Box<long>::get()
+        call     static reflect.core.String reflect.core.String::valueOf(long)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        call     reflect.core.Class<?> code.Box<long>::kind()
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldloc    text
+        call     int code.Box<reflect.core.String>::size()
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldloc    text
+        call     !0 code.Box<reflect.core.String>::again()
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldloc    text
+        call     void code.Box<reflect.core.String>::catches()
+        ret
+    }
+    .method static void show(boolean value) {
+        ldarg    value
+        call     static reflect.core.String reflect.core.String::valueOf(boolean)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}

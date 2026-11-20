@@ -1,5 +1,7 @@
 package reflect.stage0.vm;
 
+import java.util.List;
+
 import reflect.stage0.bytecode.Flags;
 import reflect.stage0.bytecode.Instruction;
 import reflect.stage0.bytecode.Line;
@@ -179,7 +181,7 @@ final class RuntimeMethod {
     RuntimeType catchType(Vm vm, int index) {
         RuntimeType caught = catchTypes[index];
         if (caught == null) {
-            caught = vm.type(type.module(), regions[index].type());
+            caught = vm.type(type.module(), regions[index].type(), context());
             catchTypes[index] = caught;
         }
         return caught;
@@ -198,7 +200,7 @@ final class RuntimeMethod {
             values = new Object[body == null ? 0 : body.locals().size()];
             for (int i = 0; i < values.length; i++) {
                 TypeSig local = body.locals().get(i);
-                int storage = vm.storage(type.module(), local, null);
+                int storage = vm.storage(type.module(), local, context());
                 if (storage == Values.STRUCT) {
                     throw new Stop(name() + ": VM0 does not run locals of structs yet, such as "
                             + Spelling.name(local));
@@ -208,6 +210,15 @@ final class RuntimeMethod {
             zeros = values;
         }
         return values;
+    }
+
+    /**
+     * The type arguments that VAR n names in the code of the method (GEN-09, VM-17): those of the instantiation that the
+     * method belongs to, whose links are its dictionary, for an instance method, the code of a constructor included; or
+     * null for a static method, whose receiver class R VM0 does not record yet (README §7.10).
+     */
+    @Nullable List<RuntimeType.Closed> context() {
+        return isStatic() ? null : type.arguments();
     }
 
     /** What each instruction has resolved, or null before its first execution. */

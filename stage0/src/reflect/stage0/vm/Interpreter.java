@@ -133,7 +133,7 @@ final class Interpreter {
                     case Opcode.LDTYPE -> {
                         if (links[pc] == null) {
                             links[pc] = vm.classObject(vm.closed(method.type().module(),
-                                    ((Instruction.Type) instruction).type()), "ldtype");
+                                    ((Instruction.Type) instruction).type(), method.context()), "ldtype");
                         }
                         stack[sp++] = links[pc];
                     }
@@ -438,7 +438,7 @@ final class Interpreter {
                     case Opcode.CALL -> {
                         if (links[pc] == null) {
                             links[pc] = chained(method, vm.method(method.type().module(),
-                                    ((Instruction.Method) instruction).method()), instruction);
+                                    ((Instruction.Method) instruction).method(), method.context()), instruction);
                         }
                         RuntimeMethod callee = (RuntimeMethod) links[pc];
                         sp -= callee.arguments();
@@ -574,7 +574,8 @@ final class Interpreter {
                     // throws NegativeArraySizeException (BC-14).
                     case Opcode.NEWARR -> {
                         if (links[pc] == null) {
-                            links[pc] = vm.array(vm.element(method.type().module(), ((Instruction.Type) instruction).type()));
+                            links[pc] = vm.array(vm.element(method.type().module(), ((Instruction.Type) instruction).type(),
+                                    method.context()));
                         }
                         int length = i32(stack[sp - 1]);
                         if (length < 0) {
@@ -919,9 +920,9 @@ final class Interpreter {
             String mnemonic = Opcode.mnemonic(instruction.opcode());
             RuntimeType type = spec instanceof TypeSig.Primitive primitive ? vm.struct(primitive.code(), mnemonic + " "
                     + Spelling.type(primitive, module.name(), false))
-                    : spec instanceof TypeSig.ArrayOf array ? vm.array(vm.element(module, array.element()))
+                    : spec instanceof TypeSig.ArrayOf array ? vm.array(vm.element(module, array.element(), method.context()))
                     : spec instanceof TypeSig.Named named ? vm.type(module, named.type())
-                    : spec instanceof TypeSig.GenericInst instance ? vm.instance(module, instance, null)
+                    : spec instanceof TypeSig.GenericInst instance ? vm.instance(module, instance, method.context())
                     : vm.type(module, handle);
             if (type.isValueType() && instruction.opcode() == Opcode.CASTCLASS) {
                 throw new Fault(Fault.TYPE_LOAD_ERROR, "castclass names " + type.name() + ", which is a value type, to"
@@ -1040,7 +1041,8 @@ final class Interpreter {
     private static RuntimeField field(Vm vm, RuntimeMethod method, int pc, Instruction instruction, boolean statics) {
         Object[] links = method.links();
         if (links[pc] == null) {
-            RuntimeField field = vm.field(method.type().module(), ((Instruction.Field) instruction).field());
+            RuntimeField field = vm.field(method.type().module(), ((Instruction.Field) instruction).field(),
+                    method.context());
             if (field.isStatic() != statics) {
                 throw new Fault(Fault.TYPE_LOAD_ERROR, Opcode.mnemonic(instruction.opcode()) + " names the "
                         + (statics ? "instance" : "static") + " field " + field.name());
@@ -1069,7 +1071,8 @@ final class Interpreter {
     // checks for an enum of the field's module and VM0 for one of another module (Q109). Another field, or another
     // backing type, is a link error (Q101).
     private static Object constant(Vm vm, RuntimeMethod method, Instruction instruction) {
-        RuntimeField field = vm.field(method.type().module(), ((Instruction.Field) instruction).field());
+        RuntimeField field = vm.field(method.type().module(), ((Instruction.Field) instruction).field(),
+                method.context());
         Constant value = field.definition().constant();
         if (value == null) {
             throw new Fault(Fault.TYPE_LOAD_ERROR, "ldconst names " + field.name() + ", which is not const");
@@ -1120,7 +1123,7 @@ final class Interpreter {
     // The method that a callvirt names, linked at its first execution (VM-16): an instance method, or else a
     // link error (Q101).
     private static RuntimeMethod virtual(Vm vm, RuntimeMethod method, MethodHandle handle) {
-        RuntimeMethod target = vm.method(method.type().module(), handle);
+        RuntimeMethod target = vm.method(method.type().module(), handle, method.context());
         if (target.isStatic()) {
             throw new Fault(Fault.TYPE_LOAD_ERROR, "callvirt names " + target.signature() + ", which is static");
         }
@@ -1130,7 +1133,7 @@ final class Interpreter {
     // The constructor that a newobj names, linked at its first execution (VM-16): a constructor of a class
     // that is not abstract, or else a link error (Q101). Value types arrive in v0.0.7.
     private static RuntimeMethod constructor(Vm vm, RuntimeMethod method, int pc, MethodHandle handle) {
-        RuntimeMethod constructor = vm.method(method.type().module(), handle);
+        RuntimeMethod constructor = vm.method(method.type().module(), handle, method.context());
         if ((constructor.definition().flags() & Flags.METHOD_CONSTRUCTOR) == 0 || constructor.isStatic()) {
             throw new Fault(Fault.TYPE_LOAD_ERROR, "newobj names " + constructor.signature()
                     + ", which is not a constructor");

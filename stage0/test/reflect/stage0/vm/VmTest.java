@@ -1038,15 +1038,15 @@ public final class VmTest {
     }
 
     @Test
-    public static void typeParamsInCodeWaitForTheirStages() throws Exception {
-        // VM0 reads the type arguments of an instantiation in the signatures of its members, but its code names them in
-        // later stages (README §7.10); and a main class has no type parameters, since VM-12 runs main without type
-        // arguments (Q132).
+    public static void typeParamsInStaticCodeWaitForTheirStage() throws Exception {
+        // VM0 reads the type arguments of an instantiation in the signatures of its members and in its instance code, but
+        // its static code names them in a later stage (README §7.10); and a main class has no type parameters, since VM-12
+        // runs main without type arguments (Q132).
         String box = ".class public m.Box<T> {\n    .field public static int count\n"
                 + "    .method public static void read() {\n        ldsfld int m.Box<!0>::count\n        pop\n        ret\n"
                 + "    }\n    .method public static void local() {\n        .locals (!0 item)\n        ret\n    }\n"
                 + "    .method public static void main(reflect.core.String[] args) {\n        ret\n    }\n}\n";
-        String stop = "vm0: VM0 does not run type parameters in code yet, such as !0\n";
+        String stop = "vm0: VM0 does not run type parameters in static code yet, such as !0\n";
         assertEquals(new Run(2, null, "", stop), run(program("        call static void m.Box<int>::read()\n        ret\n", "")
                 + box));
         assertEquals(new Run(2, null, "", stop), run(program("        call static void m.Box<int>::local()\n        ret\n", "")
