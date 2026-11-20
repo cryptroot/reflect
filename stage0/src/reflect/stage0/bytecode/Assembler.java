@@ -64,6 +64,8 @@ public final class Assembler {
     private List<GenericParamDef> typeScope = new ArrayList<>();
     private List<GenericParamDef> methodScope = new ArrayList<>();
     private boolean declaring;
+    // Whether the text that resolves is the signature of a reference, where no name means a type parameter (Q131).
+    private boolean referencing;
 
     private Assembler(Parser parser, ModuleDef module, Token moduleName) {
         this.parser = parser;
@@ -1200,9 +1202,13 @@ public final class Assembler {
         return type;
     }
 
-    // The type in this position of a signature that a reference states, checked at its token (BC-03).
+    // The type in this position of a signature that a reference states, checked at its token (BC-03). It is the
+    // signature that the member declares, whose !n and !!n name the type parameters of the member's own type and
+    // method, so a name of a type parameter in scope would change its meaning there (Q131).
     private TypeSig reference(TypeSyntax syntax, int position) throws AssemblyException {
+        referencing = true;
         TypeSig type = resolve(syntax);
+        referencing = false;
         check(syntax.token(), Signatures.problem(type, position, ModuleWriter.REFERENCE, module.name()));
         return type;
     }
@@ -1215,6 +1221,10 @@ public final class Assembler {
         }
         if (syntax instanceof TypeSyntax.Named named) {
             TypeSig.@Nullable TypeVar variable = typeParam(named);
+            if (variable != null && referencing) {
+                throw Parser.error(Diagnostic.FORMAT, named.token(), "a reference states the signature that the member"
+                        + " declares, so it names type parameters by number (Q131)");
+            }
             return variable != null ? variable : named(named);
         }
         if (syntax instanceof TypeSyntax.TypeVar variable) {

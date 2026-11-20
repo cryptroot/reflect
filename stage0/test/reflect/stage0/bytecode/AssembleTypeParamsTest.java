@@ -215,6 +215,53 @@ public final class AssembleTypeParamsTest {
                 + " m.Box<reflect.core.String>::v()"), "24:52" + method + "v with this signature");
     }
 
+    @Test
+    public static void aReferenceNamesTheTypeParamsOfItsSignatureByNumber() throws Exception {
+        // The signature of a reference is the one that the member declares: in m.Pair<A, B>, !0 of m.Box<B>::item is
+        // the T of m.Box, and B would be !1, so a name of a type parameter in scope is an error there; the type that
+        // holds the member keeps the names, and T, which names no type parameter of m.Pair, is the type T (Q131).
+        String text = M
+                + ".class public T {\n"
+                + "}\n"
+                + ".class public m.Box<T> {\n"
+                + "    .field public !0 item\n"
+                + "    .field public [m]T plain\n"
+                + "    .method public abstract void set(!0 value) {\n"
+                + "    }\n"
+                + "    .method public abstract !0 get() {\n"
+                + "    }\n"
+                + "}\n"
+                + ".class public m.Pair<A, B> {\n"
+                + "    .field public m.Box<B> second\n"
+                + "    .method public B getSecond() {\n"
+                + "        ldarg 0\n"
+                + "        ldfld m.Box<!1> m.Pair<A, B>::second\n"
+                + "        dup\n"
+                + "        ldfld T m.Box<B>::plain\n"
+                + "        pop\n"
+                + "        dup\n"
+                + "        call !0 m.Box<B>::get()\n"
+                + "        pop\n"
+                + "        ldfld !0 m.Box<B>::item\n"
+                + "        ret\n"
+                + "    }\n"
+                + "}\n";
+        var described = new StringBuilder();
+        for (MemberRef ref : ModuleReader.read(assemble(text)).memberRefs()) {
+            TypeSig type = ref.signature() instanceof FieldSig field ? field.type() : ((MethodSig) ref.signature()).returnType();
+            described.append(ref.parent().qualifiedName()).append("::").append(ref.name()).append(' ')
+                    .append(Signatures.name(type)).append("; ");
+        }
+        assertEquals("m.Box<!1>::get !0; m.Box<!1>::item !0; m.Box<!1>::plain T; m.Pair<!0, !1>::second m.Box<!1>; ",
+                described.toString());
+        String message = ": RFA0301: a reference states the signature that the member declares, so it names type"
+                + " parameters by number (Q131)";
+        unassemblable(text.replace("ldfld !0 m.Box<B>::item", "ldfld B m.Box<B>::item"), "24:15" + message);
+        unassemblable(text.replace("ldfld m.Box<!1> m.Pair", "ldfld m.Box<B> m.Pair"), "17:21" + message);
+        unassemblable(text.replace("call !0 m.Box<B>::get()", "call B m.Box<B>::get()"), "22:14" + message);
+        unassemblable(text.replace("call !0 m.Box<B>::get()", "call m.Box<B>::set(B)"), "22:28" + message);
+    }
+
     private static TypeDef type(ModuleDef module, String name) {
         for (TypeDef type : module.types()) {
             if (type.qualifiedName().equals(name)) {

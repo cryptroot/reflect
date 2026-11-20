@@ -985,7 +985,7 @@ format 0.1 DEBUG or permit `breakpoint` in a serialized module.
 ## 8. Assembly syntax
 
 - **BC-08 [Proposed; references, regions, module scopes, `@` and declared rows Decided, Q69, Q71,
-  Q76, Q78, Q80, Q81, Q82, Q99]** `.rfla` maps one-to-one to the binary, so `rfld` then `rfla`
+  Q76, Q78, Q80, Q81, Q82, Q99, Q131]** `.rfla` maps one-to-one to the binary, so `rfld` then `rfla`
   reproduces a module byte for byte (ex §12.2). Directives: `.module name version`, `.main`,
   `.requires`, `.exports`, `.opens`, `.unsafe`, `.source`, `.class`, `.field`, `.method`, `.property`,
   `.event`, `.override`, `.annotation`, `.locals`, `.maxstack`, `.try`, `.catch`, `.finally`, `.line`,
@@ -1121,7 +1121,11 @@ HexDigits    = HexDigit+ ;
   follows its enclosing type after `/` (GEN-12).
 - A name alone, without `valuetype`, brackets, a namespace or type arguments, resolves to a type
   parameter in scope before a type: one of the method whose text it stands in, then one of its type.
-  A nested type has type parameters of its own only. A primitive keyword means its struct (Q52).
+  A nested type has type parameters of its own only. A primitive keyword means its struct (Q52). The
+  signature of a `FieldRef` or a `MethodRef`, its field type, return type and parameter types, is the
+  one that the member declares, whose `!n` and `!!n` name the type parameters of the member's own
+  type and method, so the name of a type parameter in scope is an error there; the type that holds
+  the member keeps the names (Q131).
   `valuetype` marks a value type (Q69).
 - `TypeParams` declare the type parameters of a `.class` or a `.method` in order, so `!n` and
   `!!n` name them by position. After `extends`, `class` or `struct` gives the kind and comes
