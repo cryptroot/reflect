@@ -27,8 +27,10 @@ VM guarantees.
 - **VM-13 [Proposed; failures Decided, Q112]** Loading is lazy: a module's tables are mapped
   read-only and read in place, since rows have fixed widths (BC-11); a type is loaded when first
   named by executing code, reflection or another type's layout. Loading a type checks its
-  constraints: a base class that is neither `final` nor a record and interfaces that are interfaces
-  (Q96), and `sealed` and `permits` (DAT-06, Q95); it computes its layout (§3) and builds its
+  constraints: one type argument per type parameter, so a use never names a generic type without
+  type arguments (BC-03, Q120), a base class that is neither `final` nor a record and interfaces
+  that are interfaces (Q96), and `sealed` and `permits` (DAT-06, Q95); it computes its layout (§3),
+  where the fields of an instantiation keep the values of its type arguments, and builds its
   dispatch tables (§5), checking each `Override` row and that each override's return type converts
   to that of the method it replaces (BC-12). A value type whose `mutating` method fills the slot of
   a `mutating` interface member is marked box-mutable (DAT-09). A failure throws `TypeLoadError` at

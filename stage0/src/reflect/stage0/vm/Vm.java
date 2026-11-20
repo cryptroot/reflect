@@ -4,7 +4,6 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -60,7 +59,7 @@ public final class Vm {
 
     private final PrintStream out;
     private final PrintStream err;
-    private final Map<TypeDef, RuntimeType> types = new IdentityHashMap<>();
+    private final Map<Instantiation, RuntimeType> types = new HashMap<>();
     private final Map<RuntimeType.Closed, RuntimeType> arrays = new HashMap<>();
     private final Map<String, String> literals = new HashMap<>();
     // One slot for each one-byte opcode, then one for each two-byte opcode.
@@ -172,6 +171,10 @@ public final class Vm {
             throw new Stop(mainClass == null ? "the module " + module.name() + " names no main class; name one with"
                     + " .main or --main" : "the module " + module.name() + " defines no type " + mainClass);
         }
+        if (!type.typeParams().isEmpty()) {
+            throw new Stop("the main class " + type.qualifiedName() + " has type parameters, but VM-12 runs main without"
+                    + " type arguments (Q132)");
+        }
         String wanted = type.qualifiedName() + "::main([reflect.core]reflect.core.String[])";
         MethodDef found = null;
         for (MethodDef method : type.methods()) {
@@ -192,17 +195,29 @@ public final class Vm {
         return type(module, type).method(found);
     }
 
-    /**
-     * The run-time type of a type of the module, which loads at its first use, after its base class, and
-     * then builds its vtable (VM-13). A type whose load fails is not kept, so each later use loads it again and
-     * fails again, as each later resolution fails on the JVM (JVMS §5.4.3); nor is a subtype that its checks load.
-     */
+    /** The run-time type of a type of the module that has no type parameters. */
     RuntimeType type(RuntimeModule module, TypeDef definition) {
-        RuntimeType type = types.get(definition);
+        return type(module, definition, List.of());
+    }
+
+    /**
+     * The run-time type of a type of the module with these type arguments, one per type parameter, which loads at its
+     * first use, after its base class, and then builds its vtable (VM-13). Each instantiation is a run-time type of its
+     * own, with its own statics and initialization (GEN-02, VM-03, VM-07). A type whose load fails is not kept, so each
+     * later use loads it again and fails again, as each later resolution fails on the JVM (JVMS §5.4.3); nor is a
+     * subtype that its checks load.
+     */
+    RuntimeType type(RuntimeModule module, TypeDef definition, List<RuntimeType.Closed> arguments) {
+        var key = new Instantiation(definition, arguments);
+        RuntimeType type = types.get(key);
         if (type == null) {
+            String problem = arity(definition, arguments);
+            if (problem != null) {
+                throw new Fault(Fault.TYPE_LOAD_ERROR, problem);
+            }
             load(module, definition);
-            type = new RuntimeType(this, module, definition, base(module, definition));
-            types.put(definition, type);
+            type = new RuntimeType(this, module, definition, arguments, base(module, definition, arguments));
+            types.put(key, type);
             try {
                 type.link(this);
             } catch (Fault e) {
@@ -214,15 +229,33 @@ public final class Vm {
         return type;
     }
 
+    // Why the type arguments do not fit the type parameters of the definition, or null (BC-03): the reader checks those
+    // of a type of the module, and VM0 those of another module, whose row of a generic type names no instantiation
+    // (Q120).
+    private static @Nullable String arity(TypeDef definition, List<RuntimeType.Closed> arguments) {
+        int count = definition.typeParams().size();
+        if (arguments.size() == count) {
+            return null;
+        }
+        String name = definition.qualifiedName();
+        if (arguments.isEmpty()) {
+            return name + " has type parameters, so only an instantiation names it (Q120)";
+        }
+        String given = RuntimeType.name(definition, arguments);
+        return count == 0 ? given + " instantiates " + name + ", which has no type parameters (BC-03)"
+                : given + " gives " + name + " " + arguments.size() + " type arguments, but it has " + count
+                + " type parameters (BC-03)";
+    }
+
     // The base class (Q96): the type that the base names, or reflect.core.Object for a class or a class
     // record with base 0. reflect.core.Object, an interface, an annotation type and a value type have none.
     // The base is a class that is not final and not a record; the reader checks a base of the module, and
-    // the load one of another module.
-    private @Nullable RuntimeType base(RuntimeModule module, TypeDef definition) {
+    // the load one of another module. The base of an instantiation names its type arguments as VAR (BC-03).
+    private @Nullable RuntimeType base(RuntimeModule module, TypeDef definition, List<RuntimeType.Closed> arguments) {
         TypeHandle handle = definition.base();
         boolean isClass = definition.kind() == Flags.KIND_CLASS || definition.kind() == Flags.KIND_RECORD;
         boolean isObject = module.name().equals(CORE) && definition.qualifiedName().equals(CORE + ".Object");
-        RuntimeType base = handle != null ? type(module, handle) : isClass && !isObject
+        RuntimeType base = handle != null ? type(module, handle, arguments) : isClass && !isObject
                 ? core("Object", definition.qualifiedName()) : null;
         if (base != null) {
             int kind = base.definition().kind();
@@ -451,42 +484,88 @@ public final class Vm {
     }
 
     /**
-     * The element type that the token of a newarr of the module names (Q106): a primitive, a class, an interface or
-     * an enum, an array type, or the nullable form of a class, an interface or an array type (NUL-01).
+     * The element type that the token of a newarr of the module names (Q106): a primitive, a class, an interface, an
+     * enum, an instantiation or an array type, or the nullable form of a class, an interface, an instantiation or an
+     * array type (NUL-01).
      */
     RuntimeType.Closed element(RuntimeModule from, TypeHandle handle) {
-        return handle instanceof TypeSpec spec ? element(from, spec.type()) : element(from, handle, false);
+        return element(handle instanceof TypeSpec spec ? closed(from, spec.type(), null)
+                : closed(type(from, handle)));
     }
 
     /** The element type of arrays of a type that a signature of the module holds (Q106). */
     RuntimeType.Closed element(RuntimeModule from, TypeSig type) {
-        boolean nullable = type instanceof TypeSig.NullableRef;
-        TypeSig inner = type instanceof TypeSig.NullableRef wrapped ? wrapped.type() : type;
-        return switch (inner) {
+        return element(closed(from, type, null));
+    }
+
+    // The element type of arrays of a closed type; the arrays of an enum take the storage kind of its backing type
+    // (Q106, Q107), and arrays of structs wait for v0.4.
+    private static RuntimeType.Closed element(RuntimeType.Closed type) {
+        if (type.storage() == Values.STRUCT) {
+            throw new Stop("VM0 does not run arrays of structs yet, such as " + type.name());
+        }
+        return type;
+    }
+
+    /**
+     * The closed type that a signature of the module holds, where VAR n names the type argument n of the context (BC-03):
+     * the type arguments of a run-time type, whose signatures VM0 reads, or null in code, where VM0 does not run type
+     * parameters yet. Pointers, references, wildcards and intersections wait for their stages.
+     */
+    RuntimeType.Closed closed(RuntimeModule from, TypeSig type, @Nullable List<RuntimeType.Closed> context) {
+        return switch (type) {
             case TypeSig.Primitive primitive -> new RuntimeType.Closed(primitive.code(), null, false);
-            case TypeSig.Named named -> element(from, named.type(), nullable);
-            case TypeSig.ArrayOf array -> new RuntimeType.Closed(0, array(element(from, array.element())), nullable);
-            default -> throw new Stop("VM0 does not run arrays of " + Spelling.name(type) + " yet");
+            case TypeSig.Named named -> closed(type(from, named.type(), context));
+            case TypeSig.GenericInst instance -> closed(instance(from, instance, context));
+            case TypeSig.TypeVar variable -> argument(variable, context);
+            case TypeSig.NullableRef nullable -> nullable(closed(from, nullable.type(), context));
+            case TypeSig.ArrayOf array -> new RuntimeType.Closed(0, array(element(closed(from, array.element(), context))),
+                    false);
+            default -> throw new Stop("VM0 does not run " + Spelling.name(type) + " yet");
         };
     }
 
-    // The element type of a class, an interface or an enum that an element type names; the arrays of an enum take the
-    // storage kind of its backing type (Q106, Q107), and arrays of structs wait for v0.4.
-    private RuntimeType.Closed element(RuntimeModule from, TypeHandle handle, boolean nullable) {
-        RuntimeType type = type(from, handle);
-        if (type.isValueType() && type.backing() == 0) {
-            throw new Stop("VM0 does not run arrays of structs yet, such as " + type.name());
+    // The closed type of a run-time type, with the storage kind of its values: that of the backing type of an enum
+    // (Q107), Values.STRUCT for a struct, and 0 for a reference.
+    private static RuntimeType.Closed closed(RuntimeType type) {
+        int storage = !type.isValueType() ? 0 : type.backing() != 0 ? type.backing() : Values.STRUCT;
+        return new RuntimeType.Closed(storage, type, false);
+    }
+
+    // The type argument that VAR n names in the context (BC-03). VM0 does not run type parameters in code, nor those
+    // of methods, yet.
+    private static RuntimeType.Closed argument(TypeSig.TypeVar variable, @Nullable List<RuntimeType.Closed> context) {
+        if (variable.method() || context == null) {
+            throw new Stop("VM0 does not run type parameters " + (variable.method() ? "of methods" : "in code") + " yet,"
+                    + " such as " + Spelling.name(variable));
         }
-        return new RuntimeType.Closed(type.backing(), type, nullable);
+        return context.get(variable.index());
+    }
+
+    // The nullable form of a closed type (NUL-01), which a nullable type is already. The nullable form of a value type,
+    // which a type argument gives to T?, waits for the nullable wrapper.
+    private static RuntimeType.Closed nullable(RuntimeType.Closed type) {
+        RuntimeType named = type.type();
+        if (named == null || named.isValueType()) {
+            throw new Stop("VM0 does not run the nullable form of a value type yet, such as " + type.name() + "?");
+        }
+        return new RuntimeType.Closed(0, named, true);
     }
 
     /**
      * How a field or a local of a type that a signature of the module holds keeps its values (BC-04, Q107): the
      * signature code of a primitive, or of the backing type of an enum (DAT-05), 0 for a reference, or Values.STRUCT
      * for a struct, which VM0 does not run before v0.4. VM0 reads the TypeDef row of an enum without loading it,
-     * since an enum lists fields of its own type.
+     * since an enum lists fields of its own type. VAR n keeps the values of the type argument n of the context, as
+     * closed gives it.
      */
-    int storage(RuntimeModule from, TypeSig type) {
+    int storage(RuntimeModule from, TypeSig type, @Nullable List<RuntimeType.Closed> context) {
+        if (type instanceof TypeSig.TypeVar variable) {
+            return argument(variable, context).storage();
+        }
+        if (type instanceof TypeSig.NullableRef nullable && nullable.type() instanceof TypeSig.TypeVar variable) {
+            return nullable(argument(variable, context)).storage();
+        }
         if (type instanceof TypeSig.Primitive primitive) {
             return primitive.code();
         }
@@ -538,20 +617,47 @@ public final class Vm {
                 + Spelling.field(parent.name(), ref.name(), type, from.name(), false));
     }
 
-    /**
-     * The run-time type that a type token or a signature of the module names. Until their stages, VM0 runs a
-     * TypeSpec only as the nullable form that a type test names (Q99).
-     */
+    /** The run-time type that a type token or a signature of the module names in code (README §7.10). */
     RuntimeType type(RuntimeModule from, TypeHandle handle) {
+        return type(from, handle, null);
+    }
+
+    /**
+     * The run-time type that a type token or a signature of the module names, where VAR n names the type argument n of
+     * the context, which closed takes: a class, an interface or a value type, or an instantiation (GEN-02). Until their
+     * stages, VM0 runs the other TypeSpec rows only as the nullable forms and the array types that type tests and newarr
+     * name (Q99, Q106).
+     */
+    RuntimeType type(RuntimeModule from, TypeHandle handle, @Nullable List<RuntimeType.Closed> context) {
         if (handle instanceof TypeDef definition) {
             return type(from, definition);
         }
         if (handle instanceof TypeSpec spec) {
+            if (spec.type() instanceof TypeSig.GenericInst instance) {
+                return instance(from, instance, context);
+            }
             throw new Stop("VM0 does not run the type " + spec.qualifiedName() + " yet");
         }
         TypeRef ref = (TypeRef) handle;
         RuntimeModule module = definer(from, ref);
         return type(module, definition(module, ref));
+    }
+
+    /**
+     * The run-time type of an instantiation that a signature of the module holds (GEN-02): the generic type with the
+     * closed type of each type argument, in the context that closed takes.
+     */
+    RuntimeType instance(RuntimeModule from, TypeSig.GenericInst instance, @Nullable List<RuntimeType.Closed> context) {
+        var arguments = new ArrayList<RuntimeType.Closed>();
+        for (TypeSig argument : instance.arguments()) {
+            arguments.add(closed(from, argument, context));
+        }
+        TypeHandle generic = instance.type().type();
+        if (generic instanceof TypeRef ref) {
+            RuntimeModule module = definer(from, ref);
+            return type(module, definition(module, ref), arguments);
+        }
+        return type(from, (TypeDef) generic, arguments);
     }
 
     // The module that defines the type of a TypeRef row of the module: one that the module requires (MOD-03).
@@ -579,13 +685,21 @@ public final class Vm {
         return definition;
     }
 
-    /** The run-time method that a method token of the module names: a Method row, or a MemberRef (Q69). */
+    /** The run-time method that a method token of the module names in code: a Method row, or a MemberRef (Q69). */
     RuntimeMethod method(RuntimeModule from, MethodHandle handle) {
+        return method(from, handle, null);
+    }
+
+    /**
+     * The run-time method that a method token of the module names, where the parent of a MemberRef names VAR n as the
+     * type argument n of the context: a method of the instantiation, by the signature that its definition holds (Q120).
+     */
+    RuntimeMethod method(RuntimeModule from, MethodHandle handle, @Nullable List<RuntimeType.Closed> context) {
         if (handle instanceof MethodDef definition) {
             return type(from, from.owner(definition)).method(definition);
         }
         MemberRef ref = (MemberRef) handle;
-        RuntimeType parent = type(from, ref.parent());
+        RuntimeType parent = type(from, ref.parent(), context);
         MethodSig signature = (MethodSig) ref.signature();
         String wanted = Spelling.method(parent.name(), ref.name(), signature, from.name(), true);
         for (MethodDef definition : parent.definition().methods()) {
@@ -648,6 +762,11 @@ public final class Vm {
         PrintStream stream = fd == 1 ? out : err;
         stream.writeBytes(bytes);
         stream.flush();
+    }
+
+    // The key of a run-time type: its definition and its type arguments, none for a type without type parameters, so two
+    // instantiations that differ in the nullability of an argument are two run-time types (GEN-02, VM-03).
+    private record Instantiation(TypeDef definition, List<RuntimeType.Closed> arguments) {
     }
 
     // Loading checks a type (VM-13): each native belongs to a trusted module and has a Java method (LIB-03,

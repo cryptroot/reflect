@@ -10,6 +10,7 @@ import reflect.stage0.bytecode.FieldDef;
 import reflect.stage0.bytecode.Flags;
 import reflect.stage0.bytecode.MethodDef;
 import reflect.stage0.bytecode.MethodHandle;
+import reflect.stage0.bytecode.MethodSig;
 import reflect.stage0.bytecode.SigCode;
 import reflect.stage0.bytecode.TypeDef;
 import reflect.stage0.bytecode.TypeHandle;
@@ -17,15 +18,17 @@ import reflect.stage0.bytecode.TypeSig;
 import reflect.stage0.lib.Nullable;
 
 /**
- * A run-time type (VM-03): a type of a module that VM0 has loaded at its first use (VM-13), with its
- * base class (Q96) and its interfaces, the slots of its instance fields, those of the base class first
- * (VM-02), its vtable and interface table (VM-04), the storage of its static fields, the state of its
- * initialization (VM-07), and the methods and fields that VM0 has linked. An array type is one too, by its
- * element type, with the base class reflect.core.Array (Q106).
+ * A run-time type (VM-03): a type of a module that VM0 has loaded at its first use (VM-13), with its type
+ * arguments when it is an instantiation, which is a run-time type of its own (GEN-02), its base class (Q96)
+ * and its interfaces, the slots of its instance fields, those of the base class first (VM-02), its vtable and
+ * interface table (VM-04), the storage of its static fields, the state of its initialization (VM-07), and the
+ * methods and fields that VM0 has linked. An array type is one too, by its element type, with the base class
+ * reflect.core.Array (Q106).
  */
 final class RuntimeType {
     private final RuntimeModule module;
     private final @Nullable TypeDef definition;
+    private final List<Closed> arguments;
     private final @Nullable Closed element;
     private final String name;
     private final @Nullable RuntimeType base;
@@ -44,11 +47,16 @@ final class RuntimeType {
     // The cause of a failed initialization (Q119), or null.
     private @Nullable Instance failure;
 
-    RuntimeType(Vm vm, RuntimeModule module, TypeDef definition, @Nullable RuntimeType base) {
+    /**
+     * The run-time type of a type of the module with these type arguments, one per type parameter, which its fields
+     * name as VAR (BC-03), so each instantiation keeps the values of its fields in the storage of its own arguments.
+     */
+    RuntimeType(Vm vm, RuntimeModule module, TypeDef definition, List<Closed> arguments, @Nullable RuntimeType base) {
         this.module = module;
         this.definition = definition;
+        this.arguments = List.copyOf(arguments);
         element = null;
-        name = definition.qualifiedName();
+        name = name(definition, arguments);
         this.base = base;
         int inherited = base == null ? 0 : base.zeros.length;
         int own = 0;
@@ -68,7 +76,7 @@ final class RuntimeType {
         int slot = inherited;
         int index = 0;
         for (FieldDef field : definition.fields()) {
-            int storage = vm.storage(module, field.type());
+            int storage = vm.storage(module, field.type(), arguments);
             if (storage == Values.STRUCT) {
                 throw new Stop(name() + "::" + field.name() + ": VM0 does not run fields of structs yet, such as "
                         + Spelling.name(field.type()));
@@ -100,6 +108,7 @@ final class RuntimeType {
     RuntimeType(RuntimeType array, Closed element) {
         module = array.module;
         definition = null;
+        arguments = List.of();
         this.element = element;
         name = element.name() + "[]";
         base = array;
@@ -120,9 +129,29 @@ final class RuntimeType {
         return definition;
     }
 
-    /** The name of the type as GEN-12 spells it, such as demo.zoo.Dog or reflect.core.Int32[]. */
+    /**
+     * The name of the type as GEN-12 spells it, such as demo.zoo.Dog, demo.Box<reflect.core.String?> or
+     * reflect.core.Int32[].
+     */
     String name() {
         return name;
+    }
+
+    /** The name of an instantiation as GEN-12 spells it: the definition, then its type arguments in angle brackets. */
+    static String name(TypeDef definition, List<Closed> arguments) {
+        if (arguments.isEmpty()) {
+            return definition.qualifiedName();
+        }
+        var names = new ArrayList<String>();
+        for (Closed argument : arguments) {
+            names.add(argument.name());
+        }
+        return definition.qualifiedName() + "<" + String.join(", ", names) + ">";
+    }
+
+    /** The type arguments of an instantiation, which VAR n names in the signatures of its definition (BC-03), or none. */
+    List<Closed> arguments() {
+        return arguments;
     }
 
     /** The base class, or null for reflect.core.Object, an interface and a value type (Q96). */
@@ -245,11 +274,12 @@ final class RuntimeType {
      * then for each VIRTUAL or ABSTRACT instance method, in row order, the slot of each method of a base class
      * that an Override row of the method names, or else a new slot. A row may name an override, whose slot is
      * the one that it fills. Loading checks each row of the type's methods (BC-12), the return types once the
-     * vtable stands, since they may load other types. Value types arrive in v0.0.7.
+     * vtable stands, since they may load other types. Value types arrive in v0.0.7. The interfaces and the rows of an
+     * instantiation name its type arguments as VAR (BC-03).
      */
     void link(Vm vm) {
         for (TypeHandle implemented : definition.interfaces()) {
-            RuntimeType type = vm.type(module, implemented);
+            RuntimeType type = vm.type(module, implemented, arguments);
             // The reader checks an interface of the module, and this one of another module (Q96).
             if (!type.isInterface()) {
                 throw new Fault(Fault.TYPE_LOAD_ERROR, name() + " implements " + type.name() + ", which is not an"
@@ -266,7 +296,7 @@ final class RuntimeType {
         for (MethodDef definition : definition.methods()) {
             RuntimeMethod method = method(definition);
             for (MethodHandle overridden : definition.overrides()) {
-                RuntimeMethod replaced = overridable(method, vm.method(module, overridden));
+                RuntimeMethod replaced = overridable(vm, method, vm.method(module, overridden, arguments));
                 int slot = replaced.slot();
                 if (!isClass || slot < 0) {
                     rows.add(new RuntimeMethod[] {method, replaced});
@@ -286,8 +316,13 @@ final class RuntimeType {
         }
         vtable = slots.toArray(new RuntimeMethod[0]);
         for (RuntimeMethod[] row : rows) {
-            if (!converts(vm, row[0].definition().signature().returnType(), module,
-                    row[1].definition().signature().returnType(), row[1].type().module())) {
+            RuntimeType replaced = row[1].type();
+            TypeSig from = row[0].definition().signature().returnType();
+            TypeSig to = row[1].definition().signature().returnType();
+            boolean converts = parameterized(from) || parameterized(to)
+                    ? converts(vm.closed(module, from, arguments), vm.closed(replaced.module(), to, replaced.arguments()))
+                    : converts(vm, from, module, to, replaced.module());
+            if (!converts) {
                 throw new Fault(Fault.TYPE_LOAD_ERROR, "the return type of " + row[0].signature() + " does not convert"
                         + " to that of " + row[1].signature() + " (BC-12)");
             }
@@ -297,21 +332,43 @@ final class RuntimeType {
     // The method that an Override row of the method names (BC-12, Q97): a method of a supertype with a slot, a
     // VIRTUAL or ABSTRACT instance method, which is not FINAL and takes the parameter types of the override
     // (MEM-02). Another one is a TypeLoadError at the load.
-    private RuntimeMethod overridable(RuntimeMethod method, RuntimeMethod replaced) {
+    private RuntimeMethod overridable(Vm vm, RuntimeMethod method, RuntimeMethod replaced) {
         String problem = !isSubtypeOf(replaced.type()) ? ", but " + replaced.type().name() + " is no supertype of "
                 + name() + " (BC-12)"
                 : !replaced.hasSlot() ? ", which is not a virtual or abstract instance method (BC-12)"
                 : (replaced.definition().flags() & Flags.METHOD_FINAL) != 0 ? ", which is final (MEM-02)"
-                : !method.parameters().equals(replaced.parameters()) ? ", whose parameter types differ (MEM-02)" : null;
+                : !sameParameters(vm, method, replaced) ? ", whose parameter types differ (MEM-02)" : null;
         if (problem != null) {
             throw new Fault(Fault.TYPE_LOAD_ERROR, method.signature() + " overrides " + replaced.signature() + problem);
         }
         return replaced;
     }
 
+    // Whether the methods take the same parameter types (MEM-02): the types with their modules, as the signatures spell
+    // them, or the closed types when a signature names a type parameter, whose type argument stands there (BC-03).
+    private static boolean sameParameters(Vm vm, RuntimeMethod method, RuntimeMethod other) {
+        MethodSig mine = method.definition().signature();
+        MethodSig theirs = other.definition().signature();
+        if (!parameterized(mine.params()) && !parameterized(theirs.params())) {
+            return method.parameters().equals(other.parameters());
+        }
+        int variadic = SigCode.METHOD_VARIADIC;
+        if (mine.params().size() != theirs.params().size() || (mine.flags() & variadic) != (theirs.flags() & variadic)) {
+            return false;
+        }
+        for (int i = 0; i < mine.params().size(); i++) {
+            if (!vm.closed(method.type().module, mine.params().get(i), method.type().arguments).equals(
+                    vm.closed(other.type().module, theirs.params().get(i), other.type().arguments))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     // Whether a value of the type from, which a signature of the module source holds, converts without a bridge to
     // the type to of the module target (BC-12, MEM-02): it is that type, or a reference subtype of it (TYP-02), where
-    // a type converts to the nullable form of its supertypes, and every reference type to reflect.core.Object.
+    // a type converts to the nullable form of its supertypes, and every reference type to reflect.core.Object. VM0
+    // loads only the types whose subtyping it needs.
     private static boolean converts(Vm vm, TypeSig from, RuntimeModule source, TypeSig to, RuntimeModule target) {
         if (Spelling.type(from, source.name(), true).equals(Spelling.type(to, target.name(), true))) {
             return true;
@@ -335,6 +392,45 @@ final class RuntimeType {
         return type instanceof TypeSig.Named named && !named.valueType()
                 || type instanceof TypeSig.GenericInst instance && !instance.type().valueType()
                 || type instanceof TypeSig.ArrayOf || type instanceof TypeSig.Intersection;
+    }
+
+    // Whether a type names a type parameter, at any depth, so that only the type arguments of a run-time type close it.
+    private static boolean parameterized(TypeSig type) {
+        return switch (type) {
+            case TypeSig.TypeVar variable -> true;
+            case TypeSig.GenericInst instance -> parameterized(instance.arguments());
+            case TypeSig.NullableRef nullable -> parameterized(nullable.type());
+            case TypeSig.ArrayOf array -> parameterized(array.element());
+            case TypeSig.PointerTo pointer -> parameterized(pointer.element());
+            case TypeSig.ByRef reference -> parameterized(reference.type());
+            case TypeSig.Wildcard wildcard -> wildcard.bound() != null && parameterized(wildcard.bound());
+            case TypeSig.Intersection intersection -> parameterized(intersection.components());
+            case TypeSig.Primitive primitive -> false;
+            case TypeSig.Named named -> false;
+        };
+    }
+
+    private static boolean parameterized(reflect.stage0.lib.List<TypeSig> types) {
+        for (TypeSig type : types) {
+            if (parameterized(type)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Whether a value of the closed type from converts without a bridge to the closed type to (BC-12, MEM-02), by the
+    // rules of the other converts, where a type argument stands for its type parameter.
+    private static boolean converts(Closed from, Closed to) {
+        if (from.equals(to)) {
+            return true;
+        }
+        RuntimeType source = from.type();
+        RuntimeType target = to.type();
+        if (source == null || target == null || source.isValueType() || from.nullable() && !to.nullable()) {
+            return false;
+        }
+        return Vm.isObject(target) || source.isSubtypeOf(target);
     }
 
     // A direct supertype that is SEALED, the base type or an interface, belongs to the module of the type, which is
@@ -402,7 +498,7 @@ final class RuntimeType {
                     continue;
                 }
                 for (MethodHandle overridden : definition.overrides()) {
-                    if (vm.method(type.module, overridden).overrides(vm, method)) {
+                    if (vm.method(type.module, overridden, type.arguments).overrides(vm, method)) {
                         return vtable[candidate.slot()];
                     }
                 }
@@ -472,11 +568,12 @@ final class RuntimeType {
     }
 
     /**
-     * A closed type, which names no type parameter, as the element type of an array type is (Q106): a primitive, or a
-     * run-time type and whether the type is its nullable form (NUL-01), with the signature code of the primitive whose
-     * storage kind its values take: the primitive itself, the backing type of an enum (Q107), or 0 for references.
-     * Closed types are equal when they are one primitive, or one run-time type with one nullability, so each array
-     * type has one run-time type.
+     * A closed type, which names no type parameter, as the element type of an array type (Q106) and a type argument of
+     * an instantiation (GEN-02) are: a primitive, or a run-time type and whether the type is its nullable form (NUL-01),
+     * with the signature code of the primitive whose storage kind its values take: the primitive itself, the backing
+     * type of an enum (Q107), Values.STRUCT for a struct, or 0 for references. Closed types are equal when they are one
+     * primitive, or one run-time type with one nullability, so each array type and each instantiation has one run-time
+     * type.
      */
     record Closed(int storage, @Nullable RuntimeType type, boolean nullable) {
         /** The type as GEN-12 spells it. */

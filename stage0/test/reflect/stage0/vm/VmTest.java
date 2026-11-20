@@ -477,12 +477,11 @@ public final class VmTest {
 
     @Test
     public static void typeTestsOfOtherTypesWaitForTheirStages() throws Exception {
-        // VM0 tests classes, interfaces and array types, and their nullable forms; the other types arrive in later
-        // stages (Q99, Q106).
-        assertEquals(new Run(2, null, "", "vm0: VM0 does not run the type reflect.core.Object<reflect.core.Int32> yet\n"),
-                run(program("        ldnull\n        castclass reflect.core.Object<int>\n        pop\n        ret\n", "")));
-        assertEquals(new Run(2, null, "", "vm0: VM0 does not run the type reflect.core.Object<reflect.core.Int32>? yet\n"),
-                run(program("        ldnull\n        instanceof reflect.core.Object<int>?\n        pop\n        ret\n", "")));
+        // VM0 tests classes, interfaces, instantiations and array types, and their nullable forms; the other types, type
+        // parameters among them, arrive in later stages (Q99, Q106, Q124).
+        assertEquals(new Run(2, null, "", "vm0: VM0 does not run the type !0 yet\n"), run(program("        call static void"
+                + " m.Box<int>::test()\n        ret\n", "") + ".class public m.Box<T> {\n    .method public static void test() {\n"
+                + "        ldnull\n        instanceof !0\n        pop\n        ret\n    }\n}\n"));
         assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 1: VM0 does not run type tests of structs yet,"
                 + " such as m.P\n"), run(program("        ldnull\n        instanceof m.P\n        pop\n        ret\n", "")
                 + ".class public struct m.P {\n}\n"));
@@ -548,13 +547,10 @@ public final class VmTest {
         assertEquals(new Run(2, null, "", invalid.formatted(4, "a number stands where a reference does")),
                 run(program("        ldc.i4 1\n        newarr reflect.core.Object?\n        ldc.i4 0\n        ldc.i4 7\n"
                 + "        stelem.ref\n        ret\n", "")));
-        // Until their stages, VM0 does not run arrays of structs and of instantiations.
+        // Until v0.4, VM0 does not run arrays of structs.
         assertEquals(new Run(2, null, "", "vm0: VM0 does not run arrays of structs yet, such as m.P\n"),
                 run(program("        ldc.i4 1\n        newarr m.P\n        pop\n        ret\n", "")
                 + ".class public struct m.P {\n}\n"));
-        assertEquals(new Run(2, null, "", "vm0: VM0 does not run arrays of reflect.core.Object<reflect.core.Int32>?"
-                + " yet\n"), run(program("        ldc.i4 1\n        newarr reflect.core.Object<int>?[]\n        pop\n"
-                + "        ret\n", "")));
     }
 
     @Test
@@ -952,6 +948,98 @@ public final class VmTest {
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", widens.formatted(TYPE_LOAD_ERROR, "reflect.core.Object m.B::self()",
                 "m.I m.I::self()")), run(program(load, "") + face + type("m.B implements m.I", "    .method public virtual"
                 + " reflect.core.Object self() {\n        .override m.I m.I::self()\n" + none)));
+    }
+
+    @Test
+    public static void anInstantiationNamesItsTypeArgumentsInItsSupertypesAndOverrides() throws Exception {
+        // VAR n of the base type, an interface and an Override row of an instantiation is its type argument n (BC-03), so
+        // the checks of the load meet the instantiations, and an override of a method of an instantiation keeps its
+        // parameter types and narrows its return type as the type arguments give them (BC-12, MEM-02, Q96).
+        String box = ".class public abstract m.Box<T> {\n    .method public virtual abstract !0 get() {\n    }\n"
+                + "    .method public virtual abstract void set(!0 item) {\n    }\n}\n.class public final m.Fin<T> {\n}\n"
+                + ".class public interface m.I {\n}\n.class public enum m.E : int {\n}\n";
+        String load = "        ldnull\n        instanceof m.Sub%s\n        pop\n        ret\n";
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": m.Sub extends m.Fin<reflect.core.Int32>, which is"
+                + " final (Q96)\n"), run(program(load.formatted("<int>"), "") + box
+                + ".class public m.Sub<X> extends m.Fin<X> {\n}\n"));
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": m.Sub<reflect.core.Int32> implements"
+                + " m.Fin<reflect.core.Int32>, which is not an interface (Q96)\n"), run(program(load.formatted("<int>"), "")
+                + box + ".class public m.Sub<X> implements m.Fin<X> {\n}\n"));
+        assertEquals(new Run(0, null, "", ""), run(program(load.formatted("<reflect.core.String>"), "") + box
+                + ".class public abstract m.Sub<X> extends m.Box<X> {\n    .method public virtual abstract !0 get() {\n"
+                + "        .override !0 m.Box<!0>::get()\n    }\n}\n"));
+        String sub = ".class public abstract m.Sub extends m.Box<%s> {\n    .method public virtual abstract %s {\n"
+                + "        .override %s\n    }\n}\n";
+        String plain = load.formatted("");
+        assertEquals(new Run(0, null, "", ""), run(program(plain, "") + box + sub.formatted("int", "int get()",
+                "m.Box<int>::get()")));
+        assertEquals(new Run(0, null, "", ""), run(program(plain, "") + box + sub.formatted("int", "void set(int item)",
+                "m.Box<int>::set(!0)")));
+        assertEquals(new Run(0, null, "", ""), run(program(plain, "") + box + sub.formatted("reflect.core.Object?",
+                "reflect.core.String get()", "m.Box<reflect.core.Object?>::get()")));
+        // An interface has no base class, but converts to reflect.core.Object; an enum needs a box, and so a bridge.
+        assertEquals(new Run(0, null, "", ""), run(program(plain, "") + box + sub.formatted("reflect.core.Object",
+                "m.I get()", "m.Box<reflect.core.Object>::get()")));
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": the return type of valuetype m.E m.Sub::get() does"
+                + " not convert to that of !0 m.Box<reflect.core.Object>::get() (BC-12)\n"), run(program(plain, "") + box
+                + sub.formatted("reflect.core.Object", "m.E get()", "m.Box<reflect.core.Object>::get()")));
+        String widens = "%s: the return type of %s does not convert to that of %s (BC-12)\n";
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", widens.formatted(TYPE_LOAD_ERROR, "long m.Sub::get()",
+                "!0 m.Box<reflect.core.Int32>::get()")), run(program(plain, "") + box + sub.formatted("int", "long get()",
+                "m.Box<int>::get()")));
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", widens.formatted(TYPE_LOAD_ERROR, "reflect.core.Object m.Sub::get()",
+                "!0 m.Box<reflect.core.String>::get()")), run(program(plain, "") + box + sub.formatted("reflect.core.String",
+                "reflect.core.Object get()", "m.Box<reflect.core.String>::get()")));
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", widens.formatted(TYPE_LOAD_ERROR, "reflect.core.String? m.Sub::get()",
+                "!0 m.Box<reflect.core.String>::get()")), run(program(plain, "") + box + sub.formatted("reflect.core.String",
+                "reflect.core.String? get()", "m.Box<reflect.core.String>::get()")));
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": void m.Sub::set(long) overrides void"
+                + " m.Box<reflect.core.Int32>::set(!0), whose parameter types differ (MEM-02)\n"), run(program(plain, "") + box
+                + sub.formatted("int", "void set(long item)", "m.Box<int>::set(!0)")));
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": void m.Sub::set() overrides void"
+                + " m.Box<reflect.core.Int32>::set(!0), whose parameter types differ (MEM-02)\n"), run(program(plain, "") + box
+                + sub.formatted("int", "void set()", "m.Box<int>::set(!0)")));
+    }
+
+    @Test
+    public static void anInstantiationOfAnotherModuleTakesOneArgumentPerTypeParameter() throws Exception {
+        // The reader checks the instantiations of the types of the module, and VM0 those of another module, whose row of
+        // a generic type names no instantiation (BC-03, Q120).
+        String lib = Files.readString(Path.of("tests/bytecode/lib/reflect.core.rfla"))
+                + "\n.class public reflect.core.Gen<T> {\n    .field public static int count\n}\n";
+        Map<String, String> core = Map.of("reflect.core", lib);
+        String read = "        ldsfld int %s::count\n        pop\n        ret\n";
+        assertEquals(new Run(0, null, "", ""), run(program(read.formatted("reflect.core.Gen<int>"), ""), null, core));
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": reflect.core.Gen has type parameters, so only an"
+                + " instantiation names it (Q120)\n"), run(program(read.formatted("reflect.core.Gen"), ""), null, core));
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": reflect.core.Gen<reflect.core.Int32,"
+                + " reflect.core.Int32> gives reflect.core.Gen 2 type arguments, but it has 1 type parameters (BC-03)\n"),
+                run(program(read.formatted("reflect.core.Gen<int, int>"), ""), null, core));
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": reflect.core.Object<reflect.core.Int32>"
+                + " instantiates reflect.core.Object, which has no type parameters (BC-03)\n"),
+                run(program("        ldnull\n        castclass reflect.core.Object<int>\n        pop\n        ret\n", "")));
+    }
+
+    @Test
+    public static void typeParamsInCodeWaitForTheirStages() throws Exception {
+        // VM0 reads the type arguments of an instantiation in the signatures of its members, but its code names them in
+        // later stages (README §7.10); and a main class has no type parameters, since VM-12 runs main without type
+        // arguments (Q132).
+        String box = ".class public m.Box<T> {\n    .field public static int count\n"
+                + "    .method public static void read() {\n        ldsfld int m.Box<!0>::count\n        pop\n        ret\n"
+                + "    }\n    .method public static void local() {\n        .locals (!0 item)\n        ret\n    }\n"
+                + "    .method public static void main(reflect.core.String[] args) {\n        ret\n    }\n}\n";
+        String stop = "vm0: VM0 does not run type parameters in code yet, such as !0\n";
+        assertEquals(new Run(2, null, "", stop), run(program("        call static void m.Box<int>::read()\n        ret\n", "")
+                + box));
+        assertEquals(new Run(2, null, "", stop), run(program("        call static void m.Box<int>::local()\n        ret\n", "")
+                + box));
+        // T? of a value type is the nullable wrapper, which waits for structs.
+        assertEquals(new Run(2, null, "", "vm0: VM0 does not run the nullable form of a value type yet, such as"
+                + " reflect.core.Int32?\n"), run(program("        ldsfld int m.Maybe<int>::count\n        pop\n        ret\n", "")
+                + ".class public m.Maybe<T> {\n    .field public static int count\n    .field public !0? item\n}\n"));
+        assertEquals(new Run(2, null, "", "vm0: the main class m.Box has type parameters, but VM-12 runs main without type"
+                + " arguments (Q132)\n"), run(program("        ret\n", "") + box, "m.Box", Map.of()));
     }
 
     // The class m.B, which extends m.A, with a public virtual method of this head that overrides the method

@@ -290,7 +290,8 @@ u32, in the order given:
   row names a `Field` or `Method` row of the type. Code names the type through the `TypeSpec` row of
   an instantiation, `Box<!0>` in the code of `Box` itself and `Box<int>` elsewhere, and its members
   through `MemberRef` rows whose parent is that `TypeSpec` row. The `main` class has no type
-  parameters, since VM-12 runs `main` without type arguments (Q132).
+  parameters, since VM-12 runs `main` without type arguments (Q132). A VM rejects the `TypeRef` row
+  of a generic type of another module where a use names it, when it loads the type (VM-13).
 - Keys compare column by column: identifiers by their UTF-8 bytes, signatures by their bytes, and
   the other columns as unsigned numbers.
 - A constructor is named `new` and a static initializer `static`. Both have the `CONSTRUCTOR`
@@ -425,7 +426,8 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
     `VALUETYPE` names a value type: a struct, a ref struct, a record struct or an enum (TYP-01).
   - `GENERICINST` has at least one type argument, and for a type that the module defines, one per
     type parameter. A type of the module with type parameters stands only in a `GENERICINST`, so
-    `CLASS` or `VALUETYPE` alone never names it.
+    `CLASS` or `VALUETYPE` alone never names it. A VM checks both for a type of another module when
+    it loads the type (VM-13).
   - `INTERSECTION` has at least two components, each `CLASS` or a `GENERICINST` of `CLASS`. The
     class comes first. The interfaces follow by qualified name, compared as UTF-8 bytes, and no
     name appears twice, since two instantiations of one interface have no common type (GEN-06,

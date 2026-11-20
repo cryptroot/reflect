@@ -883,11 +883,11 @@ final class Interpreter {
         return value;
     }
 
-    // The type that instanceof or castclass names, linked at its first execution (VM-16): a class, an interface or an
-    // array type, or its nullable form, which a TypeSpec holds (NUL-01, Q99, Q106), and for instanceof a value type of
-    // a box, a primitive, whose boxes have its struct as their run-time type, or an enum (Q108). castclass of a value
-    // type is a link error, since unbox is the cast to a value type (TYP-03, Q101); type tests of structs and of the
-    // other types of TypeSpec rows wait for their stages.
+    // The type that instanceof or castclass names, linked at its first execution (VM-16): a class, an interface, an
+    // instantiation (GEN-02) or an array type, or its nullable form, which a TypeSpec holds (NUL-01, Q99, Q106), and for
+    // instanceof a value type of a box, a primitive, whose boxes have its struct as their run-time type, or an enum
+    // (Q108). castclass of a value type is a link error, since unbox is the cast to a value type (TYP-03, Q101); type
+    // tests of structs and of the other types of TypeSpec rows wait for their stages.
     private static Tested tested(Vm vm, RuntimeMethod method, int pc, Instruction instruction) {
         Object[] links = method.links();
         if (links[pc] == null) {
@@ -902,7 +902,9 @@ final class Interpreter {
             RuntimeType type = spec instanceof TypeSig.Primitive primitive ? vm.struct(primitive.code(), mnemonic + " "
                     + Spelling.type(primitive, module.name(), false))
                     : spec instanceof TypeSig.ArrayOf array ? vm.array(vm.element(module, array.element()))
-                    : spec instanceof TypeSig.Named named ? vm.type(module, named.type()) : vm.type(module, handle);
+                    : spec instanceof TypeSig.Named named ? vm.type(module, named.type())
+                    : spec instanceof TypeSig.GenericInst instance ? vm.instance(module, instance, null)
+                    : vm.type(module, handle);
             if (type.isValueType() && instruction.opcode() == Opcode.CASTCLASS) {
                 throw new Fault(Fault.TYPE_LOAD_ERROR, "castclass names " + type.name() + ", which is a value type, to"
                         + " which unbox casts (TYP-03, Q108)");

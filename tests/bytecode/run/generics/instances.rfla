@@ -1,0 +1,139 @@
+// expect-output: null
+// expect-output: 0
+// expect-output: 0
+// expect-output: text
+// expect-output: 42
+// expect-output: true
+// expect-output: false
+// expect-output: true
+// expect-output: true
+// expect-output: false
+// expect-output: null
+// expect-output: 2
+.module instances 0.0.0
+.main instances.App
+.requires reflect.core
+.requires reflect.io
+
+// An object of an instantiation keeps each field in the storage of its type argument (GEN-02): the item of
+// a new Box<String> is null, and that of a new Box<int> or Box<Color> is 0, since Color keeps an int.
+// IntBox extends Box<int>, and its get fills the slot of the get of Box<int>, whose return type !0 is int
+// there (BC-12, MEM-02). Pair<A> implements Face2<A>, which implements Face<A>, and a call of the get of
+// Face<String> runs the get of Pair<String> through the Override rows of each (VM-04). A type test of an
+// instantiation tests its type arguments exactly, their nullability included (TYP-02, NUL-01), and newarr
+// makes an array of an instantiation (Q106).
+.class public instances.Box<T> {
+    .field public !0 item
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Object::new()
+        ret
+    }
+    .method public virtual abstract !0 get() {
+    }
+}
+
+.class public final instances.IntBox extends instances.Box<int> {
+    .method public void new(int value) {
+        ldarg    0
+        call     void instances.Box<int>::new()
+        ldarg    0
+        ldarg    value
+        stfld    !0 instances.Box<int>::item
+        ret
+    }
+    .method public virtual int get() {
+        .override instances.Box<int>::get()
+        ldarg    0
+        ldfld    !0 instances.Box<int>::item
+        ret
+    }
+}
+
+.class public interface instances.Face<F> {
+    .method public abstract !0 get() {
+    }
+}
+
+.class public interface instances.Face2<X> implements instances.Face<X> {
+    .method public abstract !0 get() {
+        .override !0 instances.Face<!0>::get()
+    }
+}
+
+.class public enum instances.Color : int {
+}
+
+.class public final instances.Pair<A> implements instances.Face2<A> {
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Object::new()
+        ret
+    }
+    .method public virtual !0 get() {
+        .override !0 instances.Face2<!0>::get()
+        ldnull
+        ret
+    }
+}
+
+.class public final instances.App {
+    .method public static void main(reflect.core.String[] args) {
+        .locals (instances.Box<reflect.core.String> text)
+        newobj   void instances.Box<reflect.core.String>::new()
+        stloc    text
+        ldloc    text
+        ldfld    !0 instances.Box<reflect.core.String>::item
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        newobj   void instances.Box<int>::new()
+        ldfld    !0 instances.Box<int>::item
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        newobj   void instances.Box<valuetype instances.Color>::new()
+        ldfld    !0 instances.Box<valuetype instances.Color>::item
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldloc    text
+        ldstr    "text"
+        stfld    !0 instances.Box<reflect.core.String>::item
+        ldloc    text
+        ldfld    !0 instances.Box<reflect.core.String>::item
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldc.i4   42
+        newobj   void instances.IntBox::new(int)
+        callvirt !0 instances.Box<int>::get()
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldc.i4   7
+        newobj   void instances.IntBox::new(int)
+        instanceof instances.Box<int>
+        call     static void instances.App::show(boolean)
+        ldloc    text
+        instanceof instances.Box<reflect.core.String?>
+        call     static void instances.App::show(boolean)
+        ldloc    text
+        instanceof instances.Box<reflect.core.String>?
+        call     static void instances.App::show(boolean)
+        newobj   void instances.Pair<reflect.core.String>::new()
+        dup
+        instanceof instances.Face<reflect.core.String>
+        call     static void instances.App::show(boolean)
+        instanceof instances.Face<reflect.core.String?>
+        call     static void instances.App::show(boolean)
+        newobj   void instances.Pair<reflect.core.String>::new()
+        callvirt !0 instances.Face<reflect.core.String>::get()
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldc.i4   2
+        newarr   instances.Box<reflect.core.String>?
+        ldlen
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+    .method static void show(boolean value) {
+        ldarg    value
+        call     static reflect.core.String reflect.core.String::valueOf(boolean)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}

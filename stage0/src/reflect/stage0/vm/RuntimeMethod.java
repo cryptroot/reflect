@@ -110,7 +110,7 @@ final class RuntimeMethod {
             return true;
         }
         for (MethodHandle overridden : definition.overrides()) {
-            if (vm.method(type.module(), overridden).overrides(vm, other)) {
+            if (vm.method(type.module(), overridden, type.arguments()).overrides(vm, other)) {
                 return true;
             }
         }
@@ -186,7 +186,8 @@ final class RuntimeMethod {
     /**
      * The values of the locals at the start of the body, which each call copies: the zero value of each type
      * (BC-17, Q91), that of its backing type for an enum (Q107). VM0 finds them when the method first runs,
-     * since the backing type of an enum may come from another module, and locals of structs stop it then.
+     * since the backing type of an enum may come from another module, and locals of structs and of type parameters
+     * stop it then.
      */
     @Nullable Object[] zeros(Vm vm) {
         @Nullable Object[] values = zeros;
@@ -195,7 +196,7 @@ final class RuntimeMethod {
             values = new Object[body == null ? 0 : body.locals().size()];
             for (int i = 0; i < values.length; i++) {
                 TypeSig local = body.locals().get(i);
-                int storage = vm.storage(type.module(), local);
+                int storage = vm.storage(type.module(), local, null);
                 if (storage == Values.STRUCT) {
                     throw new Stop(name() + ": VM0 does not run locals of structs yet, such as "
                             + Spelling.name(local));
