@@ -120,9 +120,9 @@ emit and the VM (ARC-11). Conventions: [architecture.md](architecture.md) §0.
 ## 3. Metadata tables
 
 - **BC-11 [Proposed; names, member signatures, `TypeSpec` and `Constant` rows, the names of type
-  parameters and the rows of generic types Decided, Q83, Q85, Q98, Q99, Q109, Q120, Q130, Q132]**
-  Tables, their IDs and their main columns, sorted by the key in parentheses; a table without a key
-  keeps its rows in runs by owner (§3.1):
+  parameters, the rows of generic types and the members of instantiations Decided, Q83, Q85, Q98, Q99,
+  Q109, Q120, Q130, Q132, Q133]** Tables, their IDs and their main columns, sorted by the key in
+  parentheses; a table without a key keeps its rows in runs by owner (§3.1):
 
   | ID | Table | Columns |
   |---|---|---|
@@ -277,6 +277,10 @@ u32, in the order given:
 - A reference names a member by its type, its name and its signature (Q69), so no two `Field` rows
   of a type have the same name and type, and no two `Method` rows the same name and signature
   (Q85). Overloads, and fields of one name with other types, stay valid, as in CIL.
+- A `MemberRef` row whose parent is the `TypeSpec` row of an instantiation of a type of the module
+  names a `Field` row of that type with its name and type, or a `Method` row with its name and
+  signature, which the reader checks (Q133). A VM finds a member of a type of another module when it
+  links the reference (VM-16).
 - A token names a type by name through its `TypeDef` or `TypeRef` row, and any other type through
   the `TypeSpec` row of that type, so each type has one token (BC-24). A `TypeSpec` row holds a
   primitive (Q81), a nullable type, an array, an instantiation, a type parameter, an intersection or
@@ -1134,14 +1138,16 @@ HexDigits    = HexDigit+ ;
   is the `TypeRef` row, and in module `reflect.core` the `TypeDef` row (Q81). A signature names the
   primitive by its code (BC-03).
 - The short form of `FieldRef` and `MethodRef`, without the leading field type, `static` or
-  return type, refers only to a member of the module being assembled, and `rfld` always prints
-  the full form (Q69). `TypeArgs` after a method name instantiate it (a `MethodSpec`), and `...`
-  after its types marks a variadic method (MEM-10, Q78).
+  return type, refers only to a member of a type of the module being assembled, or of an
+  instantiation of one, and `rfld` always prints the full form (Q69). A reference to a member of an
+  instantiation, in either form, is a `MemberRef` row with the signature that the member declares
+  (Q120, Q133). `TypeArgs` after a method name instantiate it (a `MethodSpec`), and `...` after its
+  types marks a variadic method (MEM-10, Q78).
 - `.override` in a method makes the method fill the slot of the method it names (BC-12).
 - `.typeref` declares the `TypeRef` row of a type of another module, `.typespec` the `TypeSpec` row
   of a type that no `TypeDef` or `TypeRef` row is (Q99), and `.memberref` the `MemberRef` row of a
-  member of another module, in the full form; a `MethodRef` has `static` or parentheses after its
-  name. Rows that a column, a signature or an instruction names need no directive, and gain nothing
+  member of another module or of an instantiation, in the full form; a `MethodRef` has `static` or
+  parentheses after its name. Rows that a column, a signature or an instruction names need no directive, and gain nothing
   by one; `rfld` writes the directives only for the other rows (Q80).
 - A `Method` named `new` is a constructor and one named `static` a static initializer, so both
   get the `CONSTRUCTOR` flag (§3.1). Only the last `Param` takes `...`, which makes the method

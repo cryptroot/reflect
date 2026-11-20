@@ -1,0 +1,54 @@
+// References to the members of instantiations: MemberRef rows whose parents are TypeSpec rows of the
+// instantiations, with the signatures that the members declare (Q120, Q133), in the short and the full
+// form, in .override and in .memberref. The code of demo.Box names demo.Box<!0>, other code demo.Box<int>
+// and demo.Box<U>.
+.module demo 1.0.0
+.requires reflect.core
+
+.class public demo.Box<T> {
+    .field public !0 item
+    .field public static int count
+    .method public void new(T item) {
+        ldarg 0
+        ldarg item
+        stfld demo.Box<T>::item
+        ret
+    }
+    .method public virtual T get() {
+        ldarg 0
+        ldfld !0 demo.Box<!0>::item
+        ret
+    }
+    .method public static void bump() {
+        ldsfld demo.Box<T>::count
+        ldc.i4 1
+        add.i32
+        stsfld int demo.Box<!0>::count
+        ret
+    }
+}
+
+.class public demo.IntBox extends demo.Box<int> {
+    .method public void new(int item) {
+        ldarg 0
+        ldarg item
+        call void demo.Box<int>::new(!0)
+        call static void demo.Box<int>::bump()
+        ret
+    }
+    .method public virtual int get() {
+        .override demo.Box<int>::get()
+        ldarg 0
+        call demo.Box<int>::get()
+        ret
+    }
+}
+
+.class public demo.Counts {
+    .method public static int of<U>() {
+        ldsfld demo.Box<U>::count
+        ret
+    }
+}
+
+.memberref int demo.Box<reflect.core.String>::count

@@ -164,6 +164,57 @@ public final class AssembleTypeParamsTest {
                 + " runs main without type arguments (Q132)");
     }
 
+    @Test
+    public static void aMemberOfAnInstantiationHasTheSignatureThatItDeclares() throws Exception {
+        // The short form finds the member of an instantiation of a type of the module, and gives its MemberRef the
+        // signature that the member declares, as the full form states it; .memberref declares one that nothing
+        // names (Q120, Q133).
+        String box = ".class public m.Box<T> {\n"
+                + "    .field public static int count\n"
+                + "    .method public static void make() {\n"
+                + "        ret\n"
+                + "    }\n"
+                + "    .method public virtual abstract void v() {\n"
+                + "    }\n"
+                + "}\n"
+                + ".class public interface m.Face<F> {\n"
+                + "}\n";
+        String plain = ".class public abstract m.Plain extends m.Box<int> {\n"
+                + "    .method public static void m() {\n"
+                + "        ldsfld m.Box<int>::count\n"
+                + "        pop\n"
+                + "        call m.Box<int>::make()\n"
+                + "        ret\n"
+                + "    }\n"
+                + "    .method public virtual abstract void v() {\n"
+                + "        .override m.Box<int>::v()\n"
+                + "    }\n"
+                + "}\n"
+                + ".memberref int m.Box<reflect.core.String>::count\n";
+        String full = plain.replace("ldsfld m.Box", "ldsfld int m.Box").replace("call m.Box", "call static void m.Box")
+                .replace(".override m.Box", ".override void m.Box");
+        byte[] file = assemble(M + box + plain);
+        assertEquals(Leb128Test.hex(assemble(M + box + full)), Leb128Test.hex(file));
+        var described = new StringBuilder();
+        for (MemberRef ref : ModuleReader.read(file).memberRefs()) {
+            described.append(ref.parent().qualifiedName()).append("::").append(ref.name()).append(ref.signature()
+                    instanceof MethodSig method ? " " + method.flags() + " " + method.params().size() : "").append("; ");
+        }
+        assertEquals("m.Box<reflect.core.Int32>::count; m.Box<reflect.core.Int32>::make 1 0; m.Box<reflect.core.Int32>::v 0 0; "
+                + "m.Box<reflect.core.String>::count; ", described.toString());
+        String field = ": RFA0205: the module defines no field m.Box::";
+        String method = ": RFA0205: the module defines no method m.Box::";
+        unassemblable(M + box + plain.replace("::count\n        pop", "::itme\n        pop"), "15:28" + field + "itme");
+        unassemblable(M + box + plain.replace("ldsfld m.Box", "ldsfld long m.Box"), "15:33" + field + "count of this type");
+        unassemblable(M + box + plain.replace("make()", "make(int)"), "17:26" + method + "make with these parameter types");
+        unassemblable(M + box + plain.replace("call m.Box", "call void m.Box"), "17:31" + method + "make with this signature");
+        unassemblable(M + box + plain.replace(".override m.Box", ".override int m.Box"), "21:35" + method
+                + "v with this signature");
+        unassemblable(M + box + plain.replace(".memberref int", ".memberref long"), "24:45" + field + "count of this type");
+        unassemblable(M + box + plain.replace("int m.Box<reflect.core.String>::count", "static void"
+                + " m.Box<reflect.core.String>::v()"), "24:52" + method + "v with this signature");
+    }
+
     private static TypeDef type(ModuleDef module, String name) {
         for (TypeDef type : module.types()) {
             if (type.qualifiedName().equals(name)) {

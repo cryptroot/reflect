@@ -117,6 +117,10 @@ public final class ModuleReader {
                 type.methods().add(methods.get(method - 1));
             }
         }
+        // A MemberRef whose parent instantiates a type of the module names a member that the type holds (Q133).
+        for (int row = 1; row <= module.memberRefs().size(); row++) {
+            check(tables.offset(TableId.MEMBER_REF, row, 1), ModuleWriter.memberRefProblem(module.memberRefs().get(row - 1)));
+        }
         for (int row = 1; row <= methods.size(); row++) {
             for (int param = paramRuns[row]; param < paramRuns[row + 1]; param++) {
                 methods.get(row - 1).params().add(params.get(param - 1));

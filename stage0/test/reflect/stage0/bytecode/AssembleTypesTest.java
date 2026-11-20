@@ -271,7 +271,7 @@ public final class AssembleTypesTest {
         unassemblable(core32 + ".typeref [x]x.Y", "6:11: RFA0203: the module does not require x");
         unassemblable(core32 + ".typeref other.X<int>", "6:17: RFA0101: expected a directive of the module, found <");
         unassemblable(core32 + ".memberref int a.A::x", "6:16: RFA0301: the module defines a.A, and .memberref declares a"
-                + " member of another module (Q80)");
+                + " member of another module or of an instantiation (Q80, Q120)");
         unassemblable(core32 + ".memberref static int other.X::x", "6:33: RFA0101: expected (, found the end of the file");
         unassemblable(core32 + ".memberref void other.X::x", "6:12: RFA0301: VOID stands outside a return type (BC-03)");
         unassemblable(core32 + ".memberref other.X::x()", "6:19: RFA0101: expected the type that holds the member, found ::");

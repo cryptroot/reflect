@@ -948,7 +948,8 @@ public final class Assembler {
     }
 
     // FieldRef of §8.1: the type of the field, which the short form leaves out for a field of the module
-    // (Q69), the type that holds the field, and its name.
+    // (Q69), the type that holds the field, and its name. A field of an instantiation of a type of the module
+    // is a MemberRef with the type that the field declares (Q120, Q133).
     private FieldHandle fieldRef() throws AssemblyException {
         TypeSyntax first = parser.type("a field");
         @Nullable TypeSig type = null;
@@ -960,15 +961,14 @@ public final class Assembler {
         TypeHandle parent = typeRow(holder);
         parser.expect("::");
         Token name = parser.identifier("the name of a field");
-        if (parent instanceof TypeDef def) {
-            for (FieldDef field : def.fields()) {
-                if (field.name().equals(name.text()) && (type == null || type.equals(field.type()))) {
-                    check(holder.token(), Signatures.memberProblem(field, def));
-                    return field;
-                }
+        @Nullable TypeDef def = parent instanceof TypeDef own ? own : ModuleWriter.instantiated(parent);
+        if (def != null) {
+            FieldDef field = field(def, name, type);
+            if (parent instanceof TypeDef) {
+                check(holder.token(), Signatures.memberProblem(field, def));
+                return field;
             }
-            throw Parser.error(Diagnostic.NO_MEMBER, name, "the module defines no field " + def.qualifiedName() + "::"
-                    + name.text() + (type == null ? "" : " of this type"));
+            return memberRef(parent, name.text(), new FieldSig(field.type()));
         }
         if (type == null) {
             throw Parser.error(Diagnostic.SYNTAX, first.token(), "a field of another module states its type (Q69)");
@@ -978,7 +978,9 @@ public final class Assembler {
     }
 
     // MethodRef of §8.1: static and the return type, which the short form leaves out for a method of the
-    // module (Q69), the type that holds the method, its name and its parameter types.
+    // module (Q69), the type that holds the method, its name and its parameter types. A method of an
+    // instantiation of a type of the module is a MemberRef with the signature that the method declares (Q120,
+    // Q133).
     private MethodHandle methodRef() throws AssemblyException {
         boolean isStatic = parser.accept("static");
         TypeSyntax first = parser.returnType("a method");
@@ -992,17 +994,14 @@ public final class Assembler {
         parser.expect("::");
         Token name = parser.identifier("the name of a method");
         MethodSig parsed = parameters(isStatic, returnType == null ? new TypeSig.Primitive(SigCode.VOID) : returnType);
-        if (parent instanceof TypeDef def) {
-            for (MethodDef method : def.methods()) {
-                boolean same = returnType == null ? method.signature().params().equals(parsed.params())
-                        : method.signature().equals(parsed);
-                if (method.name().equals(name.text()) && same) {
-                    check(holder.token(), Signatures.memberProblem(method, def));
-                    return method;
-                }
+        @Nullable TypeDef def = parent instanceof TypeDef own ? own : ModuleWriter.instantiated(parent);
+        if (def != null) {
+            MethodDef method = method(def, name, parsed, returnType != null);
+            if (parent instanceof TypeDef) {
+                check(holder.token(), Signatures.memberProblem(method, def));
+                return method;
             }
-            throw Parser.error(Diagnostic.NO_MEMBER, name, "the module defines no method " + def.qualifiedName() + "::"
-                    + name.text() + (returnType == null ? " with these parameter types" : " with this signature"));
+            return memberRef(parent, name.text(), method.signature());
         }
         if (returnType == null) {
             throw Parser.error(Diagnostic.SYNTAX, first.token(), "a method of another module states its return type (Q69)");
@@ -1010,6 +1009,30 @@ public final class Assembler {
         check(name, Signatures.problem(parsed, ModuleWriter.REFERENCE, module.name()));
         identifier(name, name.text());
         return memberRef(parent, name.text(), parsed);
+    }
+
+    // The field of the type of the module with the name, and with the type unless it is null (Q69, Q133).
+    private static FieldDef field(TypeDef type, Token name, @Nullable TypeSig fieldType) throws AssemblyException {
+        for (FieldDef field : type.fields()) {
+            if (field.name().equals(name.text()) && (fieldType == null || fieldType.equals(field.type()))) {
+                return field;
+            }
+        }
+        throw Parser.error(Diagnostic.NO_MEMBER, name, "the module defines no field " + type.qualifiedName() + "::"
+                + name.text() + (fieldType == null ? "" : " of this type"));
+    }
+
+    // The method of the type of the module with the name and the parameter types, and in the full form with the
+    // signature (Q69, Q133).
+    private static MethodDef method(TypeDef type, Token name, MethodSig parsed, boolean full) throws AssemblyException {
+        for (MethodDef method : type.methods()) {
+            boolean same = full ? method.signature().equals(parsed) : method.signature().params().equals(parsed.params());
+            if (method.name().equals(name.text()) && same) {
+                return method;
+            }
+        }
+        throw Parser.error(Diagnostic.NO_MEMBER, name, "the module defines no method " + type.qualifiedName() + "::"
+                + name.text() + (full ? " with this signature" : " with these parameter types"));
     }
 
     // The parameter types of a MethodRef after its name, in parentheses, with ... after the last for a
@@ -1075,8 +1098,8 @@ public final class Assembler {
         }
     }
 
-    // A member of another module in the full form of a FieldRef, or of a MethodRef when static or a
-    // parenthesis follows its name (Q69).
+    // A member of another module, or of an instantiation of a type of the module, which the type defines (Q133),
+    // in the full form of a FieldRef, or of a MethodRef when static or a parenthesis follows its name (Q69).
     private void declareMember() throws AssemblyException {
         parser.next();
         boolean isStatic = parser.accept("static");
@@ -1085,7 +1108,7 @@ public final class Assembler {
         TypeHandle parent = typeRow(holder);
         if (parent instanceof TypeDef def) {
             throw Parser.error(Diagnostic.FORMAT, holder.token(), "the module defines " + def.qualifiedName()
-                    + ", and .memberref declares a member of another module (Q80)");
+                    + ", and .memberref declares a member of another module or of an instantiation (Q80, Q120)");
         }
         parser.expect("::");
         Token name = parser.identifier("the name of a member");
@@ -1096,6 +1119,12 @@ public final class Assembler {
             signature = method;
         } else {
             signature = new FieldSig(reference(first, Signatures.OTHER));
+        }
+        @Nullable TypeDef type = ModuleWriter.instantiated(parent);
+        if (type != null && signature instanceof FieldSig field) {
+            field(type, name, field.type());
+        } else if (type != null) {
+            method(type, name, (MethodSig) signature, true);
         }
         identifier(name, name.text());
         memberRef(parent, name.text(), signature);

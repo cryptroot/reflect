@@ -117,6 +117,35 @@ public final class GenericRowsTest {
         reject(file, TableId.OVERRIDE, 1, 2, V_ROW, "method a.Box::v" + MEMBER);
     }
 
+    @Test
+    public static void theWriterFindsTheMemberOfAnInstantiationInItsType() {
+        // The MemberRef rows of a.Box<int> name a.Box::count, a.Box::make and a.Box::v with their signatures (Q133).
+        String owner = "MemberRef a.Box<reflect.core.Int32>::";
+        var uses = new Uses();
+        uses.memberRef("itme", new FieldSig(INT));
+        unwritable(uses.module, owner + "itme: the module defines no field a.Box::itme of this type (Q133)");
+        uses = new Uses();
+        uses.memberRef("count", new FieldSig(new TypeSig.TypeVar(false, 0)));
+        unwritable(uses.module, owner + "count: the module defines no field a.Box::count of this type (Q133)");
+        uses = new Uses();
+        uses.memberRef("make", new MethodSig(0, 0, VOID, list()));
+        unwritable(uses.module, owner + "make: the module defines no method a.Box::make with this signature (Q133)");
+        uses = new Uses();
+        uses.memberRef("count", new MethodSig(SigCode.METHOD_STATIC, 0, INT, list()));
+        unwritable(uses.module, owner + "count: the module defines no method a.Box::count with this signature (Q133)");
+    }
+
+    @Test
+    public static void theReaderFindsTheMemberOfAnInstantiationInItsType() throws Exception {
+        byte[] file = roundTrip(new Uses().module);
+        // The MemberRef rows are count, make and v of a.Box<int>; the name of a.Box, TypeDef row 1, keeps them sorted.
+        reject(file, TableId.MEMBER_REF, 1, 1, column(file, TableId.TYPE_DEF, 1, 0),
+                "the module defines no field a.Box::Box of this type (Q133)");
+        rejected(patch(file, TableId.MEMBER_REF, 2, 2, column(file, TableId.MEMBER_REF, 3, 2)),
+                columnOffset(file, TableId.MEMBER_REF, 2, 1), "the module defines no method a.Box::make with this signature"
+                + " (Q133)");
+    }
+
     /**
      * The module a: the class a.Box<T> with a static field count, a static method make and an abstract method v,
      * the interface a.Face<F>, and the abstract class a.Plain, the main class, which extends a.Box<int> and implements

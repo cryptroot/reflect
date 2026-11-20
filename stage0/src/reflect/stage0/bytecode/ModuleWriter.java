@@ -587,6 +587,7 @@ public final class ModuleWriter {
             } else {
                 check(Signatures.problem((MethodSig) signature, REFERENCE, module.name()), owner);
             }
+            check(memberRefProblem(ref), owner);
             memberRefSignatures.put(ref, Signatures.member(signature, this::signatureToken));
             memberRefRows.put(ref, 0);
             memberRefs.add(ref);
@@ -600,6 +601,40 @@ public final class ModuleWriter {
             }
             memberRefRows.put(memberRefs.get(i), i + 1);
         }
+    }
+
+    /** The type of the module that a TypeSpec row instantiates, whose members the module defines (Q133), or null. */
+    static @Nullable TypeDef instantiated(TypeHandle handle) {
+        return handle instanceof TypeSpec spec && spec.type() instanceof TypeSig.GenericInst generic
+                && generic.type().type() instanceof TypeDef def ? def : null;
+    }
+
+    /**
+     * Why the MemberRef names no member of its parent, or null: a parent that instantiates a type of the
+     * module names a Field row of that type with the name and the type of the MemberRef, or a Method row with
+     * its name and signature, which Q85 makes unique (Q133). A VM finds a member of a type of another module
+     * when it links the reference (VM-16).
+     */
+    static @Nullable String memberRefProblem(MemberRef ref) {
+        TypeDef type = instantiated(ref.parent());
+        if (type == null) {
+            return null;
+        }
+        String name = type.qualifiedName() + "::" + ref.name();
+        if (ref.signature() instanceof FieldSig field) {
+            for (FieldDef member : type.fields()) {
+                if (member.name().equals(ref.name()) && member.type().equals(field.type())) {
+                    return null;
+                }
+            }
+            return "the module defines no field " + name + " of this type (Q133)";
+        }
+        for (MethodDef member : type.methods()) {
+            if (member.name().equals(ref.name()) && member.signature().equals(ref.signature())) {
+                return null;
+            }
+        }
+        return "the module defines no method " + name + " with this signature (Q133)";
     }
 
     // The key of BC-11: parent token, name, then the bytes of the signature.
