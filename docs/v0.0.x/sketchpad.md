@@ -13,7 +13,7 @@ log is [../sketchpad.md](../sketchpad.md).
 
 | Stage | Content | Status |
 |---|---|---|
-| plan | README and this sketchpad | written 2026-10-19; Q45 to Q56 answered 2026-10-19; Q57 to Q62 asked 2026-10-19 and answered 2026-10-20; Q63 to Q71 asked and answered 2026-10-20; Q72 to Q74 asked and answered 2026-10-21; Q75 to Q79 asked and answered 2026-10-22; Q80 to Q86 asked and answered 2026-10-23; Q87 to Q92 asked and answered 2026-10-23; Q93 and Q94 asked and answered 2026-10-23; Q95 to Q105 asked and answered 2026-10-27; Q106 to Q111 asked and answered 2026-11-10; Q112 to Q119 asked and answered 2026-11-12; Q120 to Q129 asked and answered 2026-11-13; Q130 asked and answered 2026-11-13 |
+| plan | README and this sketchpad | written 2026-10-19; Q45 to Q56 answered 2026-10-19; Q57 to Q62 asked 2026-10-19 and answered 2026-10-20; Q63 to Q71 asked and answered 2026-10-20; Q72 to Q74 asked and answered 2026-10-21; Q75 to Q79 asked and answered 2026-10-22; Q80 to Q86 asked and answered 2026-10-23; Q87 to Q92 asked and answered 2026-10-23; Q93 and Q94 asked and answered 2026-10-23; Q95 to Q105 asked and answered 2026-10-27; Q106 to Q111 asked and answered 2026-11-10; Q112 to Q119 asked and answered 2026-11-12; Q120 to Q129 asked and answered 2026-11-13; Q130 asked and answered 2026-11-13; Q131 to Q133 asked and answered 2026-11-20 |
 | v0.0.0 | Docker environment, skeleton, Lean in Docker | done; Linux, PowerShell 7 and native Windows checks pass (D.3); tag `v0.0.0` on `7039022`, 2026-10-20 |
 | v0.0.1 | encoding tables, constants, document test | done; `all` passes on Windows and Linux (D.4); tag `v0.0.1`, 2026-10-20 |
 | v0.0.2 | model, writer, reader | done; `all` passes with 132 tests, 0 failures; tag `v0.0.2`, 2026-10-22 |
@@ -72,8 +72,8 @@ These follow from the plan. Each is made in the stage named, or when its questio
 | [vm.md](../vm.md) VM-06, VM-07, VM-20, VM-21 | the search (Q115), the state failed (Q119), the limit of frames (Q118) and the traces of VM0 (Q117) | done in v0.0.8, with the failures of loading and linking in VM-13 and VM-16 (Q112) |
 | [bootstrapping.md](../bootstrapping.md) BOOT-04 | the limit of frames in place of the JVM's `StackOverflowError` (Q118) | done in v0.0.8 |
 | [testing.md](../testing.md) TST-01 | `expect-throws` names the exact type (Q113) | done in v0.0.8 |
-| [bytecode.md](../bytecode.md) BC-03, BC-11, §3.1, BC-24 | type parameters and their rows, with a name of their own in each owner (Q130), references to members of instantiations (Q120), and `MethodSpec` rows, through which instructions name generic methods (Q121) | in v0.0.9 |
-| [bytecode.md](../bytecode.md) BC-08, §8.1, BC-25 | type parameters, the count of a generic method and `.methodspec` (Q121) | in v0.0.9 |
+| [bytecode.md](../bytecode.md) BC-03, BC-11, §3.1, BC-24 | type parameters and their rows, with a name of their own in each owner (Q130), references to members of instantiations (Q120), which name a member that the type declares when the module defines it (Q133), the columns that the row of a generic type never fills (Q132), and `MethodSpec` rows, through which instructions name generic methods (Q121) | in v0.0.9 |
+| [bytecode.md](../bytecode.md) BC-08, §8.1, BC-25 | type parameters, numbers in the signatures of references (Q131), the count of a generic method and `.methodspec` (Q121) | in v0.0.9 |
 | [bytecode.md](../bytecode.md) BC-04, BC-05, BC-14, BC-15, BC-16 | `ldtype` and `getclass` (Q123), `box`, `unbox` and `castclass` of type parameters (Q124), `R` in frames (Q105), and `call.constrained`, `ldarga` and `ldloca` (Q126) | in v0.0.9 |
 | [type-system.md](../type-system.md) GEN-04, NUL-05, TYP-03 | type tests with wildcards (Q125), casts to type parameters (Q124) and the class objects of nullable types (Q123) | in v0.0.9 |
 | [vm.md](../vm.md) VM-03, VM-17, VM-20 | instantiations, the type context of VM0 and `R` in frames (Q105) | in v0.0.9 |
@@ -232,6 +232,19 @@ These follow from the plan. Each is made in the stage named, or when its questio
 42. `rfla` reads type parameters by name (Q52), but no rule says whether two type parameters of one
     owner may share a name, which then has two meanings. Found 2026-11-13 in v0.0.9. Settled
     2026-11-13 with Q130: no two share a name.
+43. The signature of a reference to a member of an instantiation is the one that the member declares
+    (Q120), so its `!n` name the type parameters of the parent's definition, but `rfla` reads a name
+    there as a type parameter of the code that holds the reference (Q52): in `Pair<A, B>`,
+    `ldfld B demo.Box<B>::item` gives `!1`, which `Box<T>` does not declare. Found 2026-11-20 in
+    v0.0.9. Settled 2026-11-20 with Q131: such a name is an error.
+44. Q120 keeps the row of a generic type out of code, bases, interfaces and `Override` rows, but no
+    rule says whether a bound of a type parameter or the descriptor's `main` class may name it, and
+    VM-12 runs `main` without type arguments. Found 2026-11-20 in v0.0.9. Settled 2026-11-20 with
+    Q132: neither may.
+45. The reader checks no `MemberRef` against the type of its parent, which another module defines,
+    but a `MemberRef` whose parent instantiates a type of the module can name a member that the type
+    does not declare, which `rfla` reports in the short form only. Found 2026-11-20 in v0.0.9.
+    Settled 2026-11-20 with Q133: the writer and the reader reject it.
 
 ## B. Questions and answers
 
@@ -1260,6 +1273,45 @@ writer and the reader reject a repeat. A type parameter of a method may share th
 type, which it hides in `rfla` (Q52), as C# allows with the warning CS0693. Alternative: a repeat is
 valid, since `rfld` prints the names only where they are declared, and `!n` and `!!n` where they are
 used (BC-25), and `rfla` rejects a use of a repeated name. **Answer:** 2026-11-13: Accepted as
+recommended.
+
+### B.16 Batch 20: references to the members of instantiations (asked and answered 2026-11-20)
+
+Found in commit 4 of v0.0.9. Q131 settles A.2 item 43, Q132 item 44 and Q133 item 45.
+
+**Q131 (BC-08, BC-25, Q52, Q120; A.2 item 43). Names in the signature of a reference.** The
+signature of a `FieldRef` or a `MethodRef` is the one that the member declares, so its `!n` name the
+type parameters of the parent's definition (Q120), as in CIL's `ldfld !0 class Box<int32>::item`, but
+`rfla` reads a name as a type parameter of the code that holds it (Q52). Inside `Box<T>`,
+`ldfld T demo.Box<T>::item` works because the two indexes agree; in `Pair<A, B>`,
+`ldfld B demo.Box<B>::item` gives `!1`. *Recommendation:* in the signature of a reference, the field
+type, the return type and the parameter types, in code and in `.override`, the name of a type
+parameter in scope is an error (`RFA0301`), so the text writes `!n` and `!!n` there, as `rfld` prints
+them (BC-25); the parent keeps the names of Q52, so `ldfld !0 demo.Box<B>::item` reads `Box<!1>`.
+Alternatives: a name keeps the meaning of Q52 there, so a reference outside the type gives a member
+that the module does not define, or a `MemberRef` that VM0 cannot link; or a name in the signature of
+a reference to a member of the module means a type parameter of that member's type or method, so one
+line can use one name with two meanings. **Answer:** 2026-11-20: Accepted as recommended.
+
+**Q132 (BC-11, VM-12, GEN-01, Q120; A.2 item 44). Bounds and the main class.** Q120 keeps the row of a
+generic type out of code, bases, interfaces and `Override` rows, since it names no instantiation.
+*Recommendation:* no type has a raw form, so a bound of a type parameter names an instantiation, such
+as `demo.Box<?>` or `demo.Box<!0>`, never the row of `demo.Box<T>`; and VM-12 runs `main` without type
+arguments, so the descriptor's `main` class has no type parameters, as C# warns with CS0402 for an
+entry point in a generic type. The writer, the reader and `rfla` reject both. Alternatives: bounds
+only, and VM0 stops for a generic `main` class when it runs; or neither, since VM0 never reads bounds
+(Q122) and reflection checks them from v0.5. **Answer:** 2026-11-20: Accepted as recommended.
+
+**Q133 (BC-11, Q69, Q85, Q120; A.2 item 45). The member of an instantiation of a type of the
+module.** The reader does not check a `MemberRef` against its parent, a type of another module, and
+VM0 finds the member when an instruction links (VM-16). *Recommendation:* the module defines the type
+of a `MemberRef` whose parent instantiates a type of the module, such as `demo.Box<int>`, so the row
+names a `Field` row of that type with its name and type, or a `Method` row with its name and
+signature, which Q85 makes unique; the writer and the reader reject any other, and `rfla` reports
+`RFA0205` at the name in the short and the full form, as for a type of the module without type
+parameters. An inherited member is named through the type that declares it. Alternative: no check,
+as for a type of another module, so VM0 throws `TypeLoadError` when the instruction links, and the
+full form of `rfla` writes the row as the text states it. **Answer:** 2026-11-20: Accepted as
 recommended.
 
 <!-- questions:end -->

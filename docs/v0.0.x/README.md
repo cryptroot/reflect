@@ -926,13 +926,17 @@ generic code reads its exact type arguments.
   from v0.5 (Q122).
 - Code names a member of an instantiation through a `MemberRef` whose parent is a `TypeSpec` of it,
   `Box<!0>` in the code of `Box` itself and `Box<int>` elsewhere, with the signature that the member
-  declares (Q120). The row of a generic type, or of its member, names no instantiation, so the
-  writer and the reader reject it in code, as a base or an interface, and in an `Override` row. An
-  instruction names a generic method only through a `MethodSpec`; `max<1>(...)` names one without
-  instantiating it, and `.methodspec` declares a `MethodSpec` row that no instruction names (Q121).
+  declares (Q120), which the writer and the reader find in the type when the module defines it
+  (Q133). The row of a generic type, or of its member, names no instantiation, so the writer and the
+  reader reject it in code, as a base, an interface or a bound, in an `Override` row and as the `main`
+  class (Q132). An instruction names a generic method only through a `MethodSpec`; `max<1>(...)` names
+  one without instantiating it, and `.methodspec` declares a `MethodSpec` row that no instruction
+  names (Q121).
 - `rfla` reads type parameters by name, those of the method before those of the type, and both
-  before a type (Q52), and no two type parameters of one owner share a name (Q130); `rfld` prints the
-  names where they are declared, and `!n` and `!!n` where they are used (BC-25).
+  before a type (Q52), and no two type parameters of one owner share a name (Q130); in the signature
+  of a reference, which names the type parameters of the member's own type and method, a name of one
+  in scope is an error, so the text writes `!n` and `!!n` there (Q131). `rfld` prints the names where
+  they are declared, and `!n` and `!!n` where they are used (BC-25).
 - One run-time type per instantiation, nullability included, created at first use (BOOT-04,
   GEN-02, GEN-08), with its own statics and initialization. `Box<String>.count` and
   `Box<String?>.count` are two fields (VM-03).
@@ -977,7 +981,7 @@ generic code reads its exact type arguments.
 2. The type parameters in scope at each use of a `TypeSpec` or `MemberRef` row.
 3. Type parameters in `rfla` and `rfld` (Q52).
 4. References to the members of instantiations in the writer, the reader, `rfla` and `rfld`
-   (Q120).
+   (Q120, Q131 to Q133).
 5. Instantiated run-time types and their statics. Check: `Box<String>.count` and
    `Box<String?>.count` are two fields.
 6. `Class<T>` objects, `ldtype` and `getclass` (Q123).
