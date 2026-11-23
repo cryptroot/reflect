@@ -623,17 +623,22 @@ final class RuntimeType {
             return type == null ? Spelling.struct(storage) : type.name() + (nullable ? "?" : "");
         }
 
+        /** The Java class of the array that keeps the elements of the storage kind of the type (BC-04, Q106). */
+        Class<?> kind() {
+            return switch (storage) {
+                case SigCode.BOOLEAN, SigCode.I8, SigCode.U8 -> byte[].class;
+                case SigCode.I16, SigCode.U16, SigCode.CHAR -> short[].class;
+                case SigCode.I32, SigCode.U32 -> int[].class;
+                case SigCode.I64, SigCode.U64 -> long[].class;
+                case SigCode.F32 -> float[].class;
+                case SigCode.F64 -> double[].class;
+                default -> Object[].class;
+            };
+        }
+
         /** A Java array of the storage kind of the type, as the elements of its arrays (BC-04), each at zero. */
         Object elements(int length) {
-            return switch (storage) {
-                case SigCode.BOOLEAN, SigCode.I8, SigCode.U8 -> new byte[length];
-                case SigCode.I16, SigCode.U16, SigCode.CHAR -> new short[length];
-                case SigCode.I32, SigCode.U32 -> new int[length];
-                case SigCode.I64, SigCode.U64 -> new long[length];
-                case SigCode.F32 -> new float[length];
-                case SigCode.F64 -> new double[length];
-                default -> new Object[length];
-            };
+            return java.lang.reflect.Array.newInstance(kind().getComponentType(), length);
         }
     }
 }

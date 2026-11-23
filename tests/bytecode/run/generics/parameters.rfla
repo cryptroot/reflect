@@ -1,0 +1,350 @@
+// expect-output: true
+// expect-output: false
+// expect-output: false
+// expect-output: true
+// expect-output: false
+// expect-output: false
+// expect-output: false
+// expect-output: true
+// expect-output: true
+// expect-output: true
+// expect-output: reflect.core.Int32
+// expect-output: reflect.core.String
+// expect-output: true
+// expect-output: 7
+// expect-output: -1
+// expect-output: 255
+// expect-output: x
+// expect-output: 9
+// expect-output: s
+// expect-output: true
+// expect-output: true
+// expect-output: true
+// expect-output: true
+// expect-output: true
+// expect-output: true
+// expect-output: true
+// expect-output: true
+// expect-output: false
+// expect-output: true
+// expect-output: true
+// expect-output: true
+// expect-output: true
+// expect-output: true
+// expect-output: true
+// expect-output: true
+// expect-output: true
+// expect-output: true
+// expect-output: false
+// expect-output: true
+// expect-output: true
+// expect-output: true
+// expect-output: -1
+// expect-output: 65535
+// expect-output: 65535
+// expect-output: 1
+.module parameters 0.0.0
+.main parameters.App
+.requires reflect.core
+.requires reflect.io
+
+// A type parameter names the type argument of the class in the code of its instance methods and of its static code
+// (VAR n, Q124). Each test below has a box or a reference for each type argument, and each prints true or false, or a value.
+.class public parameters.Box<T> {
+    .field public T item
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Object::new()
+        ret
+    }
+    // A type test of !0 (NUL-05, Q124): a box of int is an int, and null is no instance of any type.
+    .method public static void test(reflect.core.Object? value) {
+        ldarg    value
+        instanceof !0
+        call     static void parameters.App::show(boolean)
+        ret
+    }
+    // unbox of !0 (Q124) gives the value of a box of int, and the reference itself for a reference. box of !0 then
+    // gives an equal value, so ceq.ref finds it equal.
+    .method public static void unbox(reflect.core.Object? value) {
+        ldarg    value
+        unbox    !0
+        box      !0
+        ldarg    value
+        ceq.ref
+        call     static void parameters.App::show(boolean)
+        ret
+    }
+    // unbox of null gives null to a nullable type argument (NUL-05).
+    .method public static void unboxNull() {
+        ldnull
+        unbox    !0
+        ldnull
+        ceq.ref
+        call     static void parameters.App::show(boolean)
+        ret
+    }
+    // box of !0 makes a box of an int (Q107, Q124), and leaves a reference as it is.
+    .method public static void boxed(!0 item) {
+        ldarg    item
+        box      !0
+        getclass
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+    .method public static void boxSame(!0 item) {
+        ldarg    item
+        box      !0
+        ldarg    item
+        ceq.ref
+        call     static void parameters.App::show(boolean)
+        ret
+    }
+    // castclass of !0 passes an instance of the type argument, and null to a nullable one (NUL-05, Q124).
+    .method public static void cast(reflect.core.Object? value) {
+        ldarg    value
+        castclass !0
+        ldarg    value
+        ceq.ref
+        call     static void parameters.App::show(boolean)
+        ret
+    }
+    // An array of !0 (Q106, Q124): stelem stores the value by the storage kind of !0, and ldelem loads it back.
+    .method public static !0 slot(!0 item) {
+        ldc.i4   2
+        newarr   !0
+        dup
+        ldc.i4   1
+        ldarg    item
+        stelem   !0
+        ldc.i4   1
+        ldelem   !0
+        ret
+    }
+    // A field of type !0 keeps the value that a store gives it (MEM-02, Q124).
+    .method public static !0 field(!0 item) {
+        newobj   void parameters.Box<!0>::new()
+        dup
+        ldarg    item
+        stfld    !0 parameters.Box<!0>::item
+        ldfld    !0 parameters.Box<!0>::item
+        ret
+    }
+    // box of !0? (BC-03, Q124): a reference stays as it is, and null stays null.
+    .method public static void boxNullable(!0? item) {
+        ldarg    item
+        box      !0?
+        ldarg    item
+        ceq.ref
+        call     static void parameters.App::show(boolean)
+        ret
+    }
+    // unbox of !0? (NUL-05, Q124): null passes, and a String is cast to the type argument.
+    .method public static void unboxNullable(reflect.core.Object? value) {
+        ldarg    value
+        unbox    !0?
+        ldarg    value
+        ceq.ref
+        call     static void parameters.App::show(boolean)
+        ret
+    }
+    // castclass of !0? passes null (NUL-05, Q124).
+    .method public static void castNullable(reflect.core.Object? value) {
+        ldarg    value
+        castclass !0?
+        ldarg    value
+        ceq.ref
+        call     static void parameters.App::show(boolean)
+        ret
+    }
+    // A type test of !0? (Q124): null is no instance, and a String is an instance of String?.
+    .method public static void testNullable(reflect.core.Object? value) {
+        ldarg    value
+        instanceof !0?
+        call     static void parameters.App::show(boolean)
+        ret
+    }
+    // An array of !0? (Q106, Q124): stelem and ldelem keep null and a String as they are.
+    .method public static void slotNullable(!0? item) {
+        ldc.i4   2
+        newarr   !0?
+        dup
+        ldc.i4   1
+        ldarg    item
+        stelem   !0?
+        ldc.i4   1
+        ldelem   !0?
+        ldarg    item
+        ceq.ref
+        call     static void parameters.App::show(boolean)
+        ret
+    }
+}
+
+.class public final parameters.App {
+    .method public static void main(reflect.core.String[] args) {
+        ldc.i4   7
+        box      int
+        call     static void parameters.Box<int>::test(reflect.core.Object?)
+        ldstr    "7"
+        call     static void parameters.Box<int>::test(reflect.core.Object?)
+        ldnull
+        call     static void parameters.Box<int>::test(reflect.core.Object?)
+        ldstr    "7"
+        call     static void parameters.Box<reflect.core.String>::test(reflect.core.Object?)
+        ldc.i4   7
+        box      int
+        call     static void parameters.Box<reflect.core.String>::test(reflect.core.Object?)
+        ldnull
+        call     static void parameters.Box<reflect.core.String>::test(reflect.core.Object?)
+        ldnull
+        call     static void parameters.Box<reflect.core.String?>::test(reflect.core.Object?)
+        ldc.i4   7
+        box      int
+        call     static void parameters.Box<int>::unbox(reflect.core.Object?)
+        ldstr    "x"
+        call     static void parameters.Box<reflect.core.String>::unbox(reflect.core.Object?)
+        ldnull
+        call     static void parameters.Box<reflect.core.String?>::unboxNull()
+        ldc.i4   7
+        call     static void parameters.Box<int>::boxed(!0)
+        ldstr    "x"
+        call     static void parameters.Box<reflect.core.String>::boxed(!0)
+        ldstr    "x"
+        call     static void parameters.Box<reflect.core.String>::boxSame(!0)
+        ldc.i4   7
+        call     static !0 parameters.Box<int>::slot(!0)
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldc.i4   -1
+        call     static !0 parameters.Box<byte>::slot(!0)
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldc.i4   255
+        call     static !0 parameters.Box<ubyte>::slot(!0)
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldstr    "x"
+        call     static !0 parameters.Box<reflect.core.String>::slot(!0)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldc.i4   9
+        call     static !0 parameters.Box<int>::field(!0)
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldstr    "s"
+        call     static !0 parameters.Box<reflect.core.String>::field(!0)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldstr    "s"
+        call     static void parameters.Box<reflect.core.String>::cast(reflect.core.Object?)
+        ldnull
+        call     static void parameters.Box<reflect.core.String?>::cast(reflect.core.Object?)
+        ldnull
+        call     static void parameters.Box<reflect.core.String>::boxNullable(!0?)
+        ldstr    "x"
+        call     static void parameters.Box<reflect.core.String>::boxNullable(!0?)
+        ldnull
+        call     static void parameters.Box<reflect.core.String>::unboxNullable(reflect.core.Object?)
+        ldstr    "x"
+        call     static void parameters.Box<reflect.core.String>::unboxNullable(reflect.core.Object?)
+        ldnull
+        call     static void parameters.Box<reflect.core.String>::castNullable(reflect.core.Object?)
+        ldstr    "x"
+        call     static void parameters.Box<reflect.core.String>::castNullable(reflect.core.Object?)
+        ldnull
+        call     static void parameters.Box<reflect.core.String>::testNullable(reflect.core.Object?)
+        ldstr    "x"
+        call     static void parameters.Box<reflect.core.String>::testNullable(reflect.core.Object?)
+        ldstr    "x"
+        call     static void parameters.Box<reflect.core.String>::slotNullable(!0?)
+        ldnull
+        call     static void parameters.Box<reflect.core.String>::slotNullable(!0?)
+        ldnull
+        call     static void parameters.App::methodBox<reflect.core.String>(!!0?)
+        ldstr    "x"
+        call     static void parameters.App::methodBox<reflect.core.String>(!!0?)
+        ldnull
+        call     static void parameters.App::methodUnbox<reflect.core.String>(reflect.core.Object?)
+        ldstr    "x"
+        call     static void parameters.App::methodUnbox<reflect.core.String>(reflect.core.Object?)
+        ldnull
+        call     static void parameters.App::methodCast<reflect.core.String>(reflect.core.Object?)
+        ldstr    "x"
+        call     static void parameters.App::methodCast<reflect.core.String>(reflect.core.Object?)
+        ldnull
+        call     static void parameters.App::methodType<reflect.core.String>(reflect.core.Object?)
+        ldstr    "x"
+        call     static void parameters.App::methodType<reflect.core.String>(reflect.core.Object?)
+        ldstr    "x"
+        call     static void parameters.App::methodSlot<reflect.core.String>(!!0?)
+        ldnull
+        call     static void parameters.App::methodSlot<reflect.core.String>(!!0?)
+        ldc.i4   -1
+        call     static !0 parameters.Box<short>::slot(!0)
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldc.i4   65535
+        call     static !0 parameters.Box<ushort>::slot(!0)
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldc.i4   65535
+        call     static !0 parameters.Box<char>::slot(!0)
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldc.i4   1
+        call     static !0 parameters.Box<boolean>::slot(!0)
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+    // A nullable MVAR, !!0? (BC-03, Q124): the tests of Box for the type argument of a generic method.
+    .method public static void methodBox<U>(!!0? item) {
+        ldarg    item
+        box      !!0?
+        ldarg    item
+        ceq.ref
+        call     static void parameters.App::show(boolean)
+        ret
+    }
+    .method public static void methodUnbox<U>(reflect.core.Object? value) {
+        ldarg    value
+        unbox    !!0?
+        ldarg    value
+        ceq.ref
+        call     static void parameters.App::show(boolean)
+        ret
+    }
+    .method public static void methodCast<U>(reflect.core.Object? value) {
+        ldarg    value
+        castclass !!0?
+        ldarg    value
+        ceq.ref
+        call     static void parameters.App::show(boolean)
+        ret
+    }
+    .method public static void methodType<U>(reflect.core.Object? value) {
+        ldarg    value
+        instanceof !!0?
+        call     static void parameters.App::show(boolean)
+        ret
+    }
+    .method public static void methodSlot<U>(!!0? item) {
+        ldc.i4   2
+        newarr   !!0?
+        dup
+        ldc.i4   1
+        ldarg    item
+        stelem   !!0?
+        ldc.i4   1
+        ldelem   !!0?
+        ldarg    item
+        ceq.ref
+        call     static void parameters.App::show(boolean)
+        ret
+    }
+    .method public static void show(boolean value) {
+        ldarg    value
+        call     static reflect.core.String reflect.core.String::valueOf(boolean)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}

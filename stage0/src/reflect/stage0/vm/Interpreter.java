@@ -537,14 +537,7 @@ final class Interpreter {
                     // (NUL-05, BC-14).
                     case Opcode.CASTCLASS -> {
                         Tested tested = tested(vm, method, frame.context(), pc, instruction);
-                        Object value = reference(stack[sp - 1], method, pc);
-                        if (value == null && !tested.nullable()) {
-                            throw new Fault(Fault.NULL_POINTER_EXCEPTION, "null cannot be cast to " + tested.name());
-                        }
-                        if (value != null && !instance(vm, value, tested.type())) {
-                            throw new Fault(Fault.CLASS_CAST_EXCEPTION, vm.typeOf(value).name() + " cannot be cast to "
-                                    + tested.name());
-                        }
+                        cast(vm, reference(stack[sp - 1], method, pc), tested);
                     }
                     // getclass pushes the class object of the run-time type of an object, that of its value type for a box,
                     // and throws NullPointerException for null (BC-14, BC-15, Q123).
@@ -557,23 +550,9 @@ final class Interpreter {
                     }
                     // box makes a box of the value type that it names, which keeps the value as a field of the type does
                     // (Q107).
-                    case Opcode.BOX -> {
-                        Boxed boxed = boxed(vm, method, pc, instruction);
-                        stack[sp - 1] = new Box(boxed.type(), Values.narrow(boxed.storage(), stack[sp - 1]));
-                    }
-                    // unbox copies the value out of a box of exactly the value type that it names (DAT-09, TYP-03, Q107).
-                    case Opcode.UNBOX -> {
-                        Boxed boxed = boxed(vm, method, pc, instruction);
-                        Object value = reference(stack[sp - 1], method, pc);
-                        if (value == null) {
-                            throw new Fault(Fault.NULL_POINTER_EXCEPTION, "null cannot be cast to " + boxed.type().name());
-                        }
-                        if (!(value instanceof Box box) || box.type() != boxed.type()) {
-                            throw new Fault(Fault.CLASS_CAST_EXCEPTION, vm.typeOf(value).name() + " cannot be cast to "
-                                    + boxed.type().name());
-                        }
-                        stack[sp - 1] = box.value();
-                    }
+                    case Opcode.BOX -> stack[sp - 1] = box(vm, method, frame.context(), pc, instruction, stack[sp - 1]);
+                    case Opcode.UNBOX -> stack[sp - 1] = unbox(vm, method, frame.context(), pc, instruction,
+                            reference(stack[sp - 1], method, pc));
                     // newarr makes an array of the element type that it names, each element at its zero value (Q106).
                     // It links that type first, as the JVM's anewarray resolves its class, then a negative length
                     // throws NegativeArraySizeException (BC-14).
@@ -658,6 +637,21 @@ final class Interpreter {
                         Object value = reference(stack[--sp], method, pc);
                         int index = i32(stack[--sp]);
                         elements(vm, stack[--sp], Object[].class, index, instruction, method, pc)[index] = value;
+                    }
+                    // An element instruction with a token names the element type, which may be a type parameter (Q124). Its
+                    // storage kind gives the Java array and the widening or narrowing of the element (Q104, Q106).
+                    case Opcode.LDELEM -> {
+                        RuntimeType.Closed element = element(vm, method, frame.context(), pc, instruction);
+                        int index = i32(stack[--sp]);
+                        Object array = elements(vm, stack[sp - 1], element.kind(), index, instruction, method, pc);
+                        stack[sp - 1] = load(element.storage(), java.lang.reflect.Array.get(array, index));
+                    }
+                    case Opcode.STELEM -> {
+                        RuntimeType.Closed element = element(vm, method, frame.context(), pc, instruction);
+                        Object value = element.storage() == 0 ? reference(stack[--sp], method, pc) : stack[--sp];
+                        int index = i32(stack[--sp]);
+                        Object array = elements(vm, stack[--sp], element.kind(), index, instruction, method, pc);
+                        java.lang.reflect.Array.set(array, index, store(element.storage(), value));
                     }
                     // ret stands outside every try and handler (Q116).
                     case Opcode.RET -> {
@@ -919,16 +913,25 @@ final class Interpreter {
             TypeHandle handle = ((Instruction.Type) instruction).type();
             TypeSig spec = handle instanceof TypeSpec row ? row.type() : null;
             boolean nullable = spec instanceof TypeSig.NullableRef;
-            if (spec instanceof TypeSig.NullableRef wrapped) {
-                spec = wrapped.type();
-            }
             String mnemonic = Opcode.mnemonic(instruction.opcode());
-            RuntimeType type = spec instanceof TypeSig.Primitive primitive ? vm.struct(primitive.code(), mnemonic + " "
-                    + Spelling.type(primitive, module.name(), false))
-                    : spec instanceof TypeSig.ArrayOf array ? vm.array(vm.element(module, array.element(), context))
-                    : spec instanceof TypeSig.Named named ? vm.type(module, named.type())
-                    : spec instanceof TypeSig.GenericInst instance ? vm.instance(module, instance, context)
-                    : vm.type(module, handle);
+            RuntimeType type;
+            if (parameter(spec) != null) {
+                // A type parameter, or its nullable form, names the type argument of the context (Q124). The nullable
+                // form of a value type stops in closed.
+                RuntimeType.Closed closed = vm.closed(module, spec, context);
+                type = boxType(vm, closed, mnemonic + " " + Spelling.name(spec));
+                nullable = closed.nullable();
+            } else {
+                if (spec instanceof TypeSig.NullableRef wrapped) {
+                    spec = wrapped.type();
+                }
+                type = spec instanceof TypeSig.Primitive primitive ? vm.struct(primitive.code(), mnemonic + " "
+                        + Spelling.type(primitive, module.name(), false))
+                        : spec instanceof TypeSig.ArrayOf array ? vm.array(vm.element(module, array.element(), context))
+                        : spec instanceof TypeSig.Named named ? vm.type(module, named.type())
+                        : spec instanceof TypeSig.GenericInst instance ? vm.instance(module, instance, context)
+                        : vm.type(module, handle);
+            }
             if (type.isValueType() && instruction.opcode() == Opcode.CASTCLASS) {
                 throw new Fault(Fault.TYPE_LOAD_ERROR, "castclass names " + type.name() + ", which is a value type, to"
                         + " which unbox casts (TYP-03, Q108)");
@@ -946,6 +949,115 @@ final class Interpreter {
     // of reflect.core.Object, though no value type is a subtype of it (Q108).
     private static boolean instance(Vm vm, Object value, RuntimeType type) {
         return vm.typeOf(value).isSubtypeOf(type) || value instanceof Box && Vm.isObject(type);
+    }
+
+    // Checks a cast of a reference to a type (NUL-05, BC-14): null passes only to a nullable type, and any other value
+    // must be an instance of the type.
+    private static void cast(Vm vm, @Nullable Object value, Tested tested) {
+        if (value == null && !tested.nullable()) {
+            throw new Fault(Fault.NULL_POINTER_EXCEPTION, "null cannot be cast to " + tested.name());
+        }
+        if (value != null && !instance(vm, value, tested.type())) {
+            throw new Fault(Fault.CLASS_CAST_EXCEPTION, vm.typeOf(value).name() + " cannot be cast to " + tested.name());
+        }
+    }
+
+    // The run-time type of the boxes of a closed type (Q107, Q124): the struct of a primitive (TYP-03), or the type of an
+    // enum. user names the instruction in a message.
+    private static RuntimeType boxType(Vm vm, RuntimeType.Closed closed, String user) {
+        return closed.type() != null ? closed.type() : vm.struct(closed.storage(), user);
+    }
+
+    // The type parameter that a box or unbox token names (Q124), or null for a token of another kind.
+    private static @Nullable TypeSig parameter(Instruction instruction) {
+        TypeHandle handle = ((Instruction.Type) instruction).type();
+        return handle instanceof TypeSpec spec ? parameter(spec.type()) : null;
+    }
+
+    // The type parameter, or its nullable form (BC-03, Q124), that a type names, or null for any other type.
+    private static @Nullable TypeSig parameter(@Nullable TypeSig type) {
+        boolean nullable = type instanceof TypeSig.NullableRef wrapped && wrapped.type() instanceof TypeSig.TypeVar;
+        return type instanceof TypeSig.TypeVar || nullable ? type : null;
+    }
+
+    // box makes a box of the value type that it names (Q107). A type parameter names its type argument in the context,
+    // and a reference stays as it is, as box of a reference type does in CIL (Q124).
+    private static Object box(Vm vm, RuntimeMethod method, Context context, int pc, Instruction instruction,
+            @Nullable Object value) {
+        TypeSig signature = parameter(instruction);
+        if (signature == null) {
+            Boxed boxed = boxed(vm, method, pc, instruction);
+            return new Box(boxed.type(), Values.narrow(boxed.storage(), value));
+        }
+        RuntimeType.Closed closed = vm.closed(method.type().module(), signature, context);
+        if (closed.storage() == 0) {
+            return value;
+        }
+        if (closed.storage() == Values.STRUCT) {
+            throw new Stop(where(method, pc) + ": VM0 does not run boxes of structs yet, such as " + closed.name());
+        }
+        return new Box(boxType(vm, closed, "box " + Spelling.name(signature)), Values.narrow(closed.storage(), value));
+    }
+
+    // unbox copies the value out of a box of exactly the value type that it names (DAT-09, TYP-03, Q107). A type
+    // parameter that names a reference casts the value to it, as unbox of a reference type does in CIL (Q124). Its
+    // nullable form also passes null (NUL-05).
+    private static Object unbox(Vm vm, RuntimeMethod method, Context context, int pc, Instruction instruction,
+            @Nullable Object value) {
+        TypeSig signature = parameter(instruction);
+        if (signature == null) {
+            return unboxed(vm, value, boxed(vm, method, pc, instruction).type());
+        }
+        RuntimeType.Closed closed = vm.closed(method.type().module(), signature, context);
+        if (closed.storage() == 0) {
+            cast(vm, value, new Tested(closed.type(), closed.nullable()));
+            return value;
+        }
+        if (closed.storage() == Values.STRUCT) {
+            throw new Stop(where(method, pc) + ": VM0 does not run boxes of structs yet, such as " + closed.name());
+        }
+        return unboxed(vm, value, boxType(vm, closed, "unbox " + Spelling.name(signature)));
+    }
+
+    // The value that a box of exactly the value type holds: null is a NullPointerException, and a reference that is no box
+    // of the type is a ClassCastException (DAT-09, Q107).
+    private static Object unboxed(Vm vm, @Nullable Object value, RuntimeType type) {
+        if (value == null) {
+            throw new Fault(Fault.NULL_POINTER_EXCEPTION, "null cannot be cast to " + type.name());
+        }
+        if (!(value instanceof Box box) || box.type() != type) {
+            throw new Fault(Fault.CLASS_CAST_EXCEPTION, vm.typeOf(value).name() + " cannot be cast to " + type.name());
+        }
+        return box.value();
+    }
+
+    // The element type that an element instruction with a token names (Q106, Q124), linked at its first execution (VM-16).
+    private static RuntimeType.Closed element(Vm vm, RuntimeMethod method, Context context, int pc,
+            Instruction instruction) {
+        Object[] links = method.links();
+        if (links[pc] == null) {
+            links[pc] = vm.element(method.type().module(), ((Instruction.Type) instruction).type(), context);
+        }
+        return (RuntimeType.Closed) links[pc];
+    }
+
+    // The stack value of an element of a storage kind: a small element widens as ldelem.i8 and ldelem.u8 widen it (Q104).
+    private static Object load(int storage, Object element) {
+        return switch (storage) {
+            case SigCode.I8, SigCode.U8, SigCode.BOOLEAN, SigCode.I16, SigCode.U16, SigCode.CHAR ->
+                    Values.narrow(storage, ((Number) element).intValue());
+            default -> element;
+        };
+    }
+
+    // The element of a storage kind that a stack value stores: a small element keeps the low 8 or 16 bits of the i32, as
+    // stelem.i8 and stelem.i16 keep them (Q104).
+    private static @Nullable Object store(int storage, @Nullable Object value) {
+        return switch (storage) {
+            case SigCode.I8, SigCode.U8, SigCode.BOOLEAN -> (byte) (int) (Integer) value;
+            case SigCode.I16, SigCode.U16, SigCode.CHAR -> (short) (int) (Integer) value;
+            default -> value;
+        };
     }
 
     // Whether ceq.ref finds two references equal: the same object, or two boxes of one run-time type whose values have

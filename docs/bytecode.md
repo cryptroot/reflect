@@ -468,22 +468,24 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
 
 - **BC-04 [Proposed; encoding Decided, Q67, Q68; shift counts and NaN Decided, Q91, Q92; small
   fields Decided, Q104; `ldconst` Decided, Q98, Q109; arrays Decided, Q106; enums and boxes Decided,
-  Q107, Q108; `throw`, `rethrow`, `leave` and `endfinally` Decided, Q116; `MethodSpec` operands
-  Decided, Q121]** Opcodes are one byte; `0xFE` prefixes a second byte. Arithmetic is typed
-  like the JVM's, so the interpreter never inspects stack types; `boolean`, `byte`, `short` and
-  `char` values widen to `i32` on the stack and narrow with `conv` on store, and unsigned values
-  share the slots of their signed widths. A field of type `boolean`, `byte`, `ubyte`, `short`,
-  `ushort` or `char` keeps the low 8 or 16 bits of the `i32` that `stfld` or `stsfld` stores, and
-  `ldfld` and `ldsfld` widen them by the field's type: `byte` and `short` sign-extend, the others
-  zero-extend (Q104). An array keeps its elements in the storage kind of its element type, which
-  `ldelem.k` and `stelem.k` name: `i8` for `boolean`, `byte` and `ubyte`, `i16` for `short`,
-  `ushort` and `char`, the width of the other primitives, and `ref` for references. A store keeps
-  the low 8 or 16 bits of an `i32`, as a field does, and `ldelem.i8`, `ldelem.u8`, `ldelem.i16`
-  and `ldelem.u16` widen them by their suffix (Q106). An enum value is its backing integer
-  (DAT-05), on the stack and in a field, a local or an array element, which keeps it as one of the
-  backing type does: the arrays of an enum take the storage kind of its backing type, as an array
-  type of their own (Q107). `box` and `unbox` name a primitive, its struct or an enum: a box keeps
-  the value as a field of that type does, and `unbox` gives it back widened by the type (Q107). An
+  Q107, Q108; type parameters Decided, Q124; `throw`, `rethrow`, `leave` and `endfinally`
+  Decided, Q116; `MethodSpec` operands Decided, Q121]** Opcodes are one byte; `0xFE` prefixes a
+  second byte. Arithmetic is typed like the JVM's, so the interpreter never inspects stack types;
+  `boolean`, `byte`, `short` and `char` values widen to `i32` on the stack and narrow with `conv` on
+  store, and unsigned values share the slots of their signed widths. A field of type `boolean`,
+  `byte`, `ubyte`, `short`, `ushort` or `char` keeps the low 8 or 16 bits of the `i32` that `stfld`
+  or `stsfld` stores, and `ldfld` and `ldsfld` widen them by the field's type: `byte` and `short`
+  sign-extend, the others zero-extend (Q104). An array keeps its elements in the storage kind of its
+  element type, which `ldelem.k` and `stelem.k` name: `i8` for `boolean`, `byte` and `ubyte`, `i16`
+  for `short`, `ushort` and `char`, the width of the other primitives, and `ref` for references. A
+  store keeps the low 8 or 16 bits of an `i32`, as a field does, and `ldelem.i8`, `ldelem.u8`,
+  `ldelem.i16` and `ldelem.u16` widen them by their suffix (Q106). An enum value is its backing
+  integer (DAT-05), on the stack and in a field, a local or an array element, which keeps it as one
+  of the backing type does: the arrays of an enum take the storage kind of its backing type, as an
+  array type of their own (Q107). `box` and `unbox` name a primitive, its struct or an enum: a box
+  keeps the value as a field of that type does, and `unbox` gives it back widened by the type
+  (Q107). A type parameter names its type argument, so `box` leaves a reference, and `unbox` casts
+  one (Q124). The nullable form (`!0?`, `!!0?`) leaves null too, and `unbox` passes it (NUL-05). An
   instruction exists only where it changes the result: equality and stores ignore signedness
   (`ceq.i32` serves `u32`, `stelem.i8` serves `u8`), and conversions exist only where bits change.
   Other pairs compose: a `double` narrows to `byte` through `conv.f64.i32` then
@@ -513,9 +515,9 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
   | comparison | `48`-`67` | `ceq.t`; `clt cle cgt cge` over `t` and `u` → `i32` 0 or 1 (floats per IEEE); `ceq.ref` identity, or class and contents for two boxes without identity (DAT-09) |
   | conversion | `68`-`87` | `conv.<from>.<to>` from `i32 u32 i64 u64 f32 f64` where bits change (wrapping, float to integer saturating) |
   | control | `88`-`B7` | `br <off>`; `brtrue`, `brfalse`, `brnull`, `brnonnull` `<off>`; fused `beq.t bne.t`, and `blt ble bgt bge` over `t` and `u`, `<off>`; `switch <count> <off>...`; `leave <off>` (empties the stack, ends each `catch` handler that holds it but not its target, runs innermost first the `finally` handler of each region whose `try` holds it but not its target, and goes to the target, Q116); `endfinally` (empties the stack, and resumes the `leave` or the exception that started its `finally` handler, Q116); `ret` |
-  | objects | `B8`-`C7` | `newobj <tok>` (args → object); `newobj.svirt <tok>` (class, args → object, virtual constructor of the class); `ldfld <tok>`; `stfld <tok>`; `ldflda <tok>`; `ldsfld`, `stsfld`, `ldsflda <tok>` (a static field that is not `const`, Q98); `getclass` (object → `Class<?>`); `instanceof <tok>` (false for null; a box is an instance of its value type, of the interfaces of that type and of `Object`, Q108); `castclass <tok>` (of a reference type, since `unbox` casts to a value type, Q108); `checkalive` (object → object, DAT-08) |
-  | value types | `C8`-`CF` | `box <tok>` (value → box, whose run-time type is the enum or the struct of the primitive that `<tok>` names, TYP-03, Q107); `unbox <tok>` (box of exactly that type → a copy of its value, never a reference into the box, DAT-09, Q107); `ldobj`, `stobj`, `cpobj`, `initobj <tok>`; `sizeof <tok>` → `i32` |
-  | arrays | `D0`-`E7` | `newarr <tok>` (length → array of the element type that `<tok>` names, each element at its zero value, of an array type that extends `reflect.core.Array`, NUL-07, Q106); `ldlen` → `i32`; `ldelem.k`, or `ldelem <tok>` for structs and type parameters; `stelem.k`, `stelem <tok>`; `ldelema <tok>` |
+  | objects | `B8`-`C7` | `newobj <tok>` (args → object); `newobj.svirt <tok>` (class, args → object, virtual constructor of the class); `ldfld <tok>`; `stfld <tok>`; `ldflda <tok>`; `ldsfld`, `stsfld`, `ldsflda <tok>` (a static field that is not `const`, Q98); `getclass` (object → `Class<?>`); `instanceof <tok>` (false for null; a box is an instance of its value type, of the interfaces of that type and of `Object`, Q108; a type parameter tests its type argument, Q124); `castclass <tok>` (of a reference type, or a type parameter that names one, Q124; a value type is a link error, Q108); `checkalive` (object → object, DAT-08) |
+  | value types | `C8`-`CF` | `box <tok>` (value → box, whose run-time type is the enum or the struct of the primitive that `<tok>` names, TYP-03, Q107; a type parameter boxes its type argument, and leaves a reference or null, Q124); `unbox <tok>` (box of exactly that type → a copy of its value, never a reference into the box, DAT-09, Q107; a type parameter casts a reference, and its nullable form passes null, Q124); `ldobj`, `stobj`, `cpobj`, `initobj <tok>`; `sizeof <tok>` → `i32` |
+  | arrays | `D0`-`E7` | `newarr <tok>` (length → array of the element type that `<tok>` names, each element at its zero value, of an array type that extends `reflect.core.Array`, NUL-07, Q106); `ldlen` → `i32`; `ldelem.k`, or `ldelem <tok>` for structs and type parameters; `stelem.k`, `stelem <tok>` for structs and type parameters; `ldelema <tok>` |
   | calls | `E8`-`EF` | `call <tok>`; `call.recv <tok>`; `callvirt <tok>`; `call.svirt <tok>`; `call.constrained <tok> <tok>`; `ldrecv` → `Class<?>` |
   | exceptions | `F0`-`F3` | `throw` (`Throwable` →; throws it, or `NullPointerException` for null, Q116); `rethrow` (throws again the exception of the innermost `catch` handler that holds it, Q116) |
   | checked arithmetic | `FE 00`-`FE 1F` | `add.ovf sub.ovf mul.ovf` over `i32 i64 u32 u64`; `div.ovf` and `neg.ovf` over `i32 i64`; overflow throws `ArithmeticException` (NUM-03) |
@@ -532,7 +534,8 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
   `ldelem`, `stelem` and `ldelema` then check the index against the
   length of the array (`IndexOutOfBoundsException`), and `newarr` throws
   `NegativeArraySizeException` for a negative length, as the JVM does (Q106); `unbox` throws
-  `ClassCastException` for a reference that is not a box of exactly its type (Q107); `stfld`,
+  `ClassCastException` for a reference that is not a box of exactly its type (Q107), and a type
+  parameter that names a reference casts it as `castclass` does (Q124); `stfld`,
   `stsfld`, `stelem`, `stobj` and `stind` of references run the write barrier (memory.md §5); a
   reference `stelem` checks no element type, since arrays are invariant (NUL-07); `castclass` throws
   `ClassCastException`, or `NullPointerException` for null to a non-null type (NUL-05); `checkalive`

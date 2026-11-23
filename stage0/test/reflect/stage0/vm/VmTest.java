@@ -494,11 +494,13 @@ public final class VmTest {
 
     @Test
     public static void typeTestsOfOtherTypesWaitForTheirStages() throws Exception {
-        // VM0 tests classes, interfaces, instantiations and array types, and their nullable forms; the other types, type
-        // parameters among them, arrive in later stages (Q99, Q106, Q124).
-        assertEquals(new Run(2, null, "", "vm0: VM0 does not run the type !0 yet\n"), run(program("        call static void"
-                + " m.Box<int>::test()\n        ret\n", "") + ".class public m.Box<T> {\n    .method public static void test() {\n"
-                + "        ldnull\n        instanceof !0\n        pop\n        ret\n    }\n}\n"));
+        // VM0 tests classes, interfaces, instantiations, type parameters and array types, and their nullable forms; the
+        // structs arrive in v0.4 (Q99, Q106, Q124). A type parameter names the struct of its type argument in the test.
+        assertEquals(new Run(2, null, "", "vm0: m.Box<m.S>::test: instruction 1: VM0 does not run type tests of structs yet,"
+                + " such as m.S\n"), run(program("        call static void m.Box<m.S>::test()\n        ret\n", "")
+                + ".class public m.Box<T> {\n    .method public static void test() {\n"
+                + "        ldnull\n        instanceof !0\n        pop\n        ret\n    }\n}\n"
+                + ".class public struct m.S {\n}\n"));
         assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 1: VM0 does not run type tests of structs yet,"
                 + " such as m.P\n"), run(program("        ldnull\n        instanceof m.P\n        pop\n        ret\n", "")
                 + ".class public struct m.P {\n}\n"));
@@ -515,6 +517,11 @@ public final class VmTest {
             assertEquals(new Run(1, TYPE_LOAD_ERROR, "", castclass.formatted(name)), run(program("        ldnull\n"
                     + "        castclass " + type + "\n        pop\n        ret\n", "") + types));
         }
+        // A type parameter is a link error too, when its type argument is a value type (Q124).
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", castclass.formatted("reflect.core.Int32")), run(program(
+                "        call static void m.Box<int>::test()\n        ret\n", "") + ".class public m.Box<T> {\n"
+                + "    .method public static void test() {\n        ldnull\n        castclass !0\n        pop\n        ret\n"
+                + "    }\n}\n"));
         // A failed cast of a box names its value type, and an interface call on a box stops VM0 until v0.4 (Q108).
         assertEquals(new Run(1, CLASS_CAST_EXCEPTION, "", CLASS_CAST_EXCEPTION + ": m.E cannot be cast to"
                 + " reflect.core.String\n"), run(program("        ldc.i4 7\n        box valuetype m.E\n"
@@ -524,6 +531,63 @@ public final class VmTest {
         assertEquals(new Run(2, null, "", "vm0: VM0 does not run interface calls on boxes yet, such as void m.I::f() on a"
                 + " m.F\n"), run(program("        ldc.i4 7\n        box valuetype m.F\n        callvirt void m.I::f()\n"
                 + "        ret\n", "") + named));
+    }
+
+    @Test
+    public static void parameterCastsAndElementsCheckTheirTypeArguments() throws Exception {
+        // A type parameter checks like its type argument: null is a NullPointerException for a type that is not nullable,
+        // and a value of another type is a ClassCastException (NUL-05, Q107, Q124).
+        String box = ".class public m.Box<T> {\n    .method public static void unbox(reflect.core.Object? value) {\n"
+                + "        ldarg value\n        unbox !0\n        pop\n        ret\n    }\n"
+                + "    .method public static void cast(reflect.core.Object? value) {\n"
+                + "        ldarg value\n        castclass !0\n        pop\n        ret\n    }\n}\n";
+        assertEquals(new Run(1, NULL_POINTER_EXCEPTION, "", NULL_POINTER_EXCEPTION + ": null cannot be cast to"
+                + " reflect.core.Int32\n"), run(program("        ldnull\n"
+                + "        call static void m.Box<int>::unbox(reflect.core.Object?)\n        ret\n", "") + box));
+        assertEquals(new Run(1, CLASS_CAST_EXCEPTION, "", CLASS_CAST_EXCEPTION + ": reflect.core.String cannot be cast to"
+                + " reflect.core.Int32\n"), run(program("        ldstr \"7\"\n"
+                + "        call static void m.Box<int>::unbox(reflect.core.Object?)\n        ret\n", "") + box));
+        assertEquals(new Run(1, CLASS_CAST_EXCEPTION, "", CLASS_CAST_EXCEPTION + ": reflect.core.Int32 cannot be cast to"
+                + " reflect.core.String\n"), run(program("        ldc.i4 7\n        box int\n"
+                + "        call static void m.Box<reflect.core.String>::unbox(reflect.core.Object?)\n        ret\n", "")
+                + box));
+        assertEquals(new Run(1, NULL_POINTER_EXCEPTION, "", NULL_POINTER_EXCEPTION + ": null cannot be cast to"
+                + " reflect.core.String\n"), run(program("        ldnull\n"
+                + "        call static void m.Box<reflect.core.String>::cast(reflect.core.Object?)\n        ret\n", "")
+                + box));
+        assertEquals(new Run(1, CLASS_CAST_EXCEPTION, "", CLASS_CAST_EXCEPTION + ": reflect.core.Int32 cannot be cast to"
+                + " reflect.core.String\n"), run(program("        ldc.i4 7\n        box int\n"
+                + "        call static void m.Box<reflect.core.String>::cast(reflect.core.Object?)\n        ret\n", "")
+                + box));
+        // null passes to a nullable type argument (NUL-05, Q124).
+        assertEquals(new Run(0, null, "", ""), run(program("        ldnull\n"
+                + "        call static void m.Box<reflect.core.String?>::cast(reflect.core.Object?)\n        ret\n", "")
+                + box));
+        // An element of a type parameter has the storage of its type argument. An index outside the array is an
+        // IndexOutOfBoundsException, and a null array is a NullPointerException (BC-14, Q106, Q124).
+        String elements = ".class public m.Box<T> {\n    .method public static void load() {\n        ldc.i4 2\n"
+                + "        newarr !0\n        ldc.i4 2\n        ldelem !0\n        pop\n        ret\n    }\n"
+                + "    .method public static void store() {\n        ldnull\n        ldc.i4 0\n        ldc.i4 7\n"
+                + "        stelem !0\n        ret\n    }\n}\n";
+        assertEquals(new Run(1, INDEX_OUT_OF_BOUNDS_EXCEPTION, "", INDEX_OUT_OF_BOUNDS_EXCEPTION
+                + ": ldelem: index 2 out of bounds for length 2\n"), run(program(
+                "        call static void m.Box<int>::load()\n        ret\n", "") + elements));
+        assertEquals(new Run(1, NULL_POINTER_EXCEPTION, "", NULL_POINTER_EXCEPTION + ": stelem: the array is null\n"),
+                run(program("        call static void m.Box<int>::store()\n        ret\n", "") + elements));
+        // The nullable form of a value type argument waits for the nullable wrapper, at box, unbox, a type test, a cast
+        // and an element (Q124). The stop comes from closed, so its message has no instruction prefix.
+        String nullable = "vm0: VM0 does not run the nullable form of a value type yet, such as reflect.core.Int32?\n";
+        for (String use : List.of("box !0?", "unbox !0?", "instanceof !0?", "castclass !0?")) {
+            assertEquals(new Run(2, null, "", nullable), run(program("        call static void m.Box<int>::test()\n"
+                    + "        ret\n", "") + ".class public m.Box<T> {\n    .method public static void test() {\n"
+                    + "        ldnull\n        " + use + "\n        pop\n        ret\n    }\n}\n"));
+        }
+        assertEquals(new Run(2, null, "", nullable), run(program("        call static void m.Box<int>::test()\n"
+                + "        ret\n", "") + ".class public m.Box<T> {\n    .method public static void test() {\n"
+                + "        ldnull\n        ldc.i4 0\n        ldelem !0?\n        pop\n        ret\n    }\n}\n"));
+        assertEquals(new Run(2, null, "", nullable), run(program("        call static void m.Box<int>::test()\n"
+                + "        ret\n", "") + ".class public m.Box<T> {\n    .method public static void test() {\n"
+                + "        ldnull\n        ldc.i4 0\n        ldc.i4 7\n        stelem !0?\n        ret\n    }\n}\n"));
     }
 
     @Test
