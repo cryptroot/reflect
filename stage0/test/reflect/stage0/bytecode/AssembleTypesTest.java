@@ -275,7 +275,8 @@ public final class AssembleTypesTest {
         unassemblable(core32 + ".memberref static int other.X::x", "6:33: RFA0101: expected (, found the end of the file");
         unassemblable(core32 + ".memberref void other.X::x", "6:12: RFA0301: VOID stands outside a return type (BC-03)");
         unassemblable(core32 + ".memberref other.X::x()", "6:19: RFA0101: expected the type that holds the member, found ::");
-        unassemblable(core32 + ".memberref void other.X::m<int>()", "6:27: RFA0303: the MethodSpec table arrives in v0.0.9");
+        unassemblable(core32 + ".memberref void other.X::m<int>()", "6:27: RFA0101: a .memberref or an .override names a"
+                + " method by the count of its type parameters, as in <1> (Q121)");
         unassemblable(core32 + ".memberref void other.X::m() x", "6:30: RFA0101: expected a directive of the module, found x");
     }
 

@@ -191,7 +191,9 @@ public final class AssembleInstructionsTest {
         unassemblable(B + "call void a.A::m(int)" + E, "7:16: RFA0205: the module defines no method a.A::m with this signature");
         unassemblable(B + "ldsfld other.C::s" + E, "7:8: RFA0101: a field of another module states its type (Q69)");
         unassemblable(B + "call other.C::v()" + E, "7:6: RFA0101: a method of another module states its return type (Q69)");
-        unassemblable(B + "call void other.C::v<int>()" + E, "7:21: RFA0303: the MethodSpec table arrives in v0.0.9");
+        unassemblable(B + "call void other.C::v<1>()" + E,
+                "7:21: RFA0101: an instruction and a .methodspec give type arguments, not a count of type parameters"
+                + " (Q121)");
         unassemblable(B + "ldtype ref int" + E,
                 "7:8: RFA0301: BYREF stands only as a type that a signature lists, never in a TypeSpec (Q99)");
         unassemblable(B + "call static void other.C::v(int...)" + E,

@@ -177,6 +177,17 @@ final class Parser {
         return new TypeSyntax.Wildcard(start, SigCode.WILDCARD_ANY, null);
     }
 
+    // TypeArgs of §8.1: the type arguments in angle brackets after the name of a method (Q121).
+    List<TypeSyntax> typeArguments() throws AssemblyException {
+        expect("<");
+        var arguments = new ArrayList<TypeSyntax>();
+        do {
+            arguments.add(typeArgument());
+        } while (accept(","));
+        expect(">");
+        return arguments;
+    }
+
     /** The signature code of a primitive keyword (BC-03), or 0; a word after @ is a name (Q82). */
     static int primitive(Token token) {
         if (token.kind() != Token.WORD || token.escaped()) {
@@ -199,6 +210,21 @@ final class Parser {
             throw unexpected(what);
         }
         return u32(what);
+    }
+
+    /** Count of type parameters of §8.1 (Q121): digits of a value from 1 to 2^31 - 1, so the count is an Int. */
+    int count(String what) throws AssemblyException {
+        Token token = peek();
+        int count = digits(what);
+        if (count < 1) {
+            throw outside(token, what, "1", "2147483647");
+        }
+        return count;
+    }
+
+    /** Whether a count of type parameters follows, which is a "&lt;" and then a number (Q121). */
+    boolean atCount() {
+        return at("<") && peekSecond().kind() == Token.NUMBER;
     }
 
     /** TypeName of §8.1: a QName, then an identifier after each "/". */

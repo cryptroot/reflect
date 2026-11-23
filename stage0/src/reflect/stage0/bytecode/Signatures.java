@@ -98,16 +98,21 @@ final class Signatures {
      * scope gives the type parameters that VAR and MVAR may name.
      */
     static @Nullable String instantiationProblem(List<TypeSig> arguments, Scope scope, String module) {
-        String problem = null;
         for (TypeSig argument : arguments) {
-            if (problem == null && argument instanceof TypeSig.ByRef) {
-                problem = "BYREF stands only as a type that a signature lists, never as a type argument (BC-03)";
-            }
-            if (problem == null) {
-                problem = problem(argument, ARGUMENT, scope, module);
+            String problem = argumentProblem(argument, scope, module);
+            if (problem != null) {
+                return problem;
             }
         }
-        return problem;
+        return null;
+    }
+
+    /** The first rule that one type argument of a MethodSpec row breaks, or null (BC-03, Q121). */
+    static @Nullable String argumentProblem(TypeSig argument, Scope scope, String module) {
+        if (argument instanceof TypeSig.ByRef) {
+            return "BYREF stands only as a type that a signature lists, never as a type argument (BC-03)";
+        }
+        return problem(argument, ARGUMENT, scope, module);
     }
 
     /**

@@ -45,6 +45,7 @@ public final class Disassembler {
     private final Map<TypeRef, Boolean> namedTypes = new HashMap<>();
     private final Map<TypeSpec, Boolean> namedSpecs = new HashMap<>();
     private final Map<MemberRef, Boolean> namedMembers = new HashMap<>();
+    private final Map<MethodSpec, Boolean> namedMethodSpecs = new HashMap<>();
     private final Map<FieldDef, TypeDef> fieldOwners = new HashMap<>();
     private final Map<MethodDef, TypeDef> methodOwners = new HashMap<>();
     // The type parameters of the type and of the method that the text prints, whose names hide types (Q52).
@@ -68,11 +69,11 @@ public final class Disassembler {
         return disassembler.text.toString();
     }
 
-    // The TypeRef, TypeSpec and MemberRef rows that a column, a signature, a TypeSpec row, an instruction, a
-    // region, a stack map frame or an Override row names; .typeref, .typespec and .memberref declare the
-    // others (Q80, Q99). A GENERIC MemberRef has no text before MethodSpec (v0.0.9), and a MethodSpec row has
-    // no text yet (v0.0.9).
-    private void collect() throws ModuleFormatException {
+    // The TypeRef, TypeSpec, MemberRef and MethodSpec rows that a column, a signature, a TypeSpec row, an
+    // instruction, a region, a stack map frame, an Override row or a MethodSpec row names; .typeref, .typespec,
+    // .memberref and .methodspec declare the others (Q80, Q99, Q121). A MethodSpec row names its method and its
+    // type arguments, whether an instruction names the row or not.
+    private void collect() {
         for (TypeDef type : module.types()) {
             if (type.enclosing() == null) {
                 types.put(topName(type.namespace(), type.name()), type);
@@ -112,17 +113,14 @@ public final class Disassembler {
             if (ref.signature() instanceof FieldSig field) {
                 name(field.type());
             } else {
-                var method = (MethodSig) ref.signature();
-                if ((method.flags() & SigCode.METHOD_GENERIC) != 0) {
-                    throw new ModuleFormatException("the MemberRef " + ref.parent().qualifiedName() + "::" + ref.name()
-                            + " is GENERIC, which a MethodRef cannot state before the MethodSpec table arrives in v0.0.9");
-                }
-                name(method);
+                name((MethodSig) ref.signature());
             }
         }
-        if (!module.methodSpecs().isEmpty()) {
-            throw new ModuleFormatException("the MethodSpec " + module.methodSpecs().get(0).qualifiedName()
-                    + ", which .rfld cannot state before MethodSpec rows have text in v0.0.9");
+        for (MethodSpec spec : module.methodSpecs()) {
+            name(spec.method());
+            for (TypeSig argument : spec.arguments()) {
+                name(argument);
+            }
         }
     }
 
@@ -162,6 +160,8 @@ public final class Disassembler {
             namedSpecs.put(spec, true);
         } else if (handle instanceof MemberRef ref) {
             namedMembers.put(ref, true);
+        } else if (handle instanceof MethodSpec spec) {
+            namedMethodSpecs.put(spec, true);
         }
     }
 
@@ -244,6 +244,11 @@ public final class Disassembler {
         for (MemberRef ref : module.memberRefs()) {
             if (!namedMembers.containsKey(ref)) {
                 trailing.add(".memberref " + (ref.signature() instanceof FieldSig ? fieldRef(ref) : methodRef(ref)));
+            }
+        }
+        for (MethodSpec spec : module.methodSpecs()) {
+            if (!namedMethodSpecs.containsKey(spec)) {
+                trailing.add(".methodspec " + methodRef(spec));
             }
         }
         for (SourceFile file : sourceFiles()) {
@@ -580,25 +585,35 @@ public final class Disassembler {
         return type(((FieldSig) ref.signature()).type()) + " " + typeName(ref.parent()) + "::" + ref.name();
     }
 
-    // MethodRef of §8.1 in its full form (Q69): static, the return type, the type that holds the method,
-    // its name and its parameter types.
+    // MethodRef of §8.1 in its full form (Q69): static, the return type, the type that holds the method and
+    // its name. A GENERIC method has its count of type parameters, and a MethodSpec has its type arguments
+    // in its place (Q121). Then come the parameter types.
     private String methodRef(MethodHandle method) {
+        MethodHandle declared = method instanceof MethodSpec spec ? spec.method() : method;
         TypeHandle holder;
         String name;
         MethodSig signature;
-        if (method instanceof MethodDef def) {
+        if (declared instanceof MethodDef def) {
             holder = methodOwners.get(def);
             name = def.name();
             signature = def.signature();
         } else {
-            var ref = (MemberRef) method;
+            var ref = (MemberRef) declared;
             holder = ref.parent();
             name = ref.name();
             signature = (MethodSig) ref.signature();
         }
         var text = new StringBuilder((signature.flags() & SigCode.METHOD_STATIC) != 0 ? "static " : "")
-                .append(type(signature.returnType())).append(' ').append(typeName(holder)).append("::").append(name)
-                .append('(');
+                .append(type(signature.returnType())).append(' ').append(typeName(holder)).append("::").append(name);
+        if (method instanceof MethodSpec spec) {
+            for (int i = 0; i < spec.arguments().size(); i++) {
+                text.append(i == 0 ? "<" : ", ").append(type(spec.arguments().get(i)));
+            }
+            text.append('>');
+        } else if (signature.typeParams() > 0) {
+            text.append('<').append(unsigned(signature.typeParams())).append('>');
+        }
+        text.append('(');
         for (int i = 0; i < signature.params().size(); i++) {
             text.append(i == 0 ? "" : ", ").append(type(signature.params().get(i))).append(variadic(signature, i) ? "..." : "");
         }

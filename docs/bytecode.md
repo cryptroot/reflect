@@ -1000,13 +1000,14 @@ format 0.1 DEBUG or permit `breakpoint` in a serialized module.
 ## 8. Assembly syntax
 
 - **BC-08 [Proposed; references, regions, module scopes, `@` and declared rows Decided, Q69, Q71,
-  Q76, Q78, Q80, Q81, Q82, Q99, Q131]** `.rfla` maps one-to-one to the binary, so `rfld` then `rfla`
-  reproduces a module byte for byte (ex §12.2). Directives: `.module name version`, `.main`,
-  `.requires`, `.exports`, `.opens`, `.unsafe`, `.source`, `.class`, `.field`, `.method`, `.property`,
-  `.event`, `.override`, `.annotation`, `.locals`, `.maxstack`, `.try`, `.catch`, `.finally`, `.line`,
-  `.stackmap`, `.typeref`, `.typespec`, `.memberref`, `.section`; labels end in `:`; type names use
-  the canonical spelling (GEN-12), with `!0` and `!!0` for type parameters, and `@` before a name
-  makes it a name, never a word of the grammar (Q82).
+  Q76, Q78, Q80, Q81, Q82, Q99, Q131; generic methods Decided, Q121]** `.rfla` maps one-to-one to
+  the binary, so `rfld` then `rfla` reproduces a module byte for byte (ex §12.2). Directives:
+  `.module name version`, `.main`, `.requires`, `.exports`, `.opens`, `.unsafe`, `.source`,
+  `.class`, `.field`, `.method`, `.property`, `.event`, `.override`, `.annotation`, `.locals`,
+  `.maxstack`, `.try`, `.catch`, `.finally`, `.line`, `.stackmap`, `.typeref`, `.typespec`,
+  `.memberref`, `.methodspec`, `.section`; labels end in `:`; type names use the canonical
+  spelling (GEN-12), with `!0` and `!!0` for type parameters, and `@` before a name makes it a
+  name, never a word of the grammar (Q82).
   `.main` names the descriptor's `main` class (VM-12), and `.unsafe` sets the header flag `UNSAFE`.
   A reference to another module states the signature that its row holds (Q69), so `rfla` reads no
   other module. A type of another module belongs to the required module whose name is its
@@ -1045,7 +1046,7 @@ in either case, and `Char` is any character but `"`, `\` and a line end.
 ```text
 File         = ModuleDecl TopLevel* ;
 TopLevel     = Main | Requires | Exports | Opens | Unsafe | Source | Section | Class | TypeRef
-             | TypeSpec | MemberRef ;
+             | TypeSpec | MemberRef | MethodSpec ;
 ModuleDecl   = ".module" QName Version ;
 Main         = ".main" TypeName ;
 Requires     = ".requires" ( "transitive" | "static" )* QName ;
@@ -1058,6 +1059,7 @@ Section      = ".section" Int Hex ;
 TypeRef      = ".typeref" ModuleScope? TypeName ;
 TypeSpec     = ".typespec" Type ;
 MemberRef    = ".memberref" ( FieldRef | MethodRef ) ;
+MethodSpec   = ".methodspec" MethodRef ;
 
 Class        = ".class" TypeFlag* TypeKind? TypeName TypeParams? Backing? Extends? Implements?
                "{" Member* "}" ;
@@ -1098,7 +1100,7 @@ Operand      = Int | Real | String | Index | Label | Targets | Type | FieldRef |
 Index        = Int | Ident ;
 Targets      = "(" ( Label ( "," Label )* )? ")" ;
 FieldRef     = Type? Type "::" Ident ;
-MethodRef    = ( "static"? ReturnType )? Type "::" Ident TypeArgs? "(" ( Types "..."? )? ")" ;
+MethodRef    = ( "static"? ReturnType )? Type "::" Ident ( TypeArgs | Count )? "(" ( Types "..."? )? ")" ;
 
 Type         = ( "ref" | "in" | "out" ) Type | BaseType Suffix* ;
 BaseType     = Primitive | "valuetype"? ModuleScope? TypeName TypeArgs? | TypeVar | Intersection ;
@@ -1108,6 +1110,7 @@ Intersection = "(" Type ( "&" Type )+ ")" ;
 Suffix       = "?" | "[" "]" | "*" ;
 TypeArgs     = "<" TypeArg ( "," TypeArg )* ">" ;
 TypeArg      = Type | "?" ( ( "extends" | "super" ) Type )? ;
+Count        = "<" Digits ">" ;
 Types        = Type ( "," Type )* ;
 ReturnType   = "void" | Type ;
 Primitive    = "boolean" | "byte" | "ubyte" | "short" | "ushort" | "char" | "int" | "uint"
@@ -1161,13 +1164,16 @@ HexDigits    = HexDigit+ ;
   instantiation of one, and `rfld` always prints the full form (Q69). A reference to a member of an
   instantiation, in either form, is a `MemberRef` row with the signature that the member declares
   (Q120, Q133). `TypeArgs` after a method name instantiate it (a `MethodSpec`), and `...` after its
-  types marks a variadic method (MEM-10, Q78).
+  types marks a variadic method (MEM-10, Q78). `Count` after a method name in a `.memberref` or an
+  `.override` gives the count of type parameters of the `GENERIC` method itself, as in `<1>` (Q121).
 - `.override` in a method makes the method fill the slot of the method it names (BC-12).
 - `.typeref` declares the `TypeRef` row of a type of another module, `.typespec` the `TypeSpec` row
   of a type that no `TypeDef` or `TypeRef` row is (Q99), and `.memberref` the `MemberRef` row of a
   member of another module or of an instantiation, in the full form; a `MethodRef` has `static` or
-  parentheses after its name. Rows that a column, a signature or an instruction names need no directive, and gain nothing
-  by one; `rfld` writes the directives only for the other rows (Q80).
+  parentheses after its name. `.methodspec` gives the `MethodSpec` row of an instantiation of a
+  `GENERIC` method, whose `MethodRef` has `TypeArgs`, one per type parameter (Q121). Rows that a
+  column, a signature, an instruction or a `MethodSpec` row names need no directive, and gain
+  nothing by one; `rfld` writes the directives only for the other rows (Q80).
 - A `Method` named `new` is a constructor and one named `static` a static initializer, so both
   get the `CONSTRUCTOR` flag (§3.1). Only the last `Param` takes `...`, which makes the method
   variadic (MEM-10). A method without a body holds no `BodyItem` but `.override`.
@@ -1209,7 +1215,9 @@ The operands of an instruction follow its operand kind in §5.1:
 | `<n> <n>` | `Int`, then `Int` |
 
 An instruction names a `GENERIC` method only through a `MethodSpec` row (Q121), so a `MethodRef`
-operand names one only with `TypeArgs`.
+operand names one only with `TypeArgs`. A `.memberref` or an `.override` names the `GENERIC` method
+itself with `Count`, and never with `TypeArgs` (Q121). A `.methodspec` takes `TypeArgs` only, and it
+needs them (RFA0101, Q121).
 
 ### 8.2 Diagnostics
 
@@ -1244,21 +1252,22 @@ module are `RFA0301`, and the message names the rule.
 
 ### 8.3 Canonical text
 
-- **BC-25 [Decided, Q52, Q86, Q97, Q98, Q99, Q109]** `rfld` prints the canonical text of a module:
+- **BC-25 [Decided, Q52, Q86, Q97, Q98, Q99, Q109, Q121]** `rfld` prints the canonical text of a module:
   the text that `rfla` assembles back to the same bytes (BC-08), and that `rfld` then prints again
   unchanged. Lines end in LF, each level of nesting indents by four spaces, and `rfld` prints no
   comments.
   1. The text follows the order of the binary. `.module` comes first, then `.unsafe`, `.main`,
      `.requires` per `ModuleRef` row and `.exports` or `.opens` per `Export` row. Each top-level
-     type follows in `TypeDef` row order after one blank line, with its `.field` and `.method` rows in
-     row order, then its nested types in row order. A `.class` and a `.method` with type parameters
-     list them after their name, each with `extends`, the word of its kind and its bounds in row
-     order, joined by `&`, when it has a kind or a bound (Q52). After one more blank line come
-     `.typeref` per `TypeRef` row that no column, signature, `TypeSpec` row, instruction or other
-     `TypeRef` row names, `.typespec` per `TypeSpec` row that no column, instruction, region or stack
-     map frame names (Q99), `.memberref` per `MemberRef` row that no instruction or `Override` row
-     names (Q80), `.source` per source file in the order of DEBUG, which is the order of first use,
-     and `.section` per section kept as bytes, by ID.
+     type follows in `TypeDef` row order after one blank line, with its `.field` and `.method` rows
+     in row order, then its nested types in row order. A `.class` and a `.method` with type
+     parameters list them after their name, each with `extends`, the word of its kind and its bounds
+     in row order, joined by `&`, when it has a kind or a bound (Q52). After one more blank line come
+     `.typeref` per `TypeRef` row that no column, signature, `TypeSpec` row, instruction,
+     `MethodSpec` row or other `TypeRef` row names, `.typespec` per `TypeSpec` row that no column,
+     instruction, region or stack map frame names (Q99), `.memberref` per `MemberRef` row that no
+     instruction, `Override` row or `MethodSpec` row names (Q80), `.methodspec` per `MethodSpec`
+     row that no instruction names, in row order (Q121), `.source` per source file in the order of
+     DEBUG, which is the order of first use, and `.section` per section kept as bytes, by ID.
   2. A token names a type by its qualified name (GEN-12), with its module in brackets where the name
      alone means another row, the primitive or a type parameter: where the prefix rule of BC-08
      gives another module or none, where the module defines a top-level type of that name, before

@@ -24,6 +24,7 @@ import static reflect.stage0.bytecode.TestModules.sectionOffset;
 import static reflect.stage0.bytecode.TestModules.unwritable;
 import static reflect.stage0.test.Assertions.assertEquals;
 import static reflect.stage0.test.Assertions.assertThrows;
+import static reflect.stage0.test.Assertions.assertTrue;
 
 public final class MethodSpecTableTest {
     private static final TypeSig VOID = new TypeSig.Primitive(SigCode.VOID);
@@ -212,16 +213,17 @@ public final class MethodSpecTableTest {
     }
 
     @Test
-    public static void theDisassemblerRefusesAMethodSpecUntilItCanStateIt() throws Exception {
+    public static void theDisassemblerStatesAMethodSpecWithItsTypeArguments() throws Exception {
+        // A MethodSpec that no instruction names is a trailing row, so its line stands at the end of the text (BC-25).
         ModuleDef module = base();
         var util = new TypeDef("a", "Util", Flags.KIND_CLASS, Flags.PUBLIC, 0, null);
         util.methods().add(generic("pick", MVAR0));
         module.types().add(util);
         module.methodSpecs().add(new MethodSpec(util.methods().get(0), list(INT)));
         byte[] file = roundTrip(module);
-        var error = assertThrows(ModuleFormatException.class, () -> Disassembler.disassemble(file));
-        assertEquals("the MethodSpec pick<reflect.core.Int32>, which .rfld cannot state before MethodSpec rows have text"
-                + " in v0.0.9", error.getMessage());
+        String text = new String(Disassembler.disassemble(file), StandardCharsets.UTF_8);
+        assertTrue(text.endsWith("\n.methodspec static void a.Util::pick<reflect.core.Int32>(!!0)\n"));
+        assertEquals(Leb128Test.hex(file), Leb128Test.hex(TestModules.assemble(text)));
     }
 
     // The module of the host, with the rows of four MethodSpecs and two callers: run calls pick<int>, and runGeneric,

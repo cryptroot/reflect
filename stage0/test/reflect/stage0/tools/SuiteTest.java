@@ -11,15 +11,7 @@ import java.util.List;
 
 import reflect.stage0.bytecode.Assembler;
 import reflect.stage0.bytecode.Disassembler;
-import reflect.stage0.bytecode.MemberRef;
-import reflect.stage0.bytecode.MethodSig;
-import reflect.stage0.bytecode.ModuleDef;
-import reflect.stage0.bytecode.ModuleRef;
-import reflect.stage0.bytecode.ModuleWriter;
 import reflect.stage0.bytecode.Opcode;
-import reflect.stage0.bytecode.SigCode;
-import reflect.stage0.bytecode.TypeRef;
-import reflect.stage0.bytecode.TypeSig;
 import reflect.stage0.test.Test;
 
 import static reflect.stage0.test.Assertions.assertEquals;
@@ -84,18 +76,6 @@ public final class SuiteTest {
         // The file need not be canonical: the round trip compares its module with the module of its canonical text.
         byte[] text = "// a comment\n.module m 0.0.0\n.requires b\n.requires a\n".getBytes(StandardCharsets.UTF_8);
         assertEquals(null, check(text, Assembler::assemble, Disassembler::disassemble));
-        // rfla writes no GENERIC MemberRef before MethodSpec (v0.0.9), so this assembly gives a module with one.
-        var generic = new ModuleDef("m", 0, 0, 0);
-        var core = new ModuleRef("reflect.core", 0);
-        var list = new TypeRef(core, "reflect.core", "List");
-        generic.requires().add(core);
-        generic.typeRefs().add(list);
-        generic.memberRefs().add(new MemberRef(list, "get", new MethodSig(SigCode.METHOD_STATIC | SigCode.METHOD_GENERIC,
-                1, new TypeSig.TypeVar(true, 0), new reflect.stage0.lib.ArrayList<>())));
-        byte[] module = ModuleWriter.write(generic);
-        assertEquals("the module has no canonical text: the MemberRef reflect.core.List::get is GENERIC, which a MethodRef"
-                + " cannot state before the MethodSpec table arrives in v0.0.9",
-                check(text, source -> module, Disassembler::disassemble));
         // rfld's canonical text has none of these defects, so these disassemblies add them. The canonical text
         // of the file holds three lines: .module, then .requires a and .requires b.
         assertEquals("the canonical text does not assemble: 4:1: RFA0101: expected a directive of the module, found x",

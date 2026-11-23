@@ -4,7 +4,6 @@ import reflect.stage0.test.Test;
 
 import static reflect.stage0.bytecode.TestModules.assemble;
 import static reflect.stage0.test.Assertions.assertEquals;
-import static reflect.stage0.test.Assertions.assertThrows;
 
 public final class DisassemblerTest {
     @Test
@@ -200,7 +199,9 @@ public final class DisassemblerTest {
     }
 
     @Test
-    public static void aGenericMemberRefHasNoTextBeforeMethodSpec() {
+    public static void aGenericMemberRefPrintsItsCount() throws Exception {
+        // A GENERIC MemberRef names its method by the count of type parameters, as in <1> (Q121). The !!0 is the
+        // method's own type parameter (Q131).
         var module = new ModuleDef("m", 0, 0, 0);
         var core = new ModuleRef("reflect.core", 0);
         var list = new TypeRef(core, "reflect.core", "List");
@@ -208,9 +209,8 @@ public final class DisassemblerTest {
         module.typeRefs().add(list);
         module.memberRefs().add(new MemberRef(list, "get", new MethodSig(SigCode.METHOD_STATIC | SigCode.METHOD_GENERIC, 1,
                 new TypeSig.TypeVar(true, 0), TestModules.list())));
-        var error = assertThrows(ModuleFormatException.class, () -> Disassembler.text(module));
-        assertEquals("the MemberRef reflect.core.List::get is GENERIC, which a MethodRef cannot state before the MethodSpec"
-                + " table arrives in v0.0.9", error.getMessage());
+        assertEquals(".module m 0.0.0\n.requires reflect.core\n\n.memberref static !!0 reflect.core.List::get<1>()\n",
+                Disassembler.text(module));
     }
 
     @Test

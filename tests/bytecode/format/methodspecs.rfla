@@ -1,0 +1,66 @@
+// Generic methods (Q80, Q120, Q121, Q131, Q133): a .memberref names a GENERIC method by the count of its type
+// parameters, an instruction names an instantiation by its type arguments, and a .methodspec declares an
+// instantiation that no instruction names. The !!0 names the type parameter of the method that the signature
+// belongs to, and !0 names the type parameter of the type (Q131).
+.module demo 1.0.0
+.requires reflect.core
+
+.class public demo.Util {
+    .method public static U pick<U>(U first) {
+        ldarg first
+        ret
+    }
+    .method public static void again<U>(U first) {
+        ldarg first
+        call static !!0 demo.Util::pick<U>(!!0)
+        pop
+        ret
+    }
+    .method public static void run() {
+        ldstr "x"
+        call static !!0 reflect.core.Lib::conv<reflect.core.String>(!!0)
+        pop
+        ldc.i4 0
+        call static !!0 demo.Util::pick<int>(!!0)
+        pop
+        ldc.i4 1
+        call demo.Util::pick<int>(!!0)
+        pop
+        ldstr "y"
+        call static !!0 demo.Box<int>::wrap<reflect.core.String>(!!0)
+        pop
+        ret
+    }
+}
+
+.class public demo.Box<T> {
+    .method public static U wrap<U>(U first) {
+        ldarg first
+        ret
+    }
+    .method public void keep(T item) {
+        ldarg item
+        call static !!0 demo.Box<!0>::wrap<T>(!!0)
+        pop
+        ret
+    }
+}
+
+.class public demo.Shape {
+    .method public virtual U pick<U>(U first) {
+        ldarg first
+        ret
+    }
+}
+
+.class public demo.Round extends demo.Shape {
+    .method public virtual U pick<U>(U first) {
+        .override demo.Shape::pick<1>(!!0)
+        ldarg first
+        ret
+    }
+}
+
+.memberref static !!0 reflect.core.Lib::conv<1>(!!0)
+.methodspec static !!0 demo.Util::pick<int>(!!0)
+.methodspec static !!0 reflect.core.Lib::copy<int>(!!0)
