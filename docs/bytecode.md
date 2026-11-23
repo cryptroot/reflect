@@ -112,17 +112,19 @@ emit and the VM (ARC-11). Conventions: [architecture.md](architecture.md) §0.
   7. Bodies follow BC-17, `Method.code` is 0 for a method without a body, and regions and frames
      follow the orders of BC-18 and BC-19.
   8. Signatures follow BC-03: a primitive is its code, and `GENERIC` is set exactly when a method
-     has type parameters.
+     has type parameters, and a `MethodSpec` has one type argument per type parameter of its
+     method (Q121).
   9. DEBUG lists methods by token, line entries by offset and locals by index, and each file that
      a line entry names once, in the order of first use.
   10. contentHash holds the value of BC-22, and no value exceeds a limit of BC-21.
 
 ## 3. Metadata tables
 
-- **BC-11 [Proposed; names, member signatures, `TypeSpec` and `Constant` rows, the names of type
-  parameters, the rows of generic types and the members of instantiations Decided, Q83, Q85, Q98, Q99,
-  Q109, Q120, Q130, Q132, Q133]** Tables, their IDs and their main columns, sorted by the key in
-  parentheses; a table without a key keeps its rows in runs by owner (§3.1):
+- **BC-11 [Proposed; names, member signatures, `TypeSpec` and `Constant` rows, `MethodSpec` rows,
+  the names of type parameters, the rows of generic types and the members of instantiations Decided,
+  Q83, Q85, Q98, Q99, Q109, Q120, Q121, Q130, Q132, Q133]** Tables, their IDs and their main
+  columns, sorted by the key in parentheses; a table without a key keeps its rows in runs by owner
+  (§3.1):
 
   | ID | Table | Columns |
   |---|---|---|
@@ -141,7 +143,7 @@ emit and the VM (ARC-11). Conventions: [architecture.md](architecture.md) §0.
   | `0D` | `InterfaceImpl` (class, interface) | class, interface type |
   | `0E` | `Override` (class, overridden method) | class, implementing method, overridden method (instance, static or constructor slot) |
   | `0F` | `MemberRef` (parent, name, signature) | parent type, name, signature |
-  | `10` | `MethodSpec` (method, instantiation) | method, instantiation blob |
+  | `10` | `MethodSpec` (method, instantiation) | method, instantiation blob (Q121) |
   | `11` | `Property` (owner, name) | owner, name, type, flags |
   | `12` | `Event` (owner, name) | owner, name, type, flags |
   | `13` | `Accessor` (owner) | property, event or indexer; kind `get`/`set`/`add`/`remove`; method |
@@ -243,8 +245,8 @@ u32, in the order given:
 | `MemberRef` | `parent` | token of a `TypeRef` or `TypeSpec` row |
 | `MemberRef` | `name` | IDENTS offset |
 | `MemberRef` | `signature` | BLOBS offset of a `FIELD` or `METHOD` signature |
-| `MethodSpec` | `method` | token of a `Method` or `MemberRef` row |
-| `MethodSpec` | `instantiation` | BLOBS offset of an `INSTANTIATION` signature |
+| `MethodSpec` | `method` | token of a `Method` or `MemberRef` row of a `GENERIC` method (Q121) |
+| `MethodSpec` | `instantiation` | BLOBS offset of an `INSTANTIATION` signature, with one type argument per type parameter of the method (BC-03, Q121) |
 | `Constant` | `field` | `Field` row of a `const` field (Q98) |
 | `Constant` | `value` | BLOBS offset of the value |
 
@@ -292,6 +294,10 @@ u32, in the order given:
   through `MemberRef` rows whose parent is that `TypeSpec` row. The `main` class has no type
   parameters, since VM-12 runs `main` without type arguments (Q132). A VM rejects the `TypeRef` row
   of a generic type of another module where a use names it, when it loads the type (VM-13).
+- A `MethodSpec` row names a `Method` or `MemberRef` row of a `GENERIC` method (Q121). A row for a
+  member of a type with type parameters is valid while no use names it. An instruction that names
+  the row is refused, as if it named the member (Q120). An `Override` row never names a `MethodSpec`
+  row (BC-11).
 - Keys compare column by column: identifiers by their UTF-8 bytes, signatures by their bytes, and
   the other columns as unsigned numbers.
 - A constructor is named `new` and a static initializer `static`. Both have the `CONSTRUCTOR`
@@ -360,10 +366,11 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
 
 ## 4. Signatures
 
-- **BC-03 [Proposed; primitives in tokens, `BYREF` and the scope of `TypeSpec` rows Decided, Q81,
-  Q84, Q120]** A type signature is a code byte followed by its operands. A signature in BLOBS
-  starts with its kind, `FIELD`, `METHOD`, `LOCALS` or `INSTANTIATION`; a `TypeSpec` blob is a bare
-  type. `<tok>` is a ULEB128 token of a `TypeDef` or `TypeRef` row; `<n>` and `<count>` are ULEB128.
+- **BC-03 [Proposed; primitives in tokens, `BYREF` and the scope of `TypeSpec` and `MethodSpec` rows
+  Decided, Q81, Q84, Q120, Q121]** A type signature is a code byte followed by its operands. A
+  signature in BLOBS starts with its kind, `FIELD`, `METHOD`, `LOCALS` or `INSTANTIATION`; a
+  `TypeSpec` blob is a bare type. `<tok>` is a ULEB128 token of a `TypeDef` or `TypeRef` row; `<n>`
+  and `<count>` are ULEB128.
 
   | Code | Name | Meaning | Operands |
   |---|---|---|---|
@@ -394,7 +401,7 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
   | `20` | `FIELD` | field signature | type |
   | `21` | `METHOD` | method signature | METHOD flags, `<count>` type parameters if `GENERIC`, `<count>` parameters, return type, parameter types |
   | `22` | `LOCALS` | local variable signature | `<count>`, the types |
-  | `23` | `INSTANTIATION` | type arguments of a `MethodSpec` | `<count>`, the types |
+  | `23` | `INSTANTIATION` | type arguments of a `MethodSpec`, one per type parameter of its method (Q121) | `<count>`, the types |
 
   | BYREF kind | Name | Meaning |
   |---|---|---|
@@ -454,14 +461,15 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
     and BC-21 limits the depth to 255.
   - `BYREF` has depth 1: it stands only as a type that a signature lists, that of a field, a
     parameter, a return value or a local, never inside another type, as in CIL (Q84). An array, a
-    pointer, a type argument, a bound and a `BYREF` hold no `BYREF`, so `.rfla` spells every type.
+    pointer, a type argument, a bound and a `BYREF` hold no `BYREF`, so `.rfla` spells every type. A
+    type argument of a `MethodSpec` is never a `BYREF`, and it holds none (BC-03).
 
 ## 5. Instruction set
 
 - **BC-04 [Proposed; encoding Decided, Q67, Q68; shift counts and NaN Decided, Q91, Q92; small
-  fields Decided, Q104; `ldconst` Decided, Q98, Q109; arrays Decided, Q106; enums and boxes
-  Decided, Q107, Q108; `throw`, `rethrow`, `leave` and `endfinally` Decided, Q116]** Opcodes are one
-  byte; `0xFE` prefixes a second byte. Arithmetic is typed
+  fields Decided, Q104; `ldconst` Decided, Q98, Q109; arrays Decided, Q106; enums and boxes Decided,
+  Q107, Q108; `throw`, `rethrow`, `leave` and `endfinally` Decided, Q116; `MethodSpec` operands
+  Decided, Q121]** Opcodes are one byte; `0xFE` prefixes a second byte. Arithmetic is typed
   like the JVM's, so the interpreter never inspects stack types; `boolean`, `byte`, `short` and
   `char` values widen to `i32` on the stack and narrow with `conv` on store, and unsigned values
   share the slots of their signed widths. A field of type `boolean`, `byte`, `ubyte`, `short`,
@@ -487,11 +495,12 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
   the next instruction; `switch` takes a ULEB128 count, then that many `<off>`, each from the
   instruction after the switch. `ldarg`, `starg` and `ldarga` name an argument of the method, `this`
   first unless it is static; `ldloc`, `stloc` and `ldloca` name a local of its `LOCALS` signature. A
-  `<tok>` names a field, a method or a type, as §8.1 gives for each instruction: a field is a `Field`
-  row or a `MemberRef` with a `FIELD` signature, a method a `Method` row, a `MemberRef` with a
-  `METHOD` signature or a `MethodSpec`, and a type a `TypeDef`, `TypeRef` or `TypeSpec` row. Suffix
-  sets: `t` is one of `i32 i64 f32 f64`, `u` adds `u32 u64`, `k` is a storage kind,
-  `i8 u8 i16 u16 i32 i64 f32 f64 ref` for loads and `i8 i16 i32 i64 f32 f64 ref` for stores.
+  `<tok>` names a field, a method or a type, as §8.1 gives for each instruction: a field is a
+  `Field` row or a `MemberRef` with a `FIELD` signature, a method a `Method` row that is not
+  `GENERIC`, a `MemberRef` with a `METHOD` signature that is not `GENERIC`, or a `MethodSpec` row
+  (Q121), and a type a `TypeDef`, `TypeRef` or `TypeSpec` row. Suffix sets: `t` is one of `i32 i64
+  f32 f64`, `u` adds `u32 u64`, `k` is a storage kind, `i8 u8 i16 u16 i32 i64 f32 f64 ref` for loads
+  and `i8 i16 i32 i64 f32 f64 ref` for stores.
   The opcode table (§5.1) lists every instruction; an opcode it does not list is invalid, and the
   free places in each range let the family grow. Debuggers write `breakpoint` into loaded code; a
   module never contains it.
@@ -1198,6 +1207,9 @@ The operands of an instruction follow its operand kind in §5.1:
 | `<count> <off>...` | `Targets` |
 | `<tok> <tok>` | `Type`, then `MethodRef` |
 | `<n> <n>` | `Int`, then `Int` |
+
+An instruction names a `GENERIC` method only through a `MethodSpec` row (Q121), so a `MethodRef`
+operand names one only with `TypeArgs`.
 
 ### 8.2 Diagnostics
 

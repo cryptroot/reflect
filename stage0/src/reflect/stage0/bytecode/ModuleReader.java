@@ -16,7 +16,8 @@ import reflect.stage0.lib.Nullable;
 public final class ModuleReader {
     private static final int[] SUPPORTED = {TableId.MODULE, TableId.MODULE_REF, TableId.EXPORT, TableId.TYPE_DEF,
         TableId.TYPE_REF, TableId.TYPE_SPEC, TableId.FIELD, TableId.METHOD, TableId.PARAM, TableId.GENERIC_PARAM,
-        TableId.GENERIC_CONSTRAINT, TableId.INTERFACE_IMPL, TableId.OVERRIDE, TableId.MEMBER_REF, TableId.CONSTANT};
+        TableId.GENERIC_CONSTRAINT, TableId.INTERFACE_IMPL, TableId.OVERRIDE, TableId.MEMBER_REF, TableId.METHOD_SPEC,
+        TableId.CONSTANT};
     private static final int[] TYPE_TOKENS = {TableId.TYPE_DEF, TableId.TYPE_REF, TableId.TYPE_SPEC};
     private static final int[] SCOPE_TOKENS = {TableId.MODULE_REF, TableId.TYPE_REF};
     private static final int[] PARENT_TOKENS = {TableId.TYPE_REF, TableId.TYPE_SPEC};
@@ -92,11 +93,14 @@ public final class ModuleReader {
         for (MemberRef ref : readMemberRefs()) {
             module.memberRefs().add(ref);
         }
+        for (MethodSpec spec : readMethodSpecs(methods, module.memberRefs())) {
+            module.methodSpecs().add(spec);
+        }
         // Override rows hold no heap reference, so they are read after the MemberRef rows that they name.
         readOverrides(methodRuns, methods, module.memberRefs(), owners);
         readConstants(fields, fieldRuns);
         Map<Integer, Code.Decoded> bodies = readBodies(methods, methodRuns, token -> rowOf(token, fields, methods,
-                module.memberRefs()), owners);
+                module.memberRefs(), module.methodSpecs()), owners);
         for (int row = 1; row <= typeDefRows.size(); row++) {
             TypeDef type = typeDefs.get(row - 1);
             int base = typeDefRows.get(row - 1).base();
@@ -549,6 +553,41 @@ public final class ModuleReader {
         return refs;
     }
 
+    // The MethodSpec rows: the Method or MemberRef row of a GENERIC method, and the type arguments of one
+    // instantiation of it (BC-11, Q121). Their key is the method token, then the blob.
+    private List<MethodSpec> readMethodSpecs(List<MethodDef> methods, List<MemberRef> refs)
+            throws ModuleFormatException {
+        var specs = new ArrayList<MethodSpec>();
+        var rows = new ArrayList<MethodSpecRow>();
+        for (int row = 1; row <= tables.rows(TableId.METHOD_SPEC); row++) {
+            int method = token(TableId.METHOD_SPEC, row, 0, METHOD_TOKENS, false, "a Method or MemberRef row");
+            ByteSource source = blobSource(TableId.METHOD_SPEC, row, 1);
+            int at = source.position();
+            byte[] bytes = source.slice(at, at + source.remaining()).bytes(source.remaining());
+            List<TypeSig> arguments = Signatures.instantiation(source, this::handleOf);
+            int index = (method & 0xFFFFFF) - 1;
+            MethodHandle target = (method >>> 24) == TableId.METHOD ? methods.get(index) : refs.get(index);
+            var spec = new MethodSpec(target, arguments);
+            check(at, ModuleWriter.methodSpecProblem(spec, moduleName));
+            var current = new MethodSpecRow(method, bytes);
+            if (row > 1) {
+                MethodSpecRow previous = rows.get(row - 2);
+                int order = ModuleWriter.compareRows(previous.method(), method);
+                if (order == 0) {
+                    order = Blob.compare(previous.arguments(), bytes);
+                }
+                if (order >= 0) {
+                    throw new ModuleFormatException(tables.offset(TableId.METHOD_SPEC, row, 0), order == 0
+                            ? "two MethodSpec rows have equal keys (BC-24)"
+                            : "the MethodSpec rows are not sorted by method and type arguments (BC-24)");
+                }
+            }
+            rows.add(current);
+            specs.add(spec);
+        }
+        return specs;
+    }
+
     // The type whose run of rows holds each Field and Method row, which a use of a member of a generic type
     // needs (Q120).
     private Map<Handle, TypeDef> owners(List<FieldDef> fields, int[] fieldRuns, List<MethodDef> methods, int[] methodRuns) {
@@ -858,9 +897,10 @@ public final class ModuleReader {
         return null;
     }
 
-    // The row of a token in a body, or null when it names no TypeDef, TypeRef, TypeSpec, Field, Method or
-    // MemberRef row.
-    private @Nullable Handle rowOf(int token, List<FieldDef> fields, List<MethodDef> methods, List<MemberRef> refs) {
+    // The row of a token in a body, or null when it names no TypeDef, TypeRef, TypeSpec, Field, Method, MemberRef
+    // or MethodSpec row.
+    private @Nullable Handle rowOf(int token, List<FieldDef> fields, List<MethodDef> methods, List<MemberRef> refs,
+            List<MethodSpec> specs) {
         int row = token & 0xFFFFFF;
         int table = token >>> 24;
         if (table == TableId.TYPE_SPEC) {
@@ -874,6 +914,9 @@ public final class ModuleReader {
         }
         if (table == TableId.MEMBER_REF) {
             return row >= 1 && row <= refs.size() ? refs.get(row - 1) : null;
+        }
+        if (table == TableId.METHOD_SPEC) {
+            return row >= 1 && row <= specs.size() ? specs.get(row - 1) : null;
         }
         return handleOf(token);
     }
@@ -967,6 +1010,9 @@ public final class ModuleReader {
     }
 
     private record MemberRefRow(int parent, String name, byte[] signature) {
+    }
+
+    private record MethodSpecRow(int method, byte[] arguments) {
     }
 
     // The flags and the name of a Field or Method row.

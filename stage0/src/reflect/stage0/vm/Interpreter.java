@@ -8,6 +8,7 @@ import reflect.stage0.bytecode.Flags;
 import reflect.stage0.bytecode.Instruction;
 import reflect.stage0.bytecode.Label;
 import reflect.stage0.bytecode.MethodHandle;
+import reflect.stage0.bytecode.MethodSpec;
 import reflect.stage0.bytecode.Opcode;
 import reflect.stage0.bytecode.Region;
 import reflect.stage0.bytecode.SigCode;
@@ -437,6 +438,7 @@ final class Interpreter {
                     }
                     case Opcode.CALL -> {
                         if (links[pc] == null) {
+                            instantiation(method, pc, instruction);
                             links[pc] = chained(method, vm.method(method.type().module(),
                                     ((Instruction.Method) instruction).method(), method.context()), instruction);
                         }
@@ -460,6 +462,7 @@ final class Interpreter {
                     // receiver's run-time type, or the method that it names when that has no slot (BC-06, VM-04).
                     case Opcode.CALLVIRT -> {
                         if (links[pc] == null) {
+                            instantiation(method, pc, instruction);
                             links[pc] = chained(method, virtual(vm, method, ((Instruction.Method) instruction).method()),
                                     instruction);
                         }
@@ -478,6 +481,7 @@ final class Interpreter {
                     // the frames from this one outward (EXC-06, Q117).
                     case Opcode.NEWOBJ -> {
                         if (links[pc] == null) {
+                            instantiation(method, pc, instruction);
                             links[pc] = constructor(vm, method, pc, ((Instruction.Method) instruction).method());
                         }
                         RuntimeMethod constructor = (RuntimeMethod) links[pc];
@@ -1117,6 +1121,14 @@ final class Interpreter {
         if (callee.isConstructor() && receiver != self) {
             throw new Fault(Fault.TYPE_LOAD_ERROR, Opcode.mnemonic(instruction.opcode()) + " " + callee.signature()
                     + " runs a constructor on an object other than the constructor's this (BC-23)");
+        }
+    }
+
+    // A call, callvirt or newobj that names a MethodSpec names an instantiation of a GENERIC method, which VM0 does
+    // not run yet (Q121). The check runs at the first execution, as the link does.
+    private static void instantiation(RuntimeMethod method, int pc, Instruction instruction) {
+        if (instruction instanceof Instruction.Method call && call.method() instanceof MethodSpec spec) {
+            throw new Stop(where(method, pc) + ": VM0 does not run generic methods yet, such as " + spec.qualifiedName());
         }
     }
 

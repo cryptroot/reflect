@@ -67,6 +67,10 @@ public final class ModuleWriter {
     private final List<MemberRef> memberRefs = new ArrayList<>();
     private final Map<MemberRef, Integer> memberRefRows = new HashMap<>();
     private final Map<MemberRef, byte[]> memberRefSignatures = new HashMap<>();
+    private final List<MethodSpec> methodSpecs = new ArrayList<>();
+    private final Map<MethodSpec, Integer> methodSpecRows = new HashMap<>();
+    private final Map<MethodSpec, Integer> methodSpecMethods = new HashMap<>();
+    private final Map<MethodSpec, byte[]> methodSpecBlobs = new HashMap<>();
     private final List<OverrideRow> overrides = new ArrayList<>();
     // The type that lists each Field and Method row, which a use of a member of a generic type needs (Q120).
     private final Map<Handle, TypeDef> owners = new HashMap<>();
@@ -89,6 +93,7 @@ public final class ModuleWriter {
         writer.numberTypeParams();
         writer.sortConstraints();
         writer.numberMemberRefs();
+        writer.numberMethodSpecs();
         writer.sortOverrides();
         return writer.file();
     }
@@ -603,6 +608,63 @@ public final class ModuleWriter {
         }
     }
 
+    // The key of BC-11 is the token of the method, then the bytes of the type arguments. The token names a row that
+    // is numbered already, so the rows are sorted once the Method and MemberRef rows are numbered (Q121).
+    private void numberMethodSpecs() throws ModuleFormatException {
+        for (MethodSpec spec : module.methodSpecs()) {
+            String owner = "MethodSpec " + spec.qualifiedName();
+            if (methodSpecRows.containsKey(spec)) {
+                throw new ModuleFormatException("the module lists the " + owner + " twice");
+            }
+            check(methodSpecProblem(spec, module.name()));
+            methodSpecMethods.put(spec, memberToken(spec.method(), owner + " names"));
+            methodSpecBlobs.put(spec, Signatures.instantiation(spec.arguments(), this::signatureToken));
+            methodSpecRows.put(spec, 0);
+            methodSpecs.add(spec);
+        }
+        methodSpecs.sort(this::compareMethodSpecs);
+        for (int i = 0; i < methodSpecs.size(); i++) {
+            if (i > 0 && compareMethodSpecs(methodSpecs.get(i - 1), methodSpecs.get(i)) == 0) {
+                throw new ModuleFormatException("two MethodSpec rows have the key of " + methodSpecs.get(i).qualifiedName()
+                        + " (BC-24)");
+            }
+            methodSpecRows.put(methodSpecs.get(i), i + 1);
+        }
+    }
+
+    private int compareMethodSpecs(MethodSpec left, MethodSpec right) {
+        int order = compareRows(methodSpecMethods.getOrDefault(left, 0), methodSpecMethods.getOrDefault(right, 0));
+        return order != 0 ? order : Blob.compare(methodSpecBlobs.getOrDefault(left, new byte[0]),
+                methodSpecBlobs.getOrDefault(right, new byte[0]));
+    }
+
+    /**
+     * Why the MethodSpec row cannot instantiate its method, or null: the method is a Method row or a MemberRef
+     * with a METHOD signature (BC-11), it is GENERIC (Q121), and the row gives one type argument for each of its
+     * type parameters, each of which a signature may list (BC-03). The row names no instantiation of a member of
+     * a generic type, so code that names the row is checked for that (Q120).
+     */
+    static @Nullable String methodSpecProblem(MethodSpec spec, String module) {
+        String row = "MethodSpec " + spec.qualifiedName();
+        if (spec.method() instanceof MethodSpec) {
+            return row + " names a MethodSpec, which is not a Method or MemberRef row (BC-11)";
+        }
+        MemberSig signature = spec.method() instanceof MethodDef def ? def.signature()
+                : ((MemberRef) spec.method()).signature();
+        if (!(signature instanceof MethodSig method)) {
+            return row + " names a MemberRef of a field, which is not a method (BC-11)";
+        }
+        if ((method.flags() & SigCode.METHOD_GENERIC) == 0) {
+            return row + " instantiates a method that is not GENERIC (Q121)";
+        }
+        if (spec.arguments().size() != method.typeParams()) {
+            return row + " gives " + spec.arguments().size() + " type arguments, but the method has "
+                    + method.typeParams() + " type parameters (Q121)";
+        }
+        String problem = Signatures.instantiationProblem(spec.arguments(), ANY, module);
+        return problem == null ? null : row + ": " + problem;
+    }
+
     /** The type of the module that a TypeSpec row instantiates, whose members the module defines (Q133), or null. */
     static @Nullable TypeDef instantiated(TypeHandle handle) {
         return handle instanceof TypeSpec spec && spec.type() instanceof TypeSig.GenericInst generic
@@ -707,6 +769,9 @@ public final class ModuleWriter {
         if (!hasSlot(method.flags())) {
             return owner + " overrides a method, but is not a VIRTUAL or ABSTRACT instance method (BC-11)";
         }
+        if (overridden instanceof MethodSpec spec) {
+            return owner + " overrides MethodSpec " + spec.qualifiedName() + ", which is not a Method or MemberRef row (BC-11)";
+        }
         if (overridden instanceof MemberRef ref && !(ref.signature() instanceof MethodSig)) {
             return owner + " overrides MemberRef " + ref.parent().qualifiedName() + "::" + ref.name()
                     + ", which is not a method (BC-11)";
@@ -809,6 +874,10 @@ public final class ModuleWriter {
             row = methodRows.getOrDefault(method, 0);
             table = TableId.METHOD;
             name = "the method " + method.name();
+        } else if (handle instanceof MethodSpec spec) {
+            row = methodSpecRows.getOrDefault(spec, 0);
+            table = TableId.METHOD_SPEC;
+            name = "the MethodSpec " + spec.qualifiedName();
         } else {
             var ref = (MemberRef) handle;
             row = memberRefRows.getOrDefault(ref, 0);
@@ -974,6 +1043,12 @@ public final class ModuleWriter {
                 tables.u32(typeToken(ref.parent(), "the parent of a MemberRef"));
                 tables.u32(idents.ident(ref.name()));
                 tables.u32(blobs.blob(memberRefSignatures.getOrDefault(ref, new byte[0])));
+            }
+        }
+        if (tables.begin(TableId.METHOD_SPEC, methodSpecs.size())) {
+            for (MethodSpec spec : methodSpecs) {
+                tables.u32(methodSpecMethods.getOrDefault(spec, 0));
+                tables.u32(blobs.blob(methodSpecBlobs.getOrDefault(spec, new byte[0])));
             }
         }
         // The key of BC-11 is the field, so the rows follow the Field rows of the const fields (Q98). A string's

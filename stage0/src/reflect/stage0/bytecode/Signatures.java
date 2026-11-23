@@ -93,15 +93,38 @@ final class Signatures {
     }
 
     /**
+     * The first rule that the type arguments of a MethodSpec row break, or null: each argument is a type that
+     * a signature lists, without BYREF, and it breaks no rule of a type argument of a GENERICINST (BC-03). The
+     * scope gives the type parameters that VAR and MVAR may name.
+     */
+    static @Nullable String instantiationProblem(List<TypeSig> arguments, Scope scope, String module) {
+        String problem = null;
+        for (TypeSig argument : arguments) {
+            if (problem == null && argument instanceof TypeSig.ByRef) {
+                problem = "BYREF stands only as a type that a signature lists, never as a type argument (BC-03)";
+            }
+            if (problem == null) {
+                problem = problem(argument, ARGUMENT, scope, module);
+            }
+        }
+        return problem;
+    }
+
+    /**
      * Why a type or a method with these type parameters in scope cannot name the row, or null: the row of a
      * type with type parameters names no instantiation (definitionProblem), and a TypeSpec row, and the
      * TypeSpec parent of a MemberRef row, serve every type and method that names them, so each use checks
-     * their VAR and MVAR (Q120).
+     * their VAR and MVAR (Q120). A MethodSpec row serves every use that names it, so each use checks its type
+     * arguments (Q121).
      */
     static @Nullable String useProblem(@Nullable Handle handle, Scope scope, String module) {
         String definition = definitionProblem(handle);
         if (definition != null) {
             return definition;
+        }
+        if (handle instanceof MethodSpec spec) {
+            String problem = instantiationProblem(spec.arguments(), scope, module);
+            return problem == null ? null : "MethodSpec " + spec.qualifiedName() + ": " + problem;
         }
         Handle type = handle instanceof MemberRef ref ? ref.parent() : handle;
         if (!(type instanceof TypeSpec spec)) {
@@ -403,6 +426,17 @@ final class Signatures {
         return out.toByteArray();
     }
 
+    /** The blob of a MethodSpec row: INSTANTIATION, the count of arguments, then each argument (BC-03). */
+    static byte[] instantiation(List<TypeSig> arguments, Tokens tokens) throws ModuleFormatException {
+        var out = new ByteSink();
+        out.u8(SigCode.INSTANTIATION);
+        out.uleb(arguments.size());
+        for (TypeSig argument : arguments) {
+            encode(argument, out, tokens);
+        }
+        return out.toByteArray();
+    }
+
     private static void encode(TypeSig type, ByteSink out, Tokens tokens) throws ModuleFormatException {
         if (type instanceof TypeSig.Primitive primitive) {
             out.u8(primitive.code());
@@ -480,6 +514,18 @@ final class Signatures {
         TypeSig type = type(in, handles, 1);
         end(in);
         return type;
+    }
+
+    /** Decodes the type arguments of a MethodSpec row, which fill the source (BC-03). */
+    static List<TypeSig> instantiation(ByteSource in, Handles handles) throws ModuleFormatException {
+        kind(in, SigCode.INSTANTIATION, "a MethodSpec blob starts with INSTANTIATION (BC-03)");
+        int count = count(in);
+        var arguments = new ArrayList<TypeSig>();
+        for (int i = 0; i < count; i++) {
+            arguments.add(type(in, handles, 1));
+        }
+        end(in);
+        return arguments;
     }
 
     /** Decodes the FIELD or METHOD signature of a MemberRef row. */
@@ -623,7 +669,7 @@ final class Signatures {
         return "(" + names(((TypeSig.Intersection) type).components(), " & ") + ")";
     }
 
-    private static String names(List<TypeSig> types, String separator) {
+    static String names(List<TypeSig> types, String separator) {
         var text = new StringBuilder();
         for (int i = 0; i < types.size(); i++) {
             text.append(i == 0 ? "" : separator).append(name(types.get(i)));

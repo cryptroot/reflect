@@ -179,6 +179,11 @@ final class Code {
             return Opcode.mnemonic(opcode) + " names " + KINDS[field ? FIELD : METHOD] + ", but the MemberRef "
                     + ref.parent().qualifiedName() + "::" + ref.name() + " is " + KINDS[field ? METHOD : FIELD] + " (BC-04)";
         }
+        MethodHandle named = namedMethod(instruction);
+        if (named != null && isGeneric(named)) {
+            return Opcode.mnemonic(opcode) + " names the GENERIC method " + methodName(named)
+                    + ", which an instruction names only through a MethodSpec (Q121)";
+        }
         if (instruction instanceof Instruction.Index index) {
             boolean argument = namesArgument(opcode);
             int count = argument ? arguments : locals;
@@ -213,9 +218,14 @@ final class Code {
         return null;
     }
 
-    // Why the body cannot name the field or the method: its row, or the TypeSpec parent of its MemberRef.
+    // Why the body cannot name the field or the method: its row, or the TypeSpec parent of its MemberRef. A MethodSpec
+    // row is checked as the method that it instantiates, then as its own type arguments (Q120, Q121).
     private static @Nullable String useProblem(Handle member, Signatures.Scope scope, String module,
             Map<Handle, TypeDef> owners) {
+        if (member instanceof MethodSpec spec) {
+            String problem = useProblem(spec.method(), scope, module, owners);
+            return problem != null ? problem : Signatures.useProblem(spec, scope, module);
+        }
         String problem = Signatures.memberProblem(member, owners.get(member));
         return problem != null ? problem : Signatures.useProblem(member, scope, module);
     }
@@ -257,6 +267,24 @@ final class Code {
                 : instruction instanceof Instruction.Method method ? method.method()
                 : instruction instanceof Instruction.Constrained constrained ? constrained.method() : null;
         return handle instanceof MemberRef ref ? ref : null;
+    }
+
+    // The method that a call, callvirt or constrained instruction names, or null.
+    private static @Nullable MethodHandle namedMethod(Instruction instruction) {
+        return instruction instanceof Instruction.Method method ? method.method()
+                : instruction instanceof Instruction.Constrained constrained ? constrained.method() : null;
+    }
+
+    // Whether the method of a Method or MemberRef row is GENERIC. A MethodSpec row is not, because it names an instantiation.
+    private static boolean isGeneric(MethodHandle method) {
+        MemberSig signature = method instanceof MethodDef def ? def.signature()
+                : method instanceof MemberRef ref ? ref.signature() : null;
+        return signature instanceof MethodSig sig && (sig.flags() & SigCode.METHOD_GENERIC) != 0;
+    }
+
+    private static String methodName(MethodHandle method) {
+        return method instanceof MemberRef ref ? ref.parent().qualifiedName() + "::" + ref.name()
+                : ((MethodDef) method).name();
     }
 
     static @Nullable String stackProblem(int maxStack) {

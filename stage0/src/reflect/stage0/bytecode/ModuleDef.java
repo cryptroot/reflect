@@ -21,6 +21,7 @@ public final class ModuleDef {
     private final List<TypeRef> typeRefs = new ArrayList<>();
     private final List<TypeSpec> typeSpecs = new ArrayList<>();
     private final List<MemberRef> memberRefs = new ArrayList<>();
+    private final List<MethodSpec> methodSpecs = new ArrayList<>();
     private final List<Section> ancillary = new ArrayList<>();
 
     /** The version components are u32 values (BLD-01). */
@@ -93,6 +94,11 @@ public final class ModuleDef {
     /** The MemberRef rows, in any order. */
     public List<MemberRef> memberRefs() {
         return memberRefs;
+    }
+
+    /** The MethodSpec rows, in any order. */
+    public List<MethodSpec> methodSpecs() {
+        return methodSpecs;
     }
 
     /**
