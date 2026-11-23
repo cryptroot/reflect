@@ -1038,24 +1038,29 @@ public final class VmTest {
     }
 
     @Test
-    public static void typeParamsInStaticCodeWaitForTheirStage() throws Exception {
-        // VM0 reads the type arguments of an instantiation in the signatures of its members and in its instance code, but
-        // its static code names them in a later stage (README §7.10); and a main class has no type parameters, since VM-12
-        // runs main without type arguments (Q132).
+    public static void typeParamsInStaticCodeReadTheirContext() throws Exception {
+        // Static code reads VAR from R, the type that the call names (VM-20, Q105), and MVAR from the method arguments
+        // (VM-17). The static field and the local of m.Box<int> have the type of its argument int.
         String box = ".class public m.Box<T> {\n    .field public static int count\n"
                 + "    .method public static void read() {\n        ldsfld int m.Box<!0>::count\n        pop\n        ret\n"
                 + "    }\n    .method public static void local() {\n        .locals (!0 item)\n        ret\n    }\n"
                 + "    .method public static void main(reflect.core.String[] args) {\n        ret\n    }\n}\n";
-        String stop = "vm0: VM0 does not run type parameters in static code yet, such as !0\n";
-        assertEquals(new Run(2, null, "", stop), run(program("        call static void m.Box<int>::read()\n        ret\n", "")
+        assertEquals(new Run(0, null, "", ""), run(program("        call static void m.Box<int>::read()\n        ret\n", "")
                 + box));
-        assertEquals(new Run(2, null, "", stop), run(program("        call static void m.Box<int>::local()\n        ret\n", "")
+        assertEquals(new Run(0, null, "", ""), run(program("        call static void m.Box<int>::local()\n        ret\n", "")
                 + box));
-        // VAR in the static code of a generic method stops too, since the static code of a type has no type arguments.
+        // The static code of a generic method reads VAR from R, and MVAR from its method argument.
         String generic = ".class public m.Box<T> {\n    .method public static void pick<U>(U item) {\n"
                 + "        .locals (!0 value)\n        ret\n    }\n}\n";
-        assertEquals(new Run(2, null, "", stop), run(program("        ldstr \"item\"\n"
+        assertEquals(new Run(0, null, "", ""), run(program("        ldstr \"item\"\n"
                 + "        call static void m.Box<int>::pick<reflect.core.String>(!!0)\n        ret\n", "") + generic));
+    }
+
+    @Test
+    public static void typeParamsInStaticCodeStopAtTheirStages() throws Exception {
+        // A main class has no type parameters, since VM-12 runs main without type arguments (Q132).
+        String box = ".class public m.Box<T> {\n"
+                + "    .method public static void main(reflect.core.String[] args) {\n        ret\n    }\n}\n";
         // T? of a value type is the nullable wrapper, which waits for structs.
         assertEquals(new Run(2, null, "", "vm0: VM0 does not run the nullable form of a value type yet, such as"
                 + " reflect.core.Int32?\n"), run(program("        ldsfld int m.Maybe<int>::count\n        pop\n        ret\n", "")

@@ -43,8 +43,8 @@ final class RuntimeMethod {
         boolean isStatic = (definition.signature().flags() & SigCode.METHOD_STATIC) != 0;
         arguments = definition.signature().params().size() + (isStatic ? 0 : 1);
         this.typeArguments = List.copyOf(typeArguments);
-        // A static method has no receiver, so VAR n does not name a type argument of its type (VM-17).
-        context = new Context(isStatic ? null : type.arguments(), this.typeArguments);
+        // The context of a frame that runs the method with its own type as R (VM-20). Other frames use their R.
+        context = new Context(type.arguments(), this.typeArguments);
         returnsValue = !(definition.signature().returnType() instanceof TypeSig.Primitive primitive
                 && primitive.code() == SigCode.VOID);
         // Each instantiation runs the native of its definition.
@@ -183,11 +183,14 @@ final class RuntimeMethod {
         return regions;
     }
 
-    /** The type that the catch region with this index catches, which links when an exception first reaches it (VM-16). */
-    RuntimeType catchType(Vm vm, int index) {
+    /**
+     * The type that the catch region with this index catches, which links when an exception first reaches it (VM-16).
+     * The context is that of the frame, whose R is the same for every frame of the method (see Frame).
+     */
+    RuntimeType catchType(Vm vm, int index, Context context) {
         RuntimeType caught = catchTypes[index];
         if (caught == null) {
-            caught = vm.type(type.module(), regions[index].type(), context());
+            caught = vm.type(type.module(), regions[index].type(), context);
             catchTypes[index] = caught;
         }
         return caught;
@@ -196,17 +199,17 @@ final class RuntimeMethod {
     /**
      * The values of the locals at the start of the body, which each call copies: the zero value of each type
      * (BC-17, Q91), that of its backing type for an enum (Q107). VM0 finds them when the method first runs,
-     * since the backing type of an enum may come from another module, and locals of structs and of type parameters
-     * stop it then.
+     * since the backing type of an enum may come from another module, and locals of structs stop it then. The
+     * context is that of the frame that runs first (see Frame).
      */
-    @Nullable Object[] zeros(Vm vm) {
+    @Nullable Object[] zeros(Vm vm, Context context) {
         @Nullable Object[] values = zeros;
         if (values == null) {
             MethodBody body = definition.body();
             values = new Object[body == null ? 0 : body.locals().size()];
             for (int i = 0; i < values.length; i++) {
                 TypeSig local = body.locals().get(i);
-                int storage = vm.storage(type.module(), local, context());
+                int storage = vm.storage(type.module(), local, context);
                 if (storage == Values.STRUCT) {
                     throw new Stop(name() + ": VM0 does not run locals of structs yet, such as "
                             + Spelling.name(local));
@@ -221,11 +224,16 @@ final class RuntimeMethod {
     /**
      * The type arguments that VAR n names in the code of the method, and the method arguments that MVAR n
      * names (GEN-09, VM-17): the type arguments of the instantiation that the method belongs to, whose links
-     * are its dictionary, for an instance method, the code of a constructor included, and null for the types
-     * of a static method (README §7.10).
+     * are its dictionary, for an instance method, the code of a constructor included. A static method has the
+     * same context, since its type is its R (README §7.10). Its code reads the context of its frame (Frame).
      */
     Context context() {
         return context;
+    }
+
+    /** The closed type arguments of the method instantiation, which its frames keep in their context (Frame). */
+    List<RuntimeType.Closed> typeArguments() {
+        return typeArguments;
     }
 
     /** What each instruction has resolved, or null before its first execution. */

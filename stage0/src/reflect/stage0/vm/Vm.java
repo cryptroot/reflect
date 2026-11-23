@@ -546,9 +546,9 @@ public final class Vm {
 
     /**
      * The closed type that a signature of the module holds, where VAR n names the type argument n of the context (BC-03):
-     * the type arguments of a run-time type, whose signatures and instance code VM0 reads (RuntimeMethod.context), or
-     * null in static code, where VM0 does not run type parameters yet. Pointers, references, wildcards and intersections
-     * wait for their stages.
+     * the type arguments of the receiver class R of the frame that reads it (Frame.context). A type token with no type
+     * parameter, such as a TypeDef, takes no context (type(from, handle)). Pointers, references, wildcards and
+     * intersections wait for their stages.
      */
     RuntimeType.Closed closed(RuntimeModule from, TypeSig type, @Nullable Context context) {
         return switch (type) {
@@ -570,18 +570,19 @@ public final class Vm {
         return new RuntimeType.Closed(storage, type, false);
     }
 
-    // The type argument that VAR n or MVAR n names in the context (BC-03, README §7.10). VM0 does not run VAR in static
-    // code yet. MVAR needs a method argument in the context, which an open generic virtual method lacks.
+    // The type argument that VAR n or MVAR n names in the context (BC-03, README §7.10): VAR n names the type argument n
+    // of R, and MVAR n the method argument n. MVAR needs a method argument in the context, which an open generic virtual
+    // method lacks. The null context stays a guard for a type token with no type parameter (type(from, handle)).
     private static RuntimeType.Closed argument(TypeSig.TypeVar variable, @Nullable Context context) {
+        if (context == null) {
+            throw new Stop("VM0 does not run " + Spelling.name(variable) + " without a type context yet");
+        }
         if (variable.method()) {
-            if (context == null || variable.index() >= context.methods().size()) {
+            if (variable.index() >= context.methods().size()) {
                 throw new Stop("VM0 does not run type parameters of a method without type arguments yet, such as "
                         + Spelling.name(variable));
             }
             return context.methods().get(variable.index());
-        }
-        if (context == null || context.types() == null) {
-            throw new Stop("VM0 does not run type parameters in static code yet, such as " + Spelling.name(variable));
         }
         return context.types().get(variable.index());
     }
@@ -775,16 +776,16 @@ public final class Vm {
     }
 
     /**
-     * Enters the frame of a method or a native that a call runs (VM-20, Q118). A call that would make more than FRAMES
-     * frames throws StackOverflowError at the call, but VM0 makes its exceptions past the limit, where the stack has
-     * room for them.
+     * Enters the frame of a method or a native that a call runs, with the receiver class R that the call passes
+     * (VM-20, Q105, Q118). A call that would make more than FRAMES frames throws StackOverflowError at the call, but
+     * VM0 makes its exceptions past the limit, where the stack has room for them.
      */
-    Frame enter(RuntimeMethod method) {
+    Frame enter(RuntimeMethod method, RuntimeType receiver) {
         if (frames >= FRAMES && making == 0) {
             throw new Fault(Fault.STACK_OVERFLOW_ERROR, "the calls fill the " + FRAMES + " frames of the stack of VM0");
         }
         frames++;
-        top = new Frame(method, top);
+        top = new Frame(method, receiver, top);
         return top;
     }
 

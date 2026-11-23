@@ -1,0 +1,177 @@
+// expect-output: reflect.core.Int32
+// expect-output: reflect.core.Int32
+// expect-output: reflect.core.String?
+// expect-output: reflect.core.String?
+// expect-output: reflect.core.Int32
+// expect-output: 2
+// expect-output: 0
+// expect-output: 0
+// expect-output: null
+// expect-output: reflect.core.Int32[]
+// expect-output: reflect.core.String?[]
+// expect-output: true
+// expect-output: false
+// expect-output: reflect.core.Int32
+// expect-output: reflect.core.String
+// expect-output: reflect.core.Int32
+// expect-output: reflect.core.Int32
+// expect-output: reflect.core.Int32
+// expect-output: reflect.core.Int32
+// expect-output: caught
+.module staticcode 0.0.0
+.main staticcode.App
+.requires reflect.core
+.requires reflect.io
+
+// Static code reads VAR from R, the type that a call names (VM-20, Q105), and MVAR from the method arguments
+// (VM-17). A static initializer runs once for each instantiation, at its first active use (VM-07), and ldtype
+// starts no initializer (Q123). Box<int> and Box<String?> have their own static fields and their own initializer.
+.class public staticcode.Box<T> {
+    .field public static int count
+    .method static void static() {
+        ldtype   !0
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Object::new()
+        ret
+    }
+    .method public static void kind() {
+        ldtype   !0
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+    // A static method that calls another one through Box<!0>, which names the same instantiation.
+    .method public static void relay() {
+        call     static void staticcode.Box<!0>::kind()
+        ret
+    }
+    .method public static void bump() {
+        ldsfld   int staticcode.Box<!0>::count
+        ldc.i4   1
+        add.i32
+        stsfld   int staticcode.Box<!0>::count
+        ret
+    }
+    .method public static void read() {
+        ldsfld   int staticcode.Box<!0>::count
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+    // A local of type !0 holds the zero value of the type: 0 for int, and null for a reference.
+    .method public static !0 zero() {
+        .locals  (!0 item)
+        ldloc    item
+        ret
+    }
+    .method public static reflect.core.Class<?> arrays() {
+        ldc.i4   2
+        newarr   !0
+        getclass
+        ret
+    }
+    // A type test of Box<!0>: an object of Box<String?> is not a Box<int>.
+    .method public static void holds(reflect.core.Object? value) {
+        ldarg    value
+        instanceof staticcode.Box<!0>
+        call     static void staticcode.App::show(boolean)
+        ret
+    }
+    // A static generic method of a generic type: !0 is the type argument of the class, !!0 that of the method.
+    .method public static void pick<U>(U item) {
+        ldtype   !0
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldtype   !!0
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+    // A MethodSpec whose argument is VAR 0 of the class: it closes in the context of this frame.
+    .method public static void again(T item) {
+        ldarg    item
+        call     static void staticcode.Box<T>::pick<T>(!!0)
+        ret
+    }
+    // A cast to Box<!0> passes the box on, and the type that R gives is the type of its run-time type.
+    .method public static void cast(reflect.core.Object? value) {
+        ldarg    value
+        castclass staticcode.Box<!0>
+        pop
+        ldtype   !0
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+    // The handler catches Fail<T>, which the code of Box<int> throws as Fail<int>.
+    .method public static void catches() {
+    L0:
+        newobj   void staticcode.Fail<!0>::new()
+        throw
+    L1:
+        pop
+        ldstr    "caught"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        leave    L2
+    L2:
+        ret
+        .try L0 L1 .catch staticcode.Fail<T> L1 L2
+    }
+}
+
+.class public staticcode.Fail<E> extends reflect.core.Exception {
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Exception::new()
+        ret
+    }
+}
+
+// Two type parameters: !1 names the second type argument, V, which the static code reads from R.
+.class public staticcode.Pair<K, V> {
+    .method public static void second() {
+        ldtype   !1
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}
+
+.class public final staticcode.App {
+    .method public static void main(reflect.core.String[] args) {
+        call     static void staticcode.Box<int>::kind()
+        call     static void staticcode.Box<reflect.core.String?>::kind()
+        call     static void staticcode.Box<int>::relay()
+        call     static void staticcode.Box<int>::bump()
+        call     static void staticcode.Box<int>::bump()
+        call     static void staticcode.Box<int>::read()
+        call     static void staticcode.Box<reflect.core.String?>::read()
+        call     static !0 staticcode.Box<int>::zero()
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        call     static !0 staticcode.Box<reflect.core.String?>::zero()
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        call     static reflect.core.Class<?> staticcode.Box<int>::arrays()
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        call     static reflect.core.Class<?> staticcode.Box<reflect.core.String?>::arrays()
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        newobj   void staticcode.Box<int>::new()
+        call     static void staticcode.Box<int>::holds(reflect.core.Object?)
+        newobj   void staticcode.Box<reflect.core.String?>::new()
+        call     static void staticcode.Box<int>::holds(reflect.core.Object?)
+        ldstr    "item"
+        call     static void staticcode.Box<int>::pick<reflect.core.String>(!!0)
+        call     static void staticcode.Pair<reflect.core.String, int>::second()
+        ldc.i4   5
+        call     static void staticcode.Box<int>::again(!0)
+        newobj   void staticcode.Box<int>::new()
+        call     static void staticcode.Box<int>::cast(reflect.core.Object?)
+        call     static void staticcode.Box<int>::catches()
+        ret
+    }
+    .method public static void show(boolean value) {
+        ldarg    value
+        call     static reflect.core.String reflect.core.String::valueOf(boolean)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}

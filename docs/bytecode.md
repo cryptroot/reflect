@@ -543,10 +543,12 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
   the first `ldtype` or `getclass` of the type. `T?` has a class object of its own, whose run-time
   type is `Class<T?>`, a primitive shares the one of its struct (NUM-01), and `getclass` of a box
   gives the one of its value type (Q123).
-- **BC-05 [Proposed]** Receivers (SVD-09): `call C::m` on a static passes `C` as `R`;
-  `call.recv C::m` pops a class handle (a subtype of `C`) and passes it; `call.svirt C::m` pops one
-  and dispatches through it; `ldrecv` pushes the current frame's `R`. Calls to `reflect.vm.Magic`
-  methods are intrinsics of the AOT compiler (BOOT-08), not instructions. ex §11.1, revised:
+- **BC-05 [Proposed; `R` in the frames of VM0 Decided, Q105]** Receivers (SVD-09): `call C::m` on
+  a static passes `C` as `R`; `call.recv C::m` pops a class handle (a subtype of `C`) and passes it;
+  `call.svirt C::m` pops one and dispatches through it; `ldrecv` pushes the current frame's `R`. VM0
+  records `R` in each frame of a static method and reads VAR there through it. Calls to
+  `reflect.vm.Magic` methods are intrinsics of the AOT compiler (BOOT-08), not instructions. ex
+  §11.1, revised:
 
   ```text
   .method public static reflect.core.String describe()
