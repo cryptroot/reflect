@@ -176,14 +176,15 @@ public final class MethodSpecTableTest {
     }
 
     @Test
-    public static void theVmStopsAtAGenericMethodThatItCannotRunYet() throws Exception {
+    public static void theVmRunsAGenericMethodThroughItsMethodSpec() throws Exception {
         var module = new ModuleDef("m", 0, 0, 0);
         var core = new ModuleRef("reflect.core", 0);
         module.requires().add(core);
         module.typeRefs().add(new TypeRef(core, "reflect.core", "String"));
         TypeSig string = new TypeSig.Named(false, module.typeRefs().get(0));
         var app = new TypeDef("m", "App", Flags.KIND_CLASS, Flags.PUBLIC, 0, null);
-        app.methods().add(generic("pick", MVAR0));
+        // pick has no parameters, so the call pushes nothing for it, and its body is a bare RET.
+        app.methods().add(generic("pick"));
         MethodSpec spec = new MethodSpec(app.methods().get(0), list(INT));
         module.methodSpecs().add(spec);
         // main(reflect.core.String[]), which calls pick<int> through its MethodSpec.
@@ -206,10 +207,9 @@ public final class MethodSpecTableTest {
                         : null,
                 null, List.of(),
                 new PrintStream(out, true, StandardCharsets.UTF_8), new PrintStream(err, true, StandardCharsets.UTF_8));
-        assertEquals(2, result.exitCode());
+        assertEquals(0, result.exitCode());
         assertEquals("", out.toString(StandardCharsets.UTF_8));
-        assertEquals("vm0: m.App::main: instruction 0: VM0 does not run generic methods yet, such as"
-                + " pick<reflect.core.Int32>\n", err.toString(StandardCharsets.UTF_8));
+        assertEquals("", err.toString(StandardCharsets.UTF_8));
     }
 
     @Test

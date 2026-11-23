@@ -1051,12 +1051,39 @@ public final class VmTest {
                 + box));
         assertEquals(new Run(2, null, "", stop), run(program("        call static void m.Box<int>::local()\n        ret\n", "")
                 + box));
+        // VAR in the static code of a generic method stops too, since the static code of a type has no type arguments.
+        String generic = ".class public m.Box<T> {\n    .method public static void pick<U>(U item) {\n"
+                + "        .locals (!0 value)\n        ret\n    }\n}\n";
+        assertEquals(new Run(2, null, "", stop), run(program("        ldstr \"item\"\n"
+                + "        call static void m.Box<int>::pick<reflect.core.String>(!!0)\n        ret\n", "") + generic));
         // T? of a value type is the nullable wrapper, which waits for structs.
         assertEquals(new Run(2, null, "", "vm0: VM0 does not run the nullable form of a value type yet, such as"
                 + " reflect.core.Int32?\n"), run(program("        ldsfld int m.Maybe<int>::count\n        pop\n        ret\n", "")
                 + ".class public m.Maybe<T> {\n    .field public static int count\n    .field public !0? item\n}\n"));
         assertEquals(new Run(2, null, "", "vm0: the main class m.Box has type parameters, but VM-12 runs main without type"
                 + " arguments (Q132)\n"), run(program("        ret\n", "") + box, "m.Box", Map.of()));
+    }
+
+    @Test
+    public static void aGenericVirtualMethodWaitsForItsStage() throws Exception {
+        // A call of an instantiation of a generic virtual method stops when it links, since its dispatch
+        // waits for GEN-07 (README §7.10). The receiver is null, which the link does not read.
+        String shape = ".class public m.Shape {\n    .method public virtual void pick<U>(U item) {\n"
+                + "        ret\n    }\n}\n";
+        assertEquals(new Run(2, null, "",
+                "vm0: m.App::main: instruction 2: VM0 does not run generic virtual methods yet,"
+                + " such as m.Shape::pick<reflect.core.Int32>\n"), run(program("        ldnull\n        ldc.i4 1\n"
+                + "        callvirt void m.Shape::pick<int>(!!0)\n        ret\n", "") + shape));
+    }
+
+    @Test
+    public static void aGenericOverrideStopsAtItsLoad() throws Exception {
+        // A type that overrides a generic virtual method stops when it loads, before the MVAR of the method is read
+        // (BOOT-02). The load comes before any call.
+        String base = type("m.A", "    .method public virtual void pick<U>(U item) {\n        ret\n    }\n");
+        String derived = overriding("void pick<U>(U item)", "void m.A::pick<1>(!!0)", "        ret\n    }\n");
+        assertEquals(new Run(2, null, "", "vm0: VM0 does not run generic virtual methods yet, such as m.B::pick\n"),
+                run(program("        newobj void m.B::new()\n        pop\n        ret\n", "") + base + derived));
     }
 
     // The class m.B, which extends m.A, with a public virtual method of this head that overrides the method
@@ -1192,6 +1219,18 @@ public final class VmTest {
         assertEquals(TYPE_LOAD_ERROR + ": the module m declares the native static void m.App::f(), but only trusted"
                 + " modules declare natives (LIB-03)\n", trace(program("        ret\n",
                 "    .method static native void f() {\n    }\n")));
+    }
+
+    @Test
+    public static void aTraceNamesTheInstantiationOfAGenericMethod() throws Exception {
+        // A frame of a generic method names its instantiation, with the closed type arguments of its MVAR
+        // (README §7.10).
+        String boom = "    .method public static void boom<U>() {\n        ldstr \"boom\"\n"
+                + "        newobj void reflect.core.Error::new(reflect.core.String?)\n        throw\n    }\n";
+        assertEquals("reflect.core.Error: boom\n\tat m.App::boom<reflect.core.Int32>(offset 2)\n"
+                + "\tat m.App::main(offset 1)\n",
+                trace(program("        nop\n        call static void m.App::boom<int>()\n"
+                + "        ret\n", boom)));
     }
 
     @Test

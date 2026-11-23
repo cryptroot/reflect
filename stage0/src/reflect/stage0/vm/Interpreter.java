@@ -438,9 +438,9 @@ final class Interpreter {
                     }
                     case Opcode.CALL -> {
                         if (links[pc] == null) {
-                            instantiation(method, pc, instruction);
-                            links[pc] = chained(method, vm.method(method.type().module(),
-                                    ((Instruction.Method) instruction).method(), method.context()), instruction);
+                            RuntimeMethod named = vm.method(method.type().module(),
+                                    ((Instruction.Method) instruction).method(), method.context());
+                            links[pc] = chained(method, instantiated(method, pc, instruction, named), instruction);
                         }
                         RuntimeMethod callee = (RuntimeMethod) links[pc];
                         sp -= callee.arguments();
@@ -462,9 +462,8 @@ final class Interpreter {
                     // receiver's run-time type, or the method that it names when that has no slot (BC-06, VM-04).
                     case Opcode.CALLVIRT -> {
                         if (links[pc] == null) {
-                            instantiation(method, pc, instruction);
-                            links[pc] = chained(method, virtual(vm, method, ((Instruction.Method) instruction).method()),
-                                    instruction);
+                            RuntimeMethod named = virtual(vm, method, ((Instruction.Method) instruction).method());
+                            links[pc] = chained(method, instantiated(method, pc, instruction, named), instruction);
                         }
                         RuntimeMethod target = (RuntimeMethod) links[pc];
                         sp -= target.arguments();
@@ -481,7 +480,6 @@ final class Interpreter {
                     // the frames from this one outward (EXC-06, Q117).
                     case Opcode.NEWOBJ -> {
                         if (links[pc] == null) {
-                            instantiation(method, pc, instruction);
                             links[pc] = constructor(vm, method, pc, ((Instruction.Method) instruction).method());
                         }
                         RuntimeMethod constructor = (RuntimeMethod) links[pc];
@@ -1124,12 +1122,16 @@ final class Interpreter {
         }
     }
 
-    // A call, callvirt or newobj that names a MethodSpec names an instantiation of a GENERIC method, which VM0 does
-    // not run yet (Q121). The check runs at the first execution, as the link does.
-    private static void instantiation(RuntimeMethod method, int pc, Instruction instruction) {
-        if (instruction instanceof Instruction.Method call && call.method() instanceof MethodSpec spec) {
-            throw new Stop(where(method, pc) + ": VM0 does not run generic methods yet, such as " + spec.qualifiedName());
+    // A call or callvirt that names a MethodSpec runs the instantiation that its link names (Q121). VM0 does not run
+    // an instantiation of a virtual or abstract method yet, since its dispatch waits for GEN-07. The check runs at the
+    // first execution, as the link does.
+    private static RuntimeMethod instantiated(RuntimeMethod method, int pc, Instruction instruction,
+            RuntimeMethod callee) {
+        if (callee.hasSlot() && instruction instanceof Instruction.Method call && call.method() instanceof MethodSpec) {
+            throw new Stop(where(method, pc) + ": VM0 does not run generic virtual methods yet, such as "
+                    + callee.name());
         }
+        return callee;
     }
 
     // The method that a callvirt names, linked at its first execution (VM-16): an instance method, or else a

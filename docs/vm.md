@@ -92,7 +92,9 @@ VM guarantees.
   shared bytecode with sizes and offsets read from the dictionary. Exact type arguments come from:
   - instance members: the `Class<T>` in the receiver's header;
   - static members: the receiver class `R` (SVD-09), which is an instantiation;
-  - generic methods: a hidden method-instantiation argument, a small dictionary of its own.
+  - generic methods: a hidden method-instantiation argument, a small dictionary of its own. On VM0
+    it is the run-time method of the instantiation, which a call that names a `MethodSpec` links to,
+    and whose links are its dictionary (README §7.10).
 
   A dictionary slot is filled on first use, so `List<T>` inside `ArrayList<String>` becomes
   `List<String>` once and is read from the slot afterwards.
@@ -176,7 +178,8 @@ VM guarantees.
   text, then one line per frame, `at m.App::main(m/App.rfl:12)` with the file and line of the DEBUG
   entry that holds the offset, `at m.App::main(offset 7)` without one, or
   `at reflect.core.String::charAt(native)`, then each cause after `Caused by: ` in the same form,
-  as Java prints them (MOD-09, Q117).
+  as Java prints them (MOD-09, Q117). A frame or a message names a method instantiation with its
+  closed type arguments after the method name, such as `demo.Util::pick<reflect.core.Int32>` (GEN-12).
 
 ## 9. Natives and system calls
 

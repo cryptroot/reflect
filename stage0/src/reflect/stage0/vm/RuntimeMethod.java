@@ -23,6 +23,9 @@ final class RuntimeMethod {
     private final RuntimeType type;
     private final MethodDef definition;
     private final int arguments;
+    // The closed type arguments of the method instantiation, empty for a method without type parameters (README §7.10).
+    private final List<RuntimeType.Closed> typeArguments;
+    private final Context context;
     private final boolean returnsValue;
     private final Natives.@Nullable Native nativeCode;
     private final int maxStack;
@@ -34,11 +37,14 @@ final class RuntimeMethod {
     private @Nullable Object @Nullable [] zeros;
     private int slot = -1;
 
-    RuntimeMethod(RuntimeType type, MethodDef definition) {
+    RuntimeMethod(RuntimeType type, MethodDef definition, List<RuntimeType.Closed> typeArguments) {
         this.type = type;
         this.definition = definition;
         boolean isStatic = (definition.signature().flags() & SigCode.METHOD_STATIC) != 0;
         arguments = definition.signature().params().size() + (isStatic ? 0 : 1);
+        this.typeArguments = List.copyOf(typeArguments);
+        // A static method has no receiver, so VAR n does not name a type argument of its type (VM-17).
+        context = new Context(isStatic ? null : type.arguments(), this.typeArguments);
         returnsValue = !(definition.signature().returnType() instanceof TypeSig.Primitive primitive
                 && primitive.code() == SigCode.VOID);
         // Each instantiation runs the native of its definition.
@@ -114,7 +120,7 @@ final class RuntimeMethod {
             return true;
         }
         for (MethodHandle overridden : definition.overrides()) {
-            if (vm.method(type.module(), overridden, type.arguments()).overrides(vm, other)) {
+            if (vm.method(type.module(), overridden, type.context()).overrides(vm, other)) {
                 return true;
             }
         }
@@ -213,12 +219,13 @@ final class RuntimeMethod {
     }
 
     /**
-     * The type arguments that VAR n names in the code of the method (GEN-09, VM-17): those of the instantiation that the
-     * method belongs to, whose links are its dictionary, for an instance method, the code of a constructor included; or
-     * null for a static method, whose receiver class R VM0 does not record yet (README §7.10).
+     * The type arguments that VAR n names in the code of the method, and the method arguments that MVAR n
+     * names (GEN-09, VM-17): the type arguments of the instantiation that the method belongs to, whose links
+     * are its dictionary, for an instance method, the code of a constructor included, and null for the types
+     * of a static method (README §7.10).
      */
-    @Nullable List<RuntimeType.Closed> context() {
-        return isStatic() ? null : type.arguments();
+    Context context() {
+        return context;
     }
 
     /** What each instruction has resolved, or null before its first execution. */
@@ -226,9 +233,12 @@ final class RuntimeMethod {
         return links;
     }
 
-    /** The name that messages give: the type, then the method after "::". */
+    /**
+     * The name that messages give: the type, then the method after "::", with the method arguments in angle brackets,
+     * such as m.Util::pick&lt;reflect.core.Int32&gt; (README §7.10).
+     */
     String name() {
-        return type.name() + "::" + definition.name();
+        return type.name() + "::" + RuntimeType.spell(definition.name(), typeArguments);
     }
 
     /** The method in the full form of a MethodRef, as messages about a call give it (Q69). */

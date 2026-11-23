@@ -18,6 +18,7 @@ import reflect.stage0.bytecode.MemberRef;
 import reflect.stage0.bytecode.MethodDef;
 import reflect.stage0.bytecode.MethodHandle;
 import reflect.stage0.bytecode.MethodSig;
+import reflect.stage0.bytecode.MethodSpec;
 import reflect.stage0.bytecode.ModuleRef;
 import reflect.stage0.bytecode.Opcode;
 import reflect.stage0.bytecode.SigCode;
@@ -256,8 +257,8 @@ public final class Vm {
         TypeHandle handle = definition.base();
         boolean isClass = definition.kind() == Flags.KIND_CLASS || definition.kind() == Flags.KIND_RECORD;
         boolean isObject = module.name().equals(CORE) && definition.qualifiedName().equals(CORE + ".Object");
-        RuntimeType base = handle != null ? type(module, handle, arguments) : isClass && !isObject
-                ? core("Object", definition.qualifiedName()) : null;
+        RuntimeType base = handle != null ? type(module, handle, new Context(arguments, List.of()))
+                : isClass && !isObject ? core("Object", definition.qualifiedName()) : null;
         if (base != null) {
             int kind = base.definition().kind();
             String what = kind == Flags.KIND_RECORD ? "a record" : kind != Flags.KIND_CLASS ? "not a class"
@@ -517,7 +518,7 @@ public final class Vm {
      * enum, an instantiation or an array type, or the nullable form of a class, an interface, an instantiation or an
      * array type (NUL-01).
      */
-    RuntimeType.Closed element(RuntimeModule from, TypeHandle handle, @Nullable List<RuntimeType.Closed> context) {
+    RuntimeType.Closed element(RuntimeModule from, TypeHandle handle, @Nullable Context context) {
         return element(closed(from, handle, context));
     }
 
@@ -525,12 +526,12 @@ public final class Vm {
      * The closed type that a type token of the module names in code, a TypeDef, TypeRef or TypeSpec row (BC-04), in the
      * context that closed takes.
      */
-    RuntimeType.Closed closed(RuntimeModule from, TypeHandle handle, @Nullable List<RuntimeType.Closed> context) {
+    RuntimeType.Closed closed(RuntimeModule from, TypeHandle handle, @Nullable Context context) {
         return handle instanceof TypeSpec spec ? closed(from, spec.type(), context) : closed(type(from, handle));
     }
 
     /** The element type of arrays of a type that a signature of the module holds (Q106), in the context. */
-    RuntimeType.Closed element(RuntimeModule from, TypeSig type, @Nullable List<RuntimeType.Closed> context) {
+    RuntimeType.Closed element(RuntimeModule from, TypeSig type, @Nullable Context context) {
         return element(closed(from, type, context));
     }
 
@@ -549,7 +550,7 @@ public final class Vm {
      * null in static code, where VM0 does not run type parameters yet. Pointers, references, wildcards and intersections
      * wait for their stages.
      */
-    RuntimeType.Closed closed(RuntimeModule from, TypeSig type, @Nullable List<RuntimeType.Closed> context) {
+    RuntimeType.Closed closed(RuntimeModule from, TypeSig type, @Nullable Context context) {
         return switch (type) {
             case TypeSig.Primitive primitive -> new RuntimeType.Closed(primitive.code(), null, false);
             case TypeSig.Named named -> closed(type(from, named.type(), context));
@@ -569,14 +570,20 @@ public final class Vm {
         return new RuntimeType.Closed(storage, type, false);
     }
 
-    // The type argument that VAR n names in the context (BC-03). VM0 does not run type parameters in static code, nor
-    // those of methods, yet.
-    private static RuntimeType.Closed argument(TypeSig.TypeVar variable, @Nullable List<RuntimeType.Closed> context) {
-        if (variable.method() || context == null) {
-            throw new Stop("VM0 does not run type parameters " + (variable.method() ? "of methods" : "in static code") + " yet,"
-                    + " such as " + Spelling.name(variable));
+    // The type argument that VAR n or MVAR n names in the context (BC-03, README §7.10). VM0 does not run VAR in static
+    // code yet. MVAR needs a method argument in the context, which an open generic virtual method lacks.
+    private static RuntimeType.Closed argument(TypeSig.TypeVar variable, @Nullable Context context) {
+        if (variable.method()) {
+            if (context == null || variable.index() >= context.methods().size()) {
+                throw new Stop("VM0 does not run type parameters of a method without type arguments yet, such as "
+                        + Spelling.name(variable));
+            }
+            return context.methods().get(variable.index());
         }
-        return context.get(variable.index());
+        if (context == null || context.types() == null) {
+            throw new Stop("VM0 does not run type parameters in static code yet, such as " + Spelling.name(variable));
+        }
+        return context.types().get(variable.index());
     }
 
     // The nullable form of a closed type (NUL-01), which a nullable type is already. The nullable form of a value type,
@@ -596,7 +603,7 @@ public final class Vm {
      * since an enum lists fields of its own type. VAR n keeps the values of the type argument n of the context, as
      * closed gives it.
      */
-    int storage(RuntimeModule from, TypeSig type, @Nullable List<RuntimeType.Closed> context) {
+    int storage(RuntimeModule from, TypeSig type, @Nullable Context context) {
         if (type instanceof TypeSig.TypeVar variable) {
             return argument(variable, context).storage();
         }
@@ -640,7 +647,7 @@ public final class Vm {
      * VAR n as the type argument n of the context: a field of the instantiation, by the type that its definition holds
      * (Q120).
      */
-    RuntimeField field(RuntimeModule from, FieldHandle handle, @Nullable List<RuntimeType.Closed> context) {
+    RuntimeField field(RuntimeModule from, FieldHandle handle, @Nullable Context context) {
         if (handle instanceof FieldDef definition) {
             return type(from, from.owner(definition)).field(definition);
         }
@@ -669,7 +676,7 @@ public final class Vm {
      * stages, VM0 runs the other TypeSpec rows only as the nullable forms and the array types that type tests and newarr
      * name (Q99, Q106).
      */
-    RuntimeType type(RuntimeModule from, TypeHandle handle, @Nullable List<RuntimeType.Closed> context) {
+    RuntimeType type(RuntimeModule from, TypeHandle handle, @Nullable Context context) {
         if (handle instanceof TypeDef definition) {
             return type(from, definition);
         }
@@ -688,7 +695,7 @@ public final class Vm {
      * The run-time type of an instantiation that a signature of the module holds (GEN-02): the generic type with the
      * closed type of each type argument, in the context that closed takes.
      */
-    RuntimeType instance(RuntimeModule from, TypeSig.GenericInst instance, @Nullable List<RuntimeType.Closed> context) {
+    RuntimeType instance(RuntimeModule from, TypeSig.GenericInst instance, @Nullable Context context) {
         var arguments = new ArrayList<RuntimeType.Closed>();
         for (TypeSig argument : instance.arguments()) {
             arguments.add(closed(from, argument, context));
@@ -729,10 +736,24 @@ public final class Vm {
     /**
      * The run-time method that a method token of the module names, where the parent of a MemberRef names VAR n as the
      * type argument n of the context: a method of the instantiation, by the signature that its definition holds (Q120).
+     * A MethodSpec names one instantiation of a generic method (Q121): its arguments close in the context, where VAR n
+     * and MVAR n name the arguments of the caller, and the run-time method of that instantiation is returned.
      */
-    RuntimeMethod method(RuntimeModule from, MethodHandle handle, @Nullable List<RuntimeType.Closed> context) {
+    RuntimeMethod method(RuntimeModule from, MethodHandle handle, @Nullable Context context) {
+        if (handle instanceof MethodSpec spec) {
+            var arguments = new ArrayList<RuntimeType.Closed>();
+            for (TypeSig argument : spec.arguments()) {
+                arguments.add(closed(from, argument, context));
+            }
+            return method(from, spec.method(), context, arguments);
+        }
+        return method(from, handle, context, List.of());
+    }
+
+    private RuntimeMethod method(RuntimeModule from, MethodHandle handle, @Nullable Context context,
+            List<RuntimeType.Closed> arguments) {
         if (handle instanceof MethodDef definition) {
-            return type(from, from.owner(definition)).method(definition);
+            return type(from, from.owner(definition)).method(definition, arguments);
         }
         MemberRef ref = (MemberRef) handle;
         RuntimeType parent = type(from, ref.parent(), context);
@@ -741,7 +762,7 @@ public final class Vm {
         for (MethodDef definition : parent.definition().methods()) {
             if (Spelling.method(parent.name(), definition.name(), definition.signature(), parent.module().name(), true)
                     .equals(wanted)) {
-                return parent.method(definition);
+                return parent.method(definition, arguments);
             }
         }
         throw new Fault(Fault.TYPE_LOAD_ERROR, "the module " + parent.module().name() + " defines no method "

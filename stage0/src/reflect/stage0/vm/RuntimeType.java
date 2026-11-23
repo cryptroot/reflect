@@ -2,6 +2,7 @@ package reflect.stage0.vm;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +34,7 @@ final class RuntimeType {
     private final String name;
     private final @Nullable RuntimeType base;
     private final List<RuntimeType> interfaces = new ArrayList<>();
-    private final Map<MethodDef, RuntimeMethod> methods = new IdentityHashMap<>();
+    private final Map<MethodKey, RuntimeMethod> methods = new HashMap<>();
     private final Map<FieldDef, RuntimeField> fields = new IdentityHashMap<>();
     // The implementation of each interface method that a call on an object of the class has named.
     private final Map<RuntimeMethod, RuntimeMethod> itable = new IdentityHashMap<>();
@@ -76,7 +77,7 @@ final class RuntimeType {
         int slot = inherited;
         int index = 0;
         for (FieldDef field : definition.fields()) {
-            int storage = vm.storage(module, field.type(), arguments);
+            int storage = vm.storage(module, field.type(), new Context(arguments, List.of()));
             if (storage == Values.STRUCT) {
                 throw new Stop(name() + "::" + field.name() + ": VM0 does not run fields of structs yet, such as "
                         + Spelling.name(field.type()));
@@ -139,14 +140,30 @@ final class RuntimeType {
 
     /** The name of an instantiation as GEN-12 spells it: the definition, then its type arguments in angle brackets. */
     static String name(TypeDef definition, List<Closed> arguments) {
+        return spell(definition.qualifiedName(), arguments);
+    }
+
+    /**
+     * A name with its type arguments as GEN-12 spells them: the name, then the arguments in angle brackets, such as
+     * pick&lt;reflect.core.Int32&gt; for a method instantiation (README §7.10).
+     */
+    static String spell(String name, List<Closed> arguments) {
         if (arguments.isEmpty()) {
-            return definition.qualifiedName();
+            return name;
         }
         var names = new ArrayList<String>();
         for (Closed argument : arguments) {
             names.add(argument.name());
         }
-        return definition.qualifiedName() + "<" + String.join(", ", names) + ">";
+        return name + "<" + String.join(", ", names) + ">";
+    }
+
+    /**
+     * The context that VAR n and MVAR n name in the signatures of the type, with the type arguments of the type and no
+     * method arguments (GEN-09, VM-17). A method of the type keeps the context with its own method arguments.
+     */
+    Context context() {
+        return new Context(arguments, List.of());
     }
 
     /** The type arguments of an instantiation, which VAR n names in the signatures of its definition (BC-03), or none. */
@@ -263,9 +280,22 @@ final class RuntimeType {
         throw new Thrown(vm.isError(exception) ? exception : vm.initializerError(exception));
     }
 
-    /** The run-time method of a method that the type lists. */
+    /** The run-time method of a method without type parameters that the type lists. */
     RuntimeMethod method(MethodDef method) {
-        return methods.computeIfAbsent(method, definition -> new RuntimeMethod(this, definition));
+        return method(method, List.of());
+    }
+
+    /**
+     * The run-time method of one instantiation of a method that the type lists: one per definition and closed type
+     * arguments, each with its own links (README §7.10). Nullability is part of the key (NUL-01, GEN-02).
+     */
+    RuntimeMethod method(MethodDef method, List<Closed> typeArguments) {
+        return methods.computeIfAbsent(new MethodKey(method, typeArguments),
+                key -> new RuntimeMethod(this, method, typeArguments));
+    }
+
+    /** The key of a run-time method: its definition, and the closed type arguments of its instantiation. */
+    private record MethodKey(MethodDef definition, List<Closed> typeArguments) {
     }
 
     /**
@@ -279,7 +309,7 @@ final class RuntimeType {
      */
     void link(Vm vm) {
         for (TypeHandle implemented : definition.interfaces()) {
-            RuntimeType type = vm.type(module, implemented, arguments);
+            RuntimeType type = vm.type(module, implemented, context());
             // The reader checks an interface of the module, and this one of another module (Q96).
             if (!type.isInterface()) {
                 throw new Fault(Fault.TYPE_LOAD_ERROR, name() + " implements " + type.name() + ", which is not an"
@@ -296,7 +326,10 @@ final class RuntimeType {
         for (MethodDef definition : definition.methods()) {
             RuntimeMethod method = method(definition);
             for (MethodHandle overridden : definition.overrides()) {
-                RuntimeMethod replaced = overridable(vm, method, vm.method(module, overridden, arguments));
+                stopGeneric(method);
+                RuntimeMethod target = vm.method(module, overridden, context());
+                stopGeneric(target);
+                RuntimeMethod replaced = overridable(vm, method, target);
                 int slot = replaced.slot();
                 if (!isClass || slot < 0) {
                     rows.add(new RuntimeMethod[] {method, replaced});
@@ -320,12 +353,21 @@ final class RuntimeType {
             TypeSig from = row[0].definition().signature().returnType();
             TypeSig to = row[1].definition().signature().returnType();
             boolean converts = parameterized(from) || parameterized(to)
-                    ? converts(vm.closed(module, from, arguments), vm.closed(replaced.module(), to, replaced.arguments()))
+                    ? converts(vm.closed(module, from, row[0].context()),
+                            vm.closed(replaced.module(), to, row[1].context()))
                     : converts(vm, from, module, to, replaced.module());
             if (!converts) {
                 throw new Fault(Fault.TYPE_LOAD_ERROR, "the return type of " + row[0].signature() + " does not convert"
                         + " to that of " + row[1].signature() + " (BC-12)");
             }
+        }
+    }
+
+    // VM0 stops at the load when an Override row names a generic method (BOOT-02). The check runs before the MVAR of
+    // the signature is read, so the message names the method, not a type parameter.
+    private static void stopGeneric(RuntimeMethod method) {
+        if ((method.definition().signature().flags() & SigCode.METHOD_GENERIC) != 0) {
+            throw new Stop("VM0 does not run generic virtual methods yet, such as " + method.name());
         }
     }
 
@@ -357,8 +399,8 @@ final class RuntimeType {
             return false;
         }
         for (int i = 0; i < mine.params().size(); i++) {
-            if (!vm.closed(method.type().module, mine.params().get(i), method.type().arguments).equals(
-                    vm.closed(other.type().module, theirs.params().get(i), other.type().arguments))) {
+            if (!vm.closed(method.type().module, mine.params().get(i), method.context()).equals(
+                    vm.closed(other.type().module, theirs.params().get(i), other.context()))) {
                 return false;
             }
         }
@@ -498,7 +540,7 @@ final class RuntimeType {
                     continue;
                 }
                 for (MethodHandle overridden : definition.overrides()) {
-                    if (vm.method(type.module, overridden, type.arguments).overrides(vm, method)) {
+                    if (vm.method(type.module, overridden, type.context()).overrides(vm, method)) {
                         return vtable[candidate.slot()];
                     }
                 }
