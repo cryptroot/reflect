@@ -1,0 +1,162 @@
+// The library module of the integration test (Q127). It holds a generic list, the interface of its iterators and the
+// iterator class of the list. The module exports its namespace (MOD-08). VM0 does not check exports.
+.module integration.list 0.0.0
+.exports integration.list
+.requires reflect.core
+
+// The interface of the iterators. Each method is abstract, and the class that implements it gives the code (VM-04).
+.class public interface integration.list.Iterator<T> {
+    .method public abstract boolean hasNext() {
+    }
+    .method public abstract !0 next() {
+    }
+}
+
+// The iterator of a List. Its index is the position of the next item, and next moves the index on by one.
+.class public final integration.list.ListIterator<T> implements integration.list.Iterator<!0> {
+    .field private integration.list.List<!0> list
+    .field private int index
+    .method public void new(integration.list.List<!0> list) {
+        ldarg    0
+        call     void reflect.core.Object::new()
+        ldarg    0
+        ldarg    list
+        stfld    integration.list.List<!0> integration.list.ListIterator<!0>::list
+        ret
+    }
+    // The iterator has a next item while its index is below the count of the list.
+    .method public virtual boolean hasNext() {
+        .override boolean integration.list.Iterator<!0>::hasNext()
+        ldarg    0
+        ldfld    int integration.list.ListIterator<!0>::index
+        ldarg    0
+        ldfld    integration.list.List<!0> integration.list.ListIterator<!0>::list
+        callvirt int integration.list.List<!0>::size()
+        blt.i32  HAS_NEXT
+        ldc.i4   0
+        ret
+    HAS_NEXT:
+        ldc.i4   1
+        ret
+    }
+    // next gives the item at the index, and then moves the index on by one. The index moves before get runs, so
+    // get receives the old index.
+    .method public virtual !0 next() {
+        .override !0 integration.list.Iterator<!0>::next()
+        ldarg    0
+        ldfld    integration.list.List<!0> integration.list.ListIterator<!0>::list
+        ldarg    0
+        ldfld    int integration.list.ListIterator<!0>::index
+        ldarg    0
+        ldarg    0
+        ldfld    int integration.list.ListIterator<!0>::index
+        ldc.i4   1
+        add.i32
+        stfld    int integration.list.ListIterator<!0>::index
+        callvirt !0 integration.list.List<!0>::get(int)
+        ret
+    }
+}
+
+// A list of items of type T. The items fill the first count places of an array of !0 (Q106). The array holds
+// more places than the count, so the count, not the length of the array, gives the number of items.
+.class public integration.list.List<T> {
+    .field private !0[] items
+    .field private int count
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Object::new()
+        ldarg    0
+        ldc.i4   2
+        newarr   !0
+        stfld    !0[] integration.list.List<!0>::items
+        ret
+    }
+    .method public int size() {
+        ldarg    0
+        ldfld    int integration.list.List<!0>::count
+        ret
+    }
+    // add stores the item in the next place. When the array is full, the items go to a new array of twice the
+    // length (Q106), and the new array replaces the old one. The copy loop runs for the count of items.
+    .method public void add(!0 item) {
+        .locals (!0[] grown, int i)
+        ldarg    0
+        ldfld    int integration.list.List<!0>::count
+        ldarg    0
+        ldfld    !0[] integration.list.List<!0>::items
+        ldlen
+        blt.i32  STORE
+        ldarg    0
+        ldfld    !0[] integration.list.List<!0>::items
+        ldlen
+        ldc.i4   2
+        mul.i32
+        newarr   !0
+        stloc    grown
+        ldc.i4   0
+        stloc    i
+    COPY:
+        ldloc    i
+        ldarg    0
+        ldfld    int integration.list.List<!0>::count
+        bge.i32  SWAP
+        ldloc    grown
+        ldloc    i
+        ldarg    0
+        ldfld    !0[] integration.list.List<!0>::items
+        ldloc    i
+        ldelem   !0
+        stelem   !0
+        ldloc    i
+        ldc.i4   1
+        add.i32
+        stloc    i
+        br       COPY
+    SWAP:
+        ldarg    0
+        ldloc    grown
+        stfld    !0[] integration.list.List<!0>::items
+    STORE:
+        ldarg    0
+        ldfld    !0[] integration.list.List<!0>::items
+        ldarg    0
+        ldfld    int integration.list.List<!0>::count
+        ldarg    item
+        stelem   !0
+        ldarg    0
+        ldarg    0
+        ldfld    int integration.list.List<!0>::count
+        ldc.i4   1
+        add.i32
+        stfld    int integration.list.List<!0>::count
+        ret
+    }
+    // get gives the item at an index. An index below zero, or at or above the count, throws an
+    // IndexOutOfBoundsException of reflect.core. The check uses the count, since the array can hold places above it.
+    .method public !0 get(int index) {
+        ldarg    index
+        ldc.i4   0
+        blt.i32  FAIL
+        ldarg    index
+        ldarg    0
+        ldfld    int integration.list.List<!0>::count
+        blt.i32  OK
+    FAIL:
+        ldstr    "list index out of range"
+        newobj   void reflect.core.IndexOutOfBoundsException::new(reflect.core.String?)
+        throw
+    OK:
+        ldarg    0
+        ldfld    !0[] integration.list.List<!0>::items
+        ldarg    index
+        ldelem   !0
+        ret
+    }
+    // iterator gives an iterator of this list, which gives the items in order (VM-04).
+    .method public integration.list.Iterator<!0> iterator() {
+        ldarg    0
+        newobj   void integration.list.ListIterator<!0>::new(integration.list.List<!0>)
+        ret
+    }
+}

@@ -1,0 +1,268 @@
+// expect-output: size 5
+// expect-output: circle radius 2
+// expect-output: rect 3x4
+// expect-output: circle radius 5
+// expect-output: rect 6x1
+// expect-output: circle radius 1
+// expect-output: total area 108
+// expect-output: caught reflect.core.IndexOutOfBoundsException: list index out of range
+// expect-output: finally
+// expect-output: caught integration.app.Failure: bad shape
+// expect-output: numbers 3
+// expect-output: second 20
+// The application module of the integration test (Q127). It uses the generic list of integration.list, which it
+// requires, and it has a sealed hierarchy of shapes, virtual calls, string building, a throw, a catch and a finally.
+.module integration.app 0.0.0
+.main integration.app.App
+.requires reflect.core
+.requires reflect.io
+.requires integration.list
+
+// Shape permits the subtypes that this module defines (DAT-06, Q95). Each subtype is final, so the hierarchy is closed.
+// A call of area or describe on a Shape runs the code of the subtype of the object (VM-04).
+.class public abstract sealed integration.app.Shape {
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Object::new()
+        ret
+    }
+    .method public virtual abstract int area() {
+    }
+    .method public virtual abstract reflect.core.String describe() {
+    }
+}
+
+.class public final integration.app.Circle extends integration.app.Shape {
+    .field private int radius
+    .method public void new(int radius) {
+        ldarg    0
+        call     void integration.app.Shape::new()
+        ldarg    0
+        ldarg    radius
+        stfld    int integration.app.Circle::radius
+        ret
+    }
+    // The area of a circle, with pi taken as 3, so that the result stays an int.
+    .method public virtual int area() {
+        .override int integration.app.Shape::area()
+        ldc.i4   3
+        ldarg    0
+        ldfld    int integration.app.Circle::radius
+        mul.i32
+        ldarg    0
+        ldfld    int integration.app.Circle::radius
+        mul.i32
+        ret
+    }
+    .method public virtual reflect.core.String describe() {
+        .override reflect.core.String integration.app.Shape::describe()
+        ldstr    "circle radius "
+        ldarg    0
+        ldfld    int integration.app.Circle::radius
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        ret
+    }
+}
+
+.class public final integration.app.Rect extends integration.app.Shape {
+    .field private int width
+    .field private int height
+    .method public void new(int width, int height) {
+        ldarg    0
+        call     void integration.app.Shape::new()
+        ldarg    0
+        ldarg    width
+        stfld    int integration.app.Rect::width
+        ldarg    0
+        ldarg    height
+        stfld    int integration.app.Rect::height
+        ret
+    }
+    .method public virtual int area() {
+        .override int integration.app.Shape::area()
+        ldarg    0
+        ldfld    int integration.app.Rect::width
+        ldarg    0
+        ldfld    int integration.app.Rect::height
+        mul.i32
+        ret
+    }
+    // describe builds the text from three parts: "rect ", the width, "x" and the height.
+    .method public virtual reflect.core.String describe() {
+        .override reflect.core.String integration.app.Shape::describe()
+        ldstr    "rect "
+        ldarg    0
+        ldfld    int integration.app.Rect::width
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        ldstr    "x"
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        ldarg    0
+        ldfld    int integration.app.Rect::height
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        ret
+    }
+}
+
+// A failure of this module. Its text is its qualified name, then the message (Q112).
+.class public integration.app.Failure extends reflect.core.RuntimeException {
+    .method public void new(reflect.core.String? message) {
+        ldarg    0
+        ldarg    message
+        call     void reflect.core.RuntimeException::new(reflect.core.String?)
+        ret
+    }
+}
+
+.class public final integration.app.App {
+    .method public static void main(reflect.core.String[] args) {
+        .locals (integration.list.List<integration.app.Shape> shapes, integration.list.List<int> numbers)
+        // Five shapes. The array of the list grows from 2 to 4 and then to 8 places, and the count is 5.
+        newobj   void integration.list.List<integration.app.Shape>::new()
+        stloc    shapes
+        ldloc    shapes
+        ldc.i4   2
+        newobj   void integration.app.Circle::new(int)
+        callvirt void integration.list.List<integration.app.Shape>::add(!0)
+        ldloc    shapes
+        ldc.i4   3
+        ldc.i4   4
+        newobj   void integration.app.Rect::new(int, int)
+        callvirt void integration.list.List<integration.app.Shape>::add(!0)
+        ldloc    shapes
+        ldc.i4   5
+        newobj   void integration.app.Circle::new(int)
+        callvirt void integration.list.List<integration.app.Shape>::add(!0)
+        ldloc    shapes
+        ldc.i4   6
+        ldc.i4   1
+        newobj   void integration.app.Rect::new(int, int)
+        callvirt void integration.list.List<integration.app.Shape>::add(!0)
+        ldloc    shapes
+        ldc.i4   1
+        newobj   void integration.app.Circle::new(int)
+        callvirt void integration.list.List<integration.app.Shape>::add(!0)
+        ldstr    "size "
+        ldloc    shapes
+        callvirt int integration.list.List<integration.app.Shape>::size()
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldloc    shapes
+        call     static void integration.app.App::show(integration.list.List<integration.app.Shape>)
+        ldstr    "total area "
+        ldloc    shapes
+        call     static int integration.app.App::total(integration.list.List<integration.app.Shape>)
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        // get with the index 5 is past the count, although the array has room for it. The list throws an
+        // IndexOutOfBoundsException of reflect.core, which this module catches (Q127). The finally runs after the
+        // catch handler, on the leave out of it (EXC-07, BC-18).
+        .try T1 H1 .catch reflect.core.IndexOutOfBoundsException H1 F1
+        .try T1 F1 .finally F1 X1
+    T1: ldloc    shapes
+        ldc.i4   5
+        callvirt !0 integration.list.List<integration.app.Shape>::get(int)
+        pop
+        leave    X1
+    H1: call     static void integration.app.App::caught(reflect.core.Throwable)
+        leave    X1
+    F1: ldstr    "finally"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        endfinally
+    X1:
+        // A throw in fail, which this module catches.
+        .try T2 H2 .catch integration.app.Failure H2 X2
+    T2: ldstr    "bad shape"
+        call     static void integration.app.App::fail(reflect.core.String)
+        leave    X2
+    H2: call     static void integration.app.App::caught(reflect.core.Throwable)
+        leave    X2
+    X2:
+        // A list of int. Its array holds the values, and get gives the second value.
+        newobj   void integration.list.List<int>::new()
+        stloc    numbers
+        ldloc    numbers
+        ldc.i4   10
+        callvirt void integration.list.List<int>::add(!0)
+        ldloc    numbers
+        ldc.i4   20
+        callvirt void integration.list.List<int>::add(!0)
+        ldloc    numbers
+        ldc.i4   30
+        callvirt void integration.list.List<int>::add(!0)
+        ldstr    "numbers "
+        ldloc    numbers
+        callvirt int integration.list.List<int>::size()
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldstr    "second "
+        ldloc    numbers
+        ldc.i4   1
+        callvirt !0 integration.list.List<int>::get(int)
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+    // Prints the description of each shape, in order, through an iterator of the list (VM-04).
+    .method public static void show(integration.list.List<integration.app.Shape> shapes) {
+        .locals (integration.list.Iterator<integration.app.Shape> it)
+        ldarg    shapes
+        callvirt integration.list.Iterator<!0> integration.list.List<integration.app.Shape>::iterator()
+        stloc    it
+    SHOW_NEXT:
+        ldloc    it
+        callvirt boolean integration.list.Iterator<integration.app.Shape>::hasNext()
+        brfalse  SHOW_DONE
+        ldloc    it
+        callvirt !0 integration.list.Iterator<integration.app.Shape>::next()
+        callvirt reflect.core.String integration.app.Shape::describe()
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        br       SHOW_NEXT
+    SHOW_DONE:
+        ret
+    }
+    // Adds the area of each shape. Each area is a virtual call, so the code of the subtype runs (VM-04).
+    .method public static int total(integration.list.List<integration.app.Shape> shapes) {
+        .locals (integration.list.Iterator<integration.app.Shape> it, int sum)
+        ldarg    shapes
+        callvirt integration.list.Iterator<!0> integration.list.List<integration.app.Shape>::iterator()
+        stloc    it
+        ldc.i4   0
+        stloc    sum
+    SUM_NEXT:
+        ldloc    it
+        callvirt boolean integration.list.Iterator<integration.app.Shape>::hasNext()
+        brfalse  SUM_DONE
+        ldloc    sum
+        ldloc    it
+        callvirt !0 integration.list.Iterator<integration.app.Shape>::next()
+        callvirt int integration.app.Shape::area()
+        add.i32
+        stloc    sum
+        br       SUM_NEXT
+    SUM_DONE:
+        ldloc    sum
+        ret
+    }
+    // Prints the text of an exception that a handler caught (Q112).
+    .method static void caught(reflect.core.Throwable exception) {
+        ldstr    "caught "
+        ldarg    exception
+        callvirt reflect.core.String reflect.core.Object::toString()
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+    // Throws a Failure with the message.
+    .method static void fail(reflect.core.String message) {
+        ldarg    message
+        newobj   void integration.app.Failure::new(reflect.core.String?)
+        throw
+    }
+}
