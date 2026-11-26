@@ -36,6 +36,6 @@ public final class Main {
         out.println("  rfld <in.rflc>                  disassemble a module to standard output");
         out.println("  vm0 run [--module-path <dirs>] [--main <class>] <app.rflc> [args]");
         out.println("                                  run a module on VM0");
-        out.println("  test <directory>                check the .rfla suite in the directory");
+        out.println("  test [--cover-r0] <directory>   check the .rfla suite in the directory");
     }
 }

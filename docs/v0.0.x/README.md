@@ -264,8 +264,8 @@ opcodes that no program executed, in the order of their numbers, as
 From v0.0.9, with the option `--cover-r0`, which the jobs `bytecode` and `all` pass, a listed opcode
 fails the run (Q128). It exits with:
 
-- 0 when every file passes;
-- 1 when a file fails;
+- 0 when every file passes, and with `--cover-r0` the list names no opcode;
+- 1 when a file fails, or with `--cover-r0` the list names an opcode;
 - 2 when its arguments are wrong, a file cannot be read, or the directory holds no `.rfla` file.
 
 ### 6.3 Test files

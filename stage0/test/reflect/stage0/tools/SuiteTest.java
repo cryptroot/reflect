@@ -387,19 +387,70 @@ public final class SuiteTest {
             Result missing = test(root.resolve("missing").toString());
             assertEquals(2, missing.exitCode());
             assertTrue(missing.output().startsWith("test: cannot read "));
-            var usage = new Result(2, "Usage: stage0 test <directory>\n");
+            var usage = new Result(2, "Usage: stage0 test [--cover-r0] <directory>\n");
             assertEquals(usage, test());
             assertEquals(usage, test(root.toString(), "extra"));
+            // An option that is not --cover-r0 is wrong, alone or before the directory, and the option must come first.
+            assertEquals(usage, test("--cover-r1"));
+            assertEquals(usage, test("--cover-r1", root.toString()));
+            assertEquals(usage, test("--cover-r0"));
+            assertEquals(usage, test(root.toString(), "--cover-r0"));
         } finally {
             delete(root);
         }
     }
 
-    // Runs the command in its own JVM, as a user does, with standard error in standard output.
+    @Test
+    public static void testCoverR0FailsWhenTheReportListsAnOpcode() throws Exception {
+        Path root = Files.createTempDirectory("reflect-suite-");
+        try {
+            writeLib(root);
+            String println = "        call static void reflect.io.Console::println(reflect.core.Object?)\n";
+            write(root, "run/a.rfla", program("a", "// expect-output: x\n", "        ldstr \"x\"\n" + println));
+            // The program runs, and the report lists the R0 opcodes that it leaves unrun. Without the option the
+            // list fails nothing; with it the run fails, with exit code 1 (Q128).
+            var output = "PASS " + root.resolve("lib/reflect.core.rfla") + "\nPASS " + root.resolve("lib/reflect.io.rfla")
+                    + "\nPASS " + root.resolve("run/a.rfla") + "\n3 files, 0 failures\n"
+                    + report("ldarg", "ldc.i4", "ldstr", "call", "ret");
+            assertEquals(new Result(0, output), test(root.toString()));
+            assertEquals(new Result(1, output), test("--cover-r0", root.toString()));
+        } finally {
+            delete(root);
+        }
+    }
+
+    @Test
+    public static void testCoverR0PassesWhenRunHoldsNoProgram() throws Exception {
+        Path root = Files.createTempDirectory("reflect-suite-");
+        try {
+            write(root, "format/a.rfla", ".module a 0.0.0\n");
+            // Without a program no report is printed, so no opcode is listed, and --cover-r0 fails nothing.
+            var output = new Result(0, "PASS " + root.resolve("format/a.rfla") + "\n1 files, 0 failures\n");
+            assertEquals(output, test(root.toString()));
+            assertEquals(output, test("--cover-r0", root.toString()));
+        } finally {
+            delete(root);
+        }
+    }
+
+    @Test
+    public static void testMainListsTheOptionOfTest() throws Exception {
+        assertTrue(stage0(List.of("--help")).output().contains(
+                "  test [--cover-r0] <directory>   check the .rfla suite in the directory\n"));
+    }
+
+    // Runs the command test in its own JVM, as a user does, with standard error in standard output.
     private static Result test(String... args) throws Exception {
-        var command = new ArrayList<String>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-jar", "out/stage0/stage0.jar", "test"));
+        var command = new ArrayList<String>(List.of("test"));
         command.addAll(Arrays.asList(args));
+        return stage0(command);
+    }
+
+    // Runs stage0 with these arguments in its own JVM, as a user does, with standard error in standard output.
+    private static Result stage0(List<String> args) throws Exception {
+        var command = new ArrayList<String>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-jar", "out/stage0/stage0.jar"));
+        command.addAll(args);
         Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
         String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         return new Result(process.waitFor(), output);

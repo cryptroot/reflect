@@ -38,9 +38,11 @@ import reflect.stage0.vm.Vm;
  * holds a test.rfla is one multi-module test (Q127): its test.rfla runs, with the modules of the directory before
  * those of lib/, and each other .rfla file of the directory is one of those modules. After the counts, when run/
  * holds a file, test lists the R0 opcodes that no program executed.
+ * With --cover-r0 (Q128), a listed opcode fails the run.
  */
 final class Suite {
     private static final String ARGS = "// args:";
+    private static final String COVER_R0 = "--cover-r0";
     private static final String EXPECT_ERROR = "// expect-error:";
     private static final String EXPECT_EXIT = "// expect-exit:";
     private static final String EXPECT_OUTPUT = "// expect-output:";
@@ -67,13 +69,18 @@ final class Suite {
     private Suite() {
     }
 
-    /** The exit code: 0 when every file passes, 1 when one fails, 2 for wrong arguments, unreadable or no files. */
+    /**
+     * The exit code: 0 when every file passes, 1 when one fails or, with --cover-r0, the report lists an R0 opcode,
+     * 2 for wrong arguments, unreadable or no files.
+     */
     static int run(String[] args, PrintStream out, PrintStream err) {
-        if (args.length != 1) {
-            err.println("Usage: stage0 test <directory>");
+        boolean coverR0 = args.length > 0 && args[0].equals(COVER_R0);
+        String[] rest = coverR0 ? Arrays.copyOfRange(args, 1, args.length) : args;
+        if (rest.length != 1 || rest[0].startsWith("--")) {
+            err.println("Usage: stage0 test [--cover-r0] <directory>");
             return 2;
         }
-        Path root = Path.of(args[0]);
+        Path root = Path.of(rest[0]);
         try (Stream<Path> paths = Files.walk(root)) {
             List<Path> files = paths.filter(path -> path.toString().endsWith(".rfla")).sorted().toList();
             if (files.isEmpty()) {
@@ -102,29 +109,40 @@ final class Suite {
                 programs += place == Place.RUN ? 1 : 0;
             }
             out.println(files.size() + " files, " + failures + " failures");
+            // Without a program in run/, the report is not printed, so it lists no opcode to fail on.
+            boolean uncovered = false;
             if (programs > 0) {
                 out.println(report(executed));
+                uncovered = !unrun(executed).isEmpty();
             }
-            return failures == 0 ? 0 : 1;
+            return failures == 0 && !(coverR0 && uncovered) ? 0 : 1;
         } catch (IOException | UncheckedIOException e) {
             err.println("test: cannot read " + root + ": " + e);
             return 2;
         }
     }
 
-    // The R0 opcodes that no program executed, in the order of their numbers (README §8). The report fails
-    // nothing until v0.0.9.
-    private static String report(Set<Integer> executed) {
+    // The R0 opcodes that no program executed, in the order of their numbers (README §8). With --cover-r0 a listed
+    // opcode fails the run (Q128); without it, the report fails nothing.
+    private static List<String> unrun(Set<Integer> executed) {
         var missing = new ArrayList<String>();
+        for (int code = 0; code <= ((Opcode.PREFIX << 8) | 0xFF); code++) {
+            if (Opcode.isDefined(code) && Opcode.isR0(code) && !executed.contains(code)) {
+                missing.add(Opcode.mnemonic(code));
+            }
+        }
+        return missing;
+    }
+
+    // The line of the report: the count of R0 opcodes, then the ones that no program executed (README §6.2).
+    private static String report(Set<Integer> executed) {
         int r0 = 0;
         for (int code = 0; code <= ((Opcode.PREFIX << 8) | 0xFF); code++) {
             if (Opcode.isDefined(code) && Opcode.isR0(code)) {
                 r0++;
-                if (!executed.contains(code)) {
-                    missing.add(Opcode.mnemonic(code));
-                }
             }
         }
+        List<String> missing = unrun(executed);
         return r0 + " R0 opcodes, " + missing.size() + " that no program runs" + (missing.isEmpty() ? ""
                 : ": " + String.join(" ", missing));
     }
