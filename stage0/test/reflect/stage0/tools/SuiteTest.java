@@ -241,6 +241,144 @@ public final class SuiteTest {
     }
 
     @Test
+    public static void testRunsTheTestOfADirectoryWithItsModules() throws Exception {
+        Path root = Files.createTempDirectory("reflect-suite-");
+        try {
+            writeLib(root);
+            write(root, "run/app/test.rfla", sumTest());
+            // The module passes without running: it names no main class, so a run of it would fail.
+            write(root, "run/app/modules.lib.rfla", sumModule());
+            assertEquals(new Result(0, "PASS " + root.resolve("lib/reflect.core.rfla") + "\nPASS "
+                    + root.resolve("lib/reflect.io.rfla") + "\nPASS " + root.resolve("run/app/modules.lib.rfla")
+                    + "\nPASS " + root.resolve("run/app/test.rfla") + "\n4 files, 0 failures\n"
+                    + report("ldarg", "ldc.i4", "ldstr", "add.i32", "call", "ret")), test(root.toString()));
+        } finally {
+            delete(root);
+        }
+    }
+
+    @Test
+    public static void testGivesTheModulesOfADirectoryToItsTestOnly() throws Exception {
+        Path root = Files.createTempDirectory("reflect-suite-");
+        try {
+            writeLib(root);
+            write(root, "run/app/test.rfla", sumTest());
+            write(root, "run/app/modules.lib.rfla", sumModule());
+            // other is a program outside the directory, so the module of the directory is not on its module path.
+            write(root, "run/other.rfla", ".module other 0.0.0\n.main other.App\n.requires reflect.core\n"
+                    + ".requires modules.lib\n\n.class public final other.App {\n"
+                    + "    .method public static void main(reflect.core.String[] args) {\n        ret\n    }\n}\n");
+            assertEquals(new Result(1, "PASS " + root.resolve("lib/reflect.core.rfla") + "\nPASS "
+                    + root.resolve("lib/reflect.io.rfla") + "\nPASS " + root.resolve("run/app/modules.lib.rfla")
+                    + "\nPASS " + root.resolve("run/app/test.rfla") + "\nFAIL " + root.resolve("run/other.rfla")
+                    + ": the exit code is 2, expected 0: vm0: no module modules.lib on the module path, which other"
+                    + " requires\n5 files, 1 failures\n" + report("ldarg", "ldc.i4", "ldstr", "add.i32", "call", "ret")),
+                    test(root.toString()));
+        } finally {
+            delete(root);
+        }
+    }
+
+    @Test
+    public static void testReportsAModuleThatHoldsAnotherName() throws Exception {
+        Path root = Files.createTempDirectory("reflect-suite-");
+        try {
+            writeLib(root);
+            write(root, "run/bad/other.rfla", ".module bad.lib 0.0.0\n");
+            // The test fails on its output, which shows that it runs. The module of the other name fails before it runs.
+            write(root, "run/bad/test.rfla", program("bad.app", "// expect-output: x\n", ""));
+            assertEquals(new Result(1, "PASS " + root.resolve("lib/reflect.core.rfla") + "\nPASS "
+                    + root.resolve("lib/reflect.io.rfla") + "\nFAIL " + root.resolve("run/bad/other.rfla")
+                    + ": the file holds the module bad.lib, not other (MOD-03)\nFAIL " + root.resolve("run/bad/test.rfla")
+                    + ": output line 1 is missing, expected \"x\"\n4 files, 2 failures\n" + report("ret")),
+                    test(root.toString()));
+        } finally {
+            delete(root);
+        }
+    }
+
+    @Test
+    public static void testOnlyTestRflaHoldsTheDirectivesOfAMultiModuleTest() throws Exception {
+        Path root = Files.createTempDirectory("reflect-suite-");
+        try {
+            writeLib(root);
+            write(root, "run/dir/test.rfla", program("dir.app", "", ""));
+            write(root, "run/dir/a.rfla", "// expect-output: x\n.module a 0.0.0\n");
+            write(root, "run/dir/b.rfla", "// expect-exit: 3\n.module b 0.0.0\n");
+            write(root, "run/dir/c.rfla", "// expect-throws: reflect.core.ArithmeticException\n.module c 0.0.0\n");
+            write(root, "run/dir/d.rfla", "// args: x\n.module d 0.0.0\n");
+            write(root, "run/dir/e.rfla", "// expect-error: RFA0101 @ 2:1\n.module e 0.0.0\n");
+            assertEquals(new Result(1, "PASS " + root.resolve("lib/reflect.core.rfla") + "\n"
+                    + "PASS " + root.resolve("lib/reflect.io.rfla") + "\nFAIL " + root.resolve("run/dir/a.rfla")
+                    + ": only test.rfla holds an expect-output\nFAIL " + root.resolve("run/dir/b.rfla")
+                    + ": only test.rfla holds an expect-exit\nFAIL " + root.resolve("run/dir/c.rfla")
+                    + ": only test.rfla holds an expect-throws\nFAIL " + root.resolve("run/dir/d.rfla")
+                    + ": only test.rfla holds an args line\nFAIL " + root.resolve("run/dir/e.rfla")
+                    + ": only a file in invalid/ holds an expect-error\nPASS " + root.resolve("run/dir/test.rfla")
+                    + "\n8 files, 5 failures\n" + report("ret")), test(root.toString()));
+        } finally {
+            delete(root);
+        }
+    }
+
+    @Test
+    public static void testRejectsAModuleThatLibAlsoHolds() throws Exception {
+        Path root = Files.createTempDirectory("reflect-suite-");
+        try {
+            writeLib(root);
+            write(root, "run/dup/reflect.io.rfla", ".module reflect.io 0.0.0\n");
+            write(root, "run/dup/test.rfla", ".module dup.app 0.0.0\n.main dup.app.App\n.requires reflect.core\n\n"
+                    + ".class public final dup.app.App {\n    .method public static void main(reflect.core.String[] args) {\n"
+                    + "        ret\n    }\n}\n");
+            assertEquals(new Result(1, "PASS " + root.resolve("lib/reflect.core.rfla") + "\nPASS "
+                    + root.resolve("lib/reflect.io.rfla") + "\nFAIL " + root.resolve("run/dup/reflect.io.rfla")
+                    + ": two directories of the module path hold reflect.io.rfla: " + root.resolve("lib/reflect.io.rfla")
+                    + " and " + root.resolve("run/dup/reflect.io.rfla") + " (MOD-03)\nPASS "
+                    + root.resolve("run/dup/test.rfla") + "\n4 files, 1 failures\n" + report("ret")), test(root.toString()));
+        } finally {
+            delete(root);
+        }
+    }
+
+    @Test
+    public static void testRunsNoFileBelowAMultiModuleTest() throws Exception {
+        Path root = Files.createTempDirectory("reflect-suite-");
+        try {
+            writeLib(root);
+            write(root, "run/nest/test.rfla", program("nest.app", "", ""));
+            // A file below the directory round-trips, but holds no directive and runs no program.
+            write(root, "run/nest/deep/x.rfla", ".module x 0.0.0\n");
+            write(root, "run/nest/deep/y.rfla", "// expect-output: x\n.module y 0.0.0\n");
+            assertEquals(new Result(1, "PASS " + root.resolve("lib/reflect.core.rfla") + "\nPASS "
+                    + root.resolve("lib/reflect.io.rfla") + "\nPASS " + root.resolve("run/nest/deep/x.rfla")
+                    + "\nFAIL " + root.resolve("run/nest/deep/y.rfla") + ": only test.rfla holds an expect-output\nPASS "
+                    + root.resolve("run/nest/test.rfla") + "\n5 files, 1 failures\n" + report("ret")), test(root.toString()));
+        } finally {
+            delete(root);
+        }
+    }
+
+    @Test
+    public static void testRunsEveryProgramOfADirectoryWithoutTestRfla() throws Exception {
+        Path root = Files.createTempDirectory("reflect-suite-");
+        try {
+            writeLib(root);
+            String println = "        call static void reflect.io.Console::println(reflect.core.Object?)\n";
+            // run/test.rfla is a program: the directory run/ is not a multi-module test.
+            write(root, "run/test.rfla", program("top", "// expect-output: t\n", "        ldstr \"t\"\n" + println));
+            write(root, "run/plain/p.rfla", program("p", "// expect-output: x\n", "        ldstr \"x\"\n" + println));
+            write(root, "run/plain/q.rfla", ".module q 0.0.0\n");
+            assertEquals(new Result(1, "PASS " + root.resolve("lib/reflect.core.rfla") + "\nPASS "
+                    + root.resolve("lib/reflect.io.rfla") + "\nPASS " + root.resolve("run/plain/p.rfla") + "\nFAIL "
+                    + root.resolve("run/plain/q.rfla") + ": the exit code is 2, expected 0: vm0: the module q names no main"
+                    + " class; name one with .main or --main\nPASS " + root.resolve("run/test.rfla")
+                    + "\n5 files, 1 failures\n" + report("ldarg", "ldc.i4", "ldstr", "call", "ret")), test(root.toString()));
+        } finally {
+            delete(root);
+        }
+    }
+
+    @Test
     public static void testNeedsOneDirectoryWithRflaFiles() throws Exception {
         Path root = Files.createTempDirectory("reflect-suite-");
         try {
@@ -269,7 +407,8 @@ public final class SuiteTest {
 
     // The check of a file outside invalid/ and run/, which runs no program.
     private static String check(byte[] text, Suite.Assembly assembly, Suite.Disassembly disassembly) {
-        return Suite.check(Suite.Place.OTHER, "m.rfla", text, assembly, disassembly, name -> null, new HashSet<>());
+        return Suite.check(Suite.Place.OTHER, "m.rfla", text, assembly, disassembly, name -> null, name -> null,
+                new HashSet<>());
     }
 
     // The line after the counts when the programs execute only these opcodes: the 159 R0 opcodes of
@@ -296,6 +435,31 @@ public final class SuiteTest {
         return directives + ".module " + module + " 0.0.0\n.main " + module + ".App\n.requires reflect.core\n\n"
                 + ".class public final " + module + ".App {\n"
                 + "    .method public static int main(reflect.core.String[] args) {\n        ldc.i4 " + value + "\n"
+                + "        ret\n    }\n}\n";
+    }
+
+    // The files of lib/ that the programs of the tests use: reflect.core and reflect.io.
+    private static void writeLib(Path root) throws Exception {
+        for (String name : List.of("reflect.core", "reflect.io")) {
+            write(root, "lib/" + name + ".rfla", Files.readString(Path.of("tests/bytecode/lib/" + name + ".rfla")));
+        }
+    }
+
+    // A test of a directory that prints the sum of the module modules.lib, which main gets with two() (Q127).
+    private static String sumTest() {
+        return "// expect-output: 5\n.module app.test 0.0.0\n.main app.test.App\n.requires reflect.core\n"
+                + ".requires reflect.io\n.requires modules.lib\n\n.class public final app.test.App {\n"
+                + "    .method public static void main(reflect.core.String[] args) {\n"
+                + "        call static int modules.lib.Sum::two()\n"
+                + "        call static reflect.core.String reflect.core.String::valueOf(int)\n"
+                + "        call static void reflect.io.Console::println(reflect.core.Object?)\n"
+                + "        ret\n    }\n}\n";
+    }
+
+    // The module modules.lib of sumTest, whose two() adds 2 and 3.
+    private static String sumModule() {
+        return ".module modules.lib 0.0.0\n.requires reflect.core\n\n.class public final modules.lib.Sum {\n"
+                + "    .method public static int two() {\n        ldc.i4 2\n        ldc.i4 3\n        add.i32\n"
                 + "        ret\n    }\n}\n";
     }
 

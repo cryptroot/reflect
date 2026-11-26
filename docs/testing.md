@@ -95,7 +95,8 @@ fuzzing against the Lean model, and examples.md itself. Conventions:
 - **TST-09 [Proposed]** Every module the suite produces goes through `rfld` then `rfla` and must
   come back byte-identical (BC-08). Hand-written invalid `.rfla` files, each tagged with the rule it
   breaks (`// expect-verify-error: BC-07 uninitialized`), must be rejected by the verifier.
-- **TST-13 [Proposed; `lib/`, `expect-error` and `run/` Decided, Q49, Q79, Q90]** Hand-written
+- **TST-13 [Proposed; `lib/`, `expect-error` and `run/` Decided, Q49, Q79, Q90; multi-module
+  tests Decided, Q127]** Hand-written
   `.rfla` tests live in `tests/bytecode/`: `format/` holds modules that are assembled and
   round-tripped, `lib/` the stub modules of `reflect.core` and `reflect.io`, `run/<area>/` programs
   with the directives of TST-01, run on VM0 with the modules of `lib/` as their module path (Q90),
@@ -104,6 +105,10 @@ fuzzing against the Lean model, and examples.md itself. Conventions:
   only a file in `run/` holds an `expect-output`, an `expect-exit` or an `expect-throws`. Every other
   file round-trips (TST-09): `rfld` turns its module A into the text T, `rfla` turns T into the
   module B, and `rfld` turns B into the text T2; A must equal B, and T must equal T2.
+  A directory under `run/` that holds a `test.rfla` is one multi-module test (Q127): only its
+  `test.rfla` runs, with the modules of the directory and of `lib/` as its module path. Each other
+  file directly in the directory holds the module that its name names, and no file of the directory
+  but `test.rfla` holds a directive.
 
 ## 8. Collector stress
 

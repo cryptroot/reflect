@@ -1,0 +1,16 @@
+// A multi-module test (Q127): main prints the sum that two() of modules.lib gives.
+// expect-output: 5
+.module modules.app 0.0.0
+.main modules.app.App
+.requires reflect.core
+.requires reflect.io
+.requires modules.lib
+
+.class public final modules.app.App {
+    .method public static void main(reflect.core.String[] args) {
+        call     static int modules.lib.Sum::two()
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}

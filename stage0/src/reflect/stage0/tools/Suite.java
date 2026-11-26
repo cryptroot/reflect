@@ -21,6 +21,7 @@ import reflect.stage0.bytecode.Assembler;
 import reflect.stage0.bytecode.AssemblyException;
 import reflect.stage0.bytecode.Diagnostic;
 import reflect.stage0.bytecode.Disassembler;
+import reflect.stage0.bytecode.ModuleDef;
 import reflect.stage0.bytecode.ModuleFormatException;
 import reflect.stage0.bytecode.ModuleReader;
 import reflect.stage0.bytecode.Opcode;
@@ -33,8 +34,10 @@ import reflect.stage0.vm.Vm;
  * invalid/ must fail with the one expect-error of its leading comments (§6.3); any other file must hold
  * none, assemble into a module that the reader accepts, and round-trip (§7.5). A file in run/ then runs
  * on VM0, with the modules of lib/ as its module path and the words of its args line as the arguments of
- * main (Q111), and must meet its expect-output, expect-exit and expect-throws (Q90). After the counts, when
- * run/ holds a file, test lists the R0 opcodes that no program executed.
+ * main (Q111), and must meet its expect-output, expect-exit and expect-throws (Q90). A directory under run/ that
+ * holds a test.rfla is one multi-module test (Q127): its test.rfla runs, with the modules of the directory before
+ * those of lib/, and each other .rfla file of the directory is one of those modules. After the counts, when run/
+ * holds a file, test lists the R0 opcodes that no program executed.
  */
 final class Suite {
     private static final String ARGS = "// args:";
@@ -43,9 +46,12 @@ final class Suite {
     private static final String EXPECT_OUTPUT = "// expect-output:";
     private static final String EXPECT_THROWS = "// expect-throws:";
 
-    /** Where a file sits under the directory, which decides what it must do. */
+    /**
+     * Where a file sits under the directory, which decides what it must do: RUN is a program, MODULE a module of a
+     * multi-module test, NESTED a file below such a test, and OTHER any other file.
+     */
     enum Place {
-        INVALID, RUN, OTHER
+        INVALID, RUN, MODULE, NESTED, OTHER
     }
 
     /** Turns .rfla text into a module: rfla's assembler, or in a test one that writes a defect. */
@@ -74,16 +80,19 @@ final class Suite {
                 err.println("test: no .rfla files in " + root);
                 return 2;
             }
-            ModuleSource lib = lib(root, files);
+            ModuleSource lib = modules(root.resolve("lib"), files);
+            Set<Path> tests = tests(root, files);
+            var sources = new HashMap<Path, ModuleSource>();
+            for (Path test : tests) {
+                sources.put(test, path(modules(test, files), lib));
+            }
             var executed = new HashSet<Integer>();
             int failures = 0;
             int programs = 0;
             for (Path file : files) {
-                Path relative = root.relativize(file);
-                Place place = relative.startsWith("invalid") ? Place.INVALID : relative.startsWith("run") ? Place.RUN
-                        : Place.OTHER;
+                Place place = place(root, file, tests);
                 String failure = check(place, file.toString(), Files.readAllBytes(file), Assembler::assemble,
-                        Disassembler::disassemble, lib, executed);
+                        Disassembler::disassemble, lib, sources.getOrDefault(file.getParent(), lib), executed);
                 if (failure == null) {
                     out.println("PASS " + file);
                 } else {
@@ -120,16 +129,30 @@ final class Suite {
                 : ": " + String.join(" ", missing));
     }
 
-    // The modules of lib/ for the programs of run/: the module of requires m is lib/m.rfla, as the file
-    // m.rflc is in a directory of a module path (Q88). A file that does not assemble fails in its own check.
-    private static ModuleSource lib(Path root, List<Path> files) throws IOException {
-        var modules = new HashMap<String, ModuleData>();
+    // The directories under run/ that hold a test.rfla (Q127). The directory of run/ itself is not one, as a
+    // test.rfla there is a program.
+    private static Set<Path> tests(Path root, List<Path> files) {
+        var tests = new HashSet<Path>();
         for (Path file : files) {
             Path relative = root.relativize(file);
-            if (relative.getNameCount() == 2 && relative.startsWith("lib")) {
-                String name = file.getFileName().toString();
+            if (relative.startsWith("run") && relative.getNameCount() >= 3
+                    && file.getFileName().toString().equals("test.rfla")) {
+                tests.add(file.getParent());
+            }
+        }
+        return tests;
+    }
+
+    // The modules that the files directly in a directory hold (Q88): lib/ for the programs of run/, and a test
+    // directory for its test, but not its test.rfla. The module of requires m is the file m.rfla. A file that does not
+    // assemble fails in its own check.
+    private static ModuleSource modules(Path directory, List<Path> files) throws IOException {
+        var modules = new HashMap<String, ModuleData>();
+        for (Path file : files) {
+            String name = file.getFileName().toString();
+            if (file.getParent().equals(directory) && !name.equals("test.rfla")) {
                 try {
-                    modules.put(name.substring(0, name.length() - ".rfla".length()),
+                    modules.put(moduleName(file.toString()),
                             new ModuleData(file.toString(), Assembler.assemble(Files.readAllBytes(file))));
                 } catch (AssemblyException e) {
                     // Reported with the file.
@@ -139,10 +162,52 @@ final class Suite {
         return modules::get;
     }
 
+    // The module path of a test (Q127): its own modules, then the modules of lib/.
+    private static ModuleSource path(ModuleSource own, ModuleSource lib) {
+        return name -> {
+            ModuleData found = own.find(name);
+            return found != null ? found : lib.find(name);
+        };
+    }
+
+    // The place of a file. A file that is directly in a test directory is test.rfla, which runs, or one of its
+    // modules; a file deeper in one only round-trips.
+    private static Place place(Path root, Path file, Set<Path> tests) {
+        Path relative = root.relativize(file);
+        if (relative.startsWith("invalid")) {
+            return Place.INVALID;
+        }
+        if (!relative.startsWith("run")) {
+            return Place.OTHER;
+        }
+        if (tests.contains(file.getParent())) {
+            return file.getFileName().toString().equals("test.rfla") ? Place.RUN : Place.MODULE;
+        }
+        for (Path test : tests) {
+            if (file.startsWith(test)) {
+                return Place.NESTED;
+            }
+        }
+        return Place.RUN;
+    }
+
+    // The name of the module that a file holds, which is the file name without .rfla (Q127).
+    private static String moduleName(String file) {
+        String name = Path.of(file).getFileName().toString();
+        return name.substring(0, name.length() - ".rfla".length());
+    }
+
+    // What a directive of a file that runs no program says: test.rfla alone holds the directives of a multi-module
+    // test (Q127), and only a file in run/ holds them otherwise (Q90).
+    private static String holder(Place place) {
+        return place == Place.MODULE || place == Place.NESTED ? "only test.rfla holds" : "only a file in run/ holds";
+    }
+
     // The failure of one file, or null when it passes. The file names the module in messages of VM0, and a
-    // program adds the opcodes that it executes to executed.
+    // program adds the opcodes that it executes to executed. lib holds the modules of lib/, and path the module path
+    // of the program, which for a file of a multi-module test is its own modules before those of lib/ (Q127).
     static String check(Place place, String file, byte[] text, Assembly assembly, Disassembly disassembly,
-            ModuleSource lib, Set<Integer> executed) {
+            ModuleSource lib, ModuleSource path, Set<Integer> executed) {
         Directives directives = directives(text);
         List<String> errors = directives.errors();
         if (errors.size() != (place == Place.INVALID ? 1 : 0)) {
@@ -151,25 +216,25 @@ final class Suite {
         }
         List<String> outputs = directives.outputs();
         if (place != Place.RUN && !outputs.isEmpty()) {
-            return "only a file in run/ holds an expect-output";
+            return holder(place) + " an expect-output";
         }
         List<String> exits = directives.exits();
         if (place != Place.RUN && !exits.isEmpty()) {
-            return "only a file in run/ holds an expect-exit";
+            return holder(place) + " an expect-exit";
         }
         if (exits.size() > 1) {
             return "a file in run/ holds at most one expect-exit, not " + exits.size();
         }
         List<String> exceptions = directives.exceptions();
         if (place != Place.RUN && !exceptions.isEmpty()) {
-            return "only a file in run/ holds an expect-throws";
+            return holder(place) + " an expect-throws";
         }
         if (exceptions.size() > 1) {
             return "a file in run/ holds at most one expect-throws, not " + exceptions.size();
         }
         List<String> args = directives.args();
         if (place != Place.RUN && !args.isEmpty()) {
-            return "only a file in run/ holds an args line";
+            return holder(place) + " an args line";
         }
         if (args.size() > 1) {
             return "a file in run/ holds at most one args line, not " + args.size();
@@ -193,14 +258,28 @@ final class Suite {
         if (place == Place.INVALID) {
             return "expected " + errors.get(0) + ", but the file assembles";
         }
+        ModuleDef definition;
         try {
-            ModuleReader.read(module);
+            definition = ModuleReader.read(module);
         } catch (ModuleFormatException e) {
             return "the reader rejects the module: " + e.getMessage();
         }
+        if (place == Place.MODULE) {
+            // A module of a test holds the name of its file (MOD-03), and no directory of the module path may offer it
+            // twice (Q88): the directory and lib/ are the two directories of the module path.
+            String name = moduleName(file);
+            if (!definition.name().equals(name)) {
+                return "the file holds the module " + definition.name() + ", not " + name + " (MOD-03)";
+            }
+            ModuleData other = lib.find(name);
+            if (other != null) {
+                return "two directories of the module path hold " + name + ".rfla: " + other.file() + " and " + file
+                        + " (MOD-03)";
+            }
+        }
         String failure = roundTrip(module, assembly, disassembly);
         return failure != null || place != Place.RUN ? failure : execute(file, module, args.isEmpty() ? List.of()
-                : words(args.get(0)), outputs, exitCode, uncaught, lib, executed);
+                : words(args.get(0)), outputs, exitCode, uncaught, path, executed);
     }
 
     // The arguments of main that an args line gives: the words of its value, which spaces separate, so an argument is
@@ -239,10 +318,10 @@ final class Suite {
     // one, or it has none, and its standard output equals the expect-output lines, each followed by LF, byte for
     // byte. Standard error is not compared, but a failure shows its first line.
     private static String execute(String file, byte[] module, List<String> args, List<String> outputs,
-            int expectedExit, String expectedUncaught, ModuleSource lib, Set<Integer> executed) {
+            int expectedExit, String expectedUncaught, ModuleSource path, Set<Integer> executed) {
         var out = new ByteArrayOutputStream();
         var err = new ByteArrayOutputStream();
-        Vm.Result result = Vm.run(new ModuleData(file, module), lib, null, args,
+        Vm.Result result = Vm.run(new ModuleData(file, module), path, null, args,
                 new PrintStream(out, true, StandardCharsets.UTF_8), new PrintStream(err, true, StandardCharsets.UTF_8));
         executed.addAll(result.counts().keySet());
         String error = err.toString(StandardCharsets.UTF_8);

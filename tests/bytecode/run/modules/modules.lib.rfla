@@ -1,0 +1,12 @@
+// The module of the test directory (Q127): test.rfla calls two(), and this file runs no program.
+.module modules.lib 0.0.0
+.requires reflect.core
+
+.class public final modules.lib.Sum {
+    .method public static int two() {
+        ldc.i4   2
+        ldc.i4   3
+        add.i32
+        ret
+    }
+}
