@@ -18,7 +18,14 @@
     }
 }
 
-.class public final reflect.core.String extends reflect.core.Object {
+// A type that compares a value of its type with the other (Q126). T is the type of the other.
+.class public interface reflect.core.Comparable<T> {
+    // The order of this and the other: below zero, zero or above zero (Q126).
+    .method public abstract int compareTo(!0 other) {
+    }
+}
+
+.class public final reflect.core.String extends reflect.core.Object implements reflect.core.Comparable<reflect.core.String> {
     .method public virtual reflect.core.String toString() {
         .override reflect.core.String reflect.core.Object::toString()
         ldarg    0
@@ -35,7 +42,8 @@
     .method public native char charAt(int index) {
     }
     // Java's result: the difference of the first two code units that differ, or else of the lengths (Q110).
-    .method public native int compareTo(reflect.core.String other) {
+    .method public virtual native int compareTo(reflect.core.String other) {
+        .override int reflect.core.Comparable<reflect.core.String>::compareTo(!0)
     }
     .method public static native reflect.core.String valueOf(reflect.core.Object? value) {
     }
@@ -367,7 +375,11 @@
 .class public struct reflect.core.Char {
 }
 
-.class public struct reflect.core.Int32 {
+// Java's Integer.compare: -1, 0 or 1, so the result differs from String.compareTo (Q126).
+.class public struct reflect.core.Int32 implements reflect.core.Comparable<int> {
+    .method public virtual native int compareTo(int other) {
+        .override int reflect.core.Comparable<int>::compareTo(!0)
+    }
 }
 
 .class public struct reflect.core.UInt32 {

@@ -167,8 +167,47 @@ public final class VmTest {
         assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 2: VM0 runs the instructions of R0 only, and"
                 + " div.u32 is not one\n"), run(program("        ldc.i4 1\n        ldc.i4 2\n        div.u32\n"
                 + "        ret\n", "")));
-        assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 0: VM0 does not run ldloca yet\n"),
+        // A pointer from ldloca is a use when an instruction pops it, as pop does (Q68, Q126).
+        assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 1: VM0 does not run pop with a reference to an"
+                + " argument or a local; only the receiver of call.constrained takes one\n"),
                 run(program("        .locals (int x)\n        ldloca 0\n        pop\n        ret\n", "")));
+        assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 1: VM0 does not run stloc with a reference to an"
+                + " argument or a local; only the receiver of call.constrained takes one\n"),
+                run(program("        .locals (int x)\n        ldarga 0\n        stloc 0\n        ret\n", "")));
+        // A call that takes a pointer stops VM0 before the called method runs.
+        assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 1: VM0 does not run call with a reference to an"
+                + " argument or a local; only the receiver of call.constrained takes one\n"),
+                run(program("        .locals (int x)\n        ldloca 0\n        call static reflect.core.String"
+                        + " reflect.core.String::valueOf(int)\n        pop\n        ret\n", "")));
+        // A method that returns a pointer stops VM0 at its ret.
+        assertEquals(new Run(2, null, "", "vm0: m.App::f: instruction 1: VM0 does not run ret with a reference to an"
+                + " argument or a local; only the receiver of call.constrained takes one\n"),
+                run(program("        call static int m.App::f()\n        pop\n        ret\n", "    .method static int f() {\n"
+                        + "        .locals (int x)\n        ldloca 0\n        ret\n    }\n")));
+        // The receiver of call.constrained is a pointer; an int on the stack is a code error.
+        assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 1: the code is invalid: call.constrained takes a"
+                + " reference to an argument or a local as its receiver\n"), run(program("        ldc.i4 1\n"
+                + "        call.constrained reflect.core.Int32 reflect.core.String"
+                + " reflect.core.Object::toString()\n        ret\n", "")));
+        // call.constrained on a struct waits for v0.4, as the box of a struct does (Q126).
+        assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 1: VM0 does not run call.constrained on structs"
+                + " yet, such as m.S\n"), run(program("        ldarga 0\n        call.constrained m.S void m.S::f()\n"
+                        + "        ret\n", "")
+                + ".class public struct m.S {\n    .method public void f() {\n        ret\n    }\n}\n"));
+        // Fixed-count instructions check each operand, not only the top one (Q126).
+        assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 2: VM0 does not run add.i32 with a reference to"
+                + " an argument or a local; only the receiver of call.constrained takes one\n"),
+                run(program("        .locals (int x)\n        ldloca 0\n        ldc.i4 1\n        add.i32\n        pop\n"
+                        + "        ret\n", "")));
+        // newobj and callvirt take a variable number of operands, so each one is checked (Q126).
+        assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 1: VM0 does not run newobj with a reference to"
+                + " an argument or a local; only the receiver of call.constrained takes one\n"),
+                run(program("        .locals (int x)\n        ldloca 0\n        newobj void"
+                        + " reflect.core.NullPointerException::new(reflect.core.String?)\n        pop\n        ret\n", "")));
+        assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 1: VM0 does not run callvirt with a reference to"
+                + " an argument or a local; only the receiver of call.constrained takes one\n"),
+                run(program("        .locals (int x)\n        ldloca 0\n        callvirt reflect.core.String"
+                        + " reflect.core.Object::toString()\n        ret\n", "")));
         assertEquals(new Run(2, null, "", "vm0: m.App::main: the code ends without ret\n"),
                 run(program("        ldstr \"x\"\n", "")));
         String struct = ".class public struct m.S {\n}\n";
@@ -776,7 +815,7 @@ public final class VmTest {
                 + "        unbox valuetype reflect.io.Box<int>\n        pop\n        ret\n", "")));
         // The struct of a primitive is the run-time type of its boxes, which VM0 needs as it needs reflect.core.Object.
         String core = Files.readString(Path.of("tests/bytecode/lib/reflect.core.rfla")).replace(
-                ".class public struct reflect.core.Int32 {", ".class public struct reflect.core.Int32x {");
+                ".class public struct reflect.core.Int32 ", ".class public struct reflect.core.Int32x ");
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": box int needs reflect.core.Int32, which the module"
                 + " graph does not hold\n"), run(program("        ldc.i4 1\n        box int\n        pop\n        ret\n", ""),
                 null, Map.of("reflect.core", core)));
@@ -868,6 +907,37 @@ public final class VmTest {
                 List.of("a", "b c")));
         assertEquals(new Run(0, null, "0\n", ""), run(program("        ldarg 0\n        ldlen\n" + text + "        ret\n",
                 ""), List.of()));
+    }
+
+    @Test
+    public static void callConstrainedNamesAnInstanceMethodAndRunsOnNullReceiver() throws Exception {
+        // call.constrained names an instance method, and the link checks it as callvirt does (VM-16, Q101, Q126).
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": call.constrained names static void m.App::f(),"
+                + " which is static\n"), run(program("        ldarga 0\n        call.constrained reflect.core.Int32"
+                        + " static void m.App::f()\n        ret\n", "    .method static void f() {\n        ret\n    }\n")));
+        // A null reference is a null receiver, as callvirt makes it (BC-14, Q126).
+        assertEquals(new Run(1, NULL_POINTER_EXCEPTION, "", NULL_POINTER_EXCEPTION + ": call.constrained"
+                + " reflect.core.String reflect.core.Object::toString(): the receiver is null\n"),
+                run(program("        .locals (reflect.core.String? s)\n        ldloca 0\n"
+                        + "        call.constrained reflect.core.String reflect.core.String reflect.core.Object::toString()\n"
+                        + "        pop\n        ret\n", "")));
+    }
+
+    @Test
+    public static void callConstrainedTakesOnlyItsReceiverAsAPointer() throws Exception {
+        // An argument after the receiver is a value, so a pointer there stops VM0 (Q126).
+        assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 2: VM0 does not run call.constrained with a"
+                + " reference to an argument or a local; only the receiver of call.constrained takes one\n"),
+                run(program("        .locals (int x)\n        ldloca 0\n        ldloca 0\n        call.constrained"
+                        + " reflect.core.Int32 int reflect.core.Comparable<int>::compareTo(!0)\n        ret\n", "")));
+        // call.constrained of a generic virtual method waits for its stage, as callvirt does (GEN-07, BOOT-02).
+        String shape = ".class public m.Shape {\n    .method public virtual void pick<U>(U item) {\n        ret\n"
+                + "    }\n}\n";
+        assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 2: VM0 does not run generic virtual methods yet,"
+                + " such as m.Shape::pick<reflect.core.Int32>\n"),
+                run(program("        ldarga 0\n        ldc.i4 1\n        call.constrained m.Shape void m.Shape::pick<int>(!!0)\n"
+                        + "        ret\n", "")
+                        + shape));
     }
 
     @Test
@@ -1001,7 +1071,7 @@ public final class VmTest {
         // A class with base 0 extends reflect.core.Object, which the load checks too, before main runs. The exception
         // classes extend it too, so VM0 cannot make the TypeLoadError, and stops (Q112).
         String finalObject = lib.replace(".class public reflect.core.Object {", ".class public final reflect.core.Object {")
-                .replace(" extends reflect.core.Object {", " {");
+                .replace(" extends reflect.core.Object ", " ");
         assertEquals(new Run(2, null, "", "vm0: " + TYPE_LOAD_ERROR + ": m.App extends reflect.core.Object, which is final"
                 + " (Q96), and VM0 cannot make the exception: " + TYPE_LOAD_ERROR + ": reflect.core.Throwable extends"
                 + " reflect.core.Object, which is final (Q96)\n"), run(program("        ret\n", ""), null,

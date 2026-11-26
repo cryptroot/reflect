@@ -316,6 +316,23 @@ final class RuntimeType {
                 key -> new RuntimeMethod(this, method, typeArguments));
     }
 
+    /**
+     * The method of this type that an Override row names as the method, or null when the type has none (Q126).
+     * A value type has no vtable slots (Q97), so the rows of its own methods decide. A primitive type lists none.
+     */
+    @Nullable RuntimeMethod ownMethod(Vm vm, RuntimeMethod method) {
+        if (definition == null) {
+            return null;
+        }
+        for (MethodDef declared : definition.methods()) {
+            RuntimeMethod candidate = method(declared);
+            if (candidate.overrides(vm, method)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
     /** The key of a run-time method: its definition, and the closed type arguments of its instantiation. */
     private record MethodKey(MethodDef definition, List<Closed> typeArguments) {
     }

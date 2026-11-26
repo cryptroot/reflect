@@ -40,6 +40,8 @@ final class Natives {
             Map.entry("char reflect.core.String::charAt(int)", new Entry("reflect.core", Natives::charAt)),
             Map.entry("int reflect.core.String::compareTo(reflect.core.String)",
                     new Entry("reflect.core", (vm, arguments) -> ((String) arguments[0]).compareTo((String) arguments[1]))),
+            Map.entry("int reflect.core.Int32::compareTo(int)", new Entry("reflect.core",
+                    (vm, arguments) -> Integer.compare((Integer) arguments[0], (Integer) arguments[1]))),
             Map.entry("static reflect.core.String reflect.core.String::valueOf(reflect.core.Object?)",
                     new Entry("reflect.core", Natives::valueOf)),
             Map.entry("static reflect.core.String reflect.core.String::valueOf(int)",

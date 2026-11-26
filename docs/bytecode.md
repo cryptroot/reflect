@@ -571,9 +571,21 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
       call.recv   demo.kinds.Kind::describe()  // k.describe(): R = run-time class of k
   ```
 
-- **BC-16 [Proposed]** `call.constrained T m` calls a member of a type parameter's bound on a
-  reference to a `T` value without boxing (the CLR's `constrained.` prefix as an instruction):
-  value types call their implementation directly, reference types dereference and dispatch.
+- **BC-16 [Proposed; `call.constrained` Decided, Q126]** `call.constrained T m` calls the member
+  `m` of a type parameter's bound without a box. The receiver is a pointer that `ldarga` or
+  `ldloca` makes (Q68). Only `call.constrained` takes such a pointer. Any other instruction that
+  takes it stops VM0. The call runs the first rule that applies to the value of `T`:
+  1. Reference type: `m` runs as `callvirt` runs it. A null receiver throws
+     `NullPointerException` (BC-14, Q126).
+  2. Value type with an own method `m`: the own method runs, with the value as its receiver. An
+     own method is one that an override row names `m` (BC-11, Q126).
+  3. Any other value type: the value is boxed, and `m` runs on the box as `callvirt` runs it (Q108).
+
+  Example: in `max<T>(T a, T b)`, the instructions `ldarga a`, `ldarg b` and
+  `call.constrained T int reflect.core.Comparable<T>::compareTo(!0)` call `Int32.compareTo` for `int`
+  (rule 2), and `String.compareTo` for `reflect.core.String` (rule 1). A struct that is not a
+  primitive stops VM0 before v0.4. The signature spells `!0`, the parameter of `Comparable`, because
+  the signature is the one that the member declares (Q131).
 
 ### 5.1 Opcode table
 

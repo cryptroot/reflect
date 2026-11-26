@@ -75,8 +75,8 @@ final class Interpreter {
         if (!target.hasSlot()) {
             return target;
         }
-        // A value type has no methods of its own before v0.4, so a call on a box runs the method of reflect.core.Object
-        // that it names, and an interface call stops VM0 (Q108).
+        // A call on a box runs the method of reflect.core.Object that it names, and an interface call stops VM0 (Q108).
+        // The own methods of a value type, such as compareTo of Int32, run only through call.constrained (Q126).
         if (receiver instanceof Box box) {
             if (target.type().isInterface()) {
                 throw new Stop("VM0 does not run interface calls on boxes yet, such as " + target.signature() + " on a "
@@ -116,6 +116,10 @@ final class Interpreter {
                 Instruction instruction = code[pc];
                 frame.at(pc);
                 vm.count(instruction.opcode());
+                // A pointer to an argument or a local is no value of a fixed-count instruction that pops it (Q126).
+                for (int i = 1; i <= Opcode.pops(instruction.opcode()) && i <= sp; i++) {
+                    noPointer(stack[sp - i], method, pc, instruction);
+                }
                 switch (instruction.opcode()) {
                     case Opcode.NOP -> {
                     }
@@ -155,6 +159,9 @@ final class Interpreter {
                     case Opcode.STARG -> arguments[((Instruction.Index) instruction).index()] = stack[--sp];
                     case Opcode.LDLOC -> stack[sp++] = locals[((Instruction.Index) instruction).index()];
                     case Opcode.STLOC -> locals[((Instruction.Index) instruction).index()] = stack[--sp];
+                    // ldarga and ldloca make a pointer to a slot of the frame, which call.constrained takes (Q68, Q126).
+                    case Opcode.LDARGA -> stack[sp++] = new Pointer(arguments, ((Instruction.Index) instruction).index());
+                    case Opcode.LDLOCA -> stack[sp++] = new Pointer(locals, ((Instruction.Index) instruction).index());
                     case Opcode.ADD_I32 -> {
                         int b = i32(stack[--sp]);
                         stack[sp - 1] = i32(stack[sp - 1]) + b;
@@ -446,6 +453,9 @@ final class Interpreter {
                         RuntimeMethod callee = (RuntimeMethod) links[pc];
                         sp -= callee.arguments();
                         Object[] values = Arrays.copyOfRange(stack, sp, sp + callee.arguments());
+                        for (Object value : values) {
+                            noPointer(value, method, pc, instruction);
+                        }
                         if (callee.isStatic()) {
                             // A static call is an active use of its class (VM-07).
                             callee.type().initialize(vm);
@@ -470,9 +480,50 @@ final class Interpreter {
                         RuntimeMethod target = (RuntimeMethod) links[pc];
                         sp -= target.arguments();
                         Object[] values = Arrays.copyOfRange(stack, sp, sp + target.arguments());
+                        for (Object value : values) {
+                            noPointer(value, method, pc, instruction);
+                        }
                         receiver(vm, values[0], target.type(), "callvirt " + target.signature(), method, pc);
                         onSelf(target, values[0], self, instruction);
                         Object result = invoke(vm, dispatch(vm, target, values[0]), values);
+                        if (target.returnsValue()) {
+                            stack[sp++] = result;
+                        }
+                    }
+                    // call.constrained calls a member of T on the value that its receiver points to, without a box (BC-16,
+                    // Q126): as callvirt on a reference, by the own method of a value type, or else as callvirt on a box.
+                    case Opcode.CALL_CONSTRAINED -> {
+                        if (links[pc] == null) {
+                            links[pc] = constrained(vm, method, frame.context(), pc, instruction);
+                        }
+                        Constrained call = (Constrained) links[pc];
+                        RuntimeMethod target = call.target();
+                        sp -= target.arguments();
+                        Object[] values = Arrays.copyOfRange(stack, sp, sp + target.arguments());
+                        for (int i = 1; i < values.length; i++) {
+                            noPointer(values[i], method, pc, instruction);
+                        }
+                        if (!(values[0] instanceof Pointer pointer)) {
+                            throw new Stop(where(method, pc) + ": the code is invalid: call.constrained takes a reference"
+                                    + " to an argument or a local as its receiver");
+                        }
+                        Object value = pointer.value();
+                        RuntimeMethod callee;
+                        if (call.storage() == 0) {
+                            receiver(vm, value, call.type(), "call.constrained " + target.signature(), method, pc);
+                            values[0] = value;
+                            callee = dispatch(vm, target, value);
+                        } else if (call.own() != null) {
+                            values[0] = value;
+                            callee = call.own();
+                        } else {
+                            Box box = new Box(call.type(), Values.narrow(call.storage(), value));
+                            receiver(vm, box, target.type(), "call.constrained " + target.signature(), method, pc);
+                            values[0] = box;
+                            callee = dispatch(vm, target, box);
+                        }
+                        onSelf(target, values[0], self, instruction);
+                        Object result = invoke(vm, callee, values);
                         if (target.returnsValue()) {
                             stack[sp++] = result;
                         }
@@ -489,6 +540,9 @@ final class Interpreter {
                         Object[] values = new Object[constructor.arguments()];
                         sp -= values.length - 1;
                         System.arraycopy(stack, sp, values, 1, values.length - 1);
+                        for (Object value : values) {
+                            noPointer(value, method, pc, instruction);
+                        }
                         constructor.type().initialize(vm);
                         Instance object = constructor.type().allocate();
                         if (constructor.type().isThrowable()) {
@@ -662,7 +716,11 @@ final class Interpreter {
                                         + " handler");
                             }
                         }
-                        return method.returnsValue() ? stack[--sp] : null;
+                        if (!method.returnsValue()) {
+                            return null;
+                        }
+                        noPointer(stack[sp - 1], method, pc, instruction);
+                        return stack[--sp];
                     }
                     // leave empties the stack, ends each catch handler that holds it but not its target, runs innermost
                     // first the finally handler of each region whose try holds it but not its target, and then goes to
@@ -1252,12 +1310,14 @@ final class Interpreter {
         }
     }
 
-    // A call or callvirt that names a MethodSpec runs the instantiation that its link names (Q121). VM0 does not run
-    // an instantiation of a virtual or abstract method yet, since its dispatch waits for GEN-07. The check runs at the
-    // first execution, as the link does.
+    // A call, callvirt or call.constrained that names a MethodSpec runs the instantiation that its link names (Q121). VM0
+    // does not run an instantiation of a virtual or abstract method yet, since its dispatch waits for GEN-07. The check
+    // runs at the first execution, as the link does.
     private static RuntimeMethod instantiated(RuntimeMethod method, int pc, Instruction instruction,
             RuntimeMethod callee) {
-        if (callee.hasSlot() && instruction instanceof Instruction.Method call && call.method() instanceof MethodSpec) {
+        @Nullable MethodHandle named = instruction instanceof Instruction.Method call ? call.method()
+                : instruction instanceof Instruction.Constrained constrained ? constrained.method() : null;
+        if (callee.hasSlot() && named instanceof MethodSpec) {
             throw new Stop(where(method, pc) + ": VM0 does not run generic virtual methods yet, such as "
                     + callee.name());
         }
@@ -1272,6 +1332,37 @@ final class Interpreter {
             throw new Fault(Fault.TYPE_LOAD_ERROR, "callvirt names " + target.signature() + ", which is static");
         }
         return target;
+    }
+
+    // The call.constrained that an instruction names, linked at its first execution (VM-16, Q126): the type T of the
+    // token, its values' storage (0 for a reference), the method that it names, which is chained and instantiated as
+    // a callvirt's is, and for a value type the own method of T that the method names. A static method is a link error,
+    // as callvirt makes it (Q101). A struct stops VM0, and Int32 and the other primitive structs keep the storage of
+    // their primitive.
+    private static Constrained constrained(Vm vm, RuntimeMethod method, Context context, int pc, Instruction instruction) {
+        RuntimeModule module = method.type().module();
+        RuntimeType.Closed closed = vm.closed(module, ((Instruction.Constrained) instruction).type(), context);
+        RuntimeType type = boxType(vm, closed, "call.constrained");
+        int storage = Vm.primitive(type) != 0 ? Vm.primitive(type) : closed.storage();
+        RuntimeMethod target = vm.method(module, ((Instruction.Constrained) instruction).method(), context);
+        if (target.isStatic()) {
+            throw new Fault(Fault.TYPE_LOAD_ERROR, "call.constrained names " + target.signature() + ", which is static");
+        }
+        if (storage == Values.STRUCT) {
+            throw new Stop(where(method, pc) + ": VM0 does not run call.constrained on structs yet, such as " + type.name());
+        }
+        RuntimeMethod own = storage == 0 ? null : type.ownMethod(vm, target);
+        RuntimeMethod callee = chained(method, instantiated(method, pc, instruction, target), instruction);
+        return new Constrained(callee, type, storage, own);
+    }
+
+    // A pointer to an argument or a local is a reference for call.constrained only (Q126). Any other instruction that
+    // takes one stops VM0 before it runs, so that the pointer is never stored, passed or returned.
+    private static void noPointer(@Nullable Object value, RuntimeMethod method, int pc, Instruction instruction) {
+        if (value instanceof Pointer) {
+            throw new Stop(where(method, pc) + ": VM0 does not run " + Opcode.mnemonic(instruction.opcode())
+                    + " with a reference to an argument or a local; only the receiver of call.constrained takes one");
+        }
     }
 
     // The constructor that a newobj names, linked at its first execution (VM-16): a constructor of a class
@@ -1352,6 +1443,21 @@ final class Interpreter {
         String name() {
             return (pattern == null ? type.name() : pattern.name()) + (nullable ? "?" : "");
         }
+    }
+
+    // A reference to a slot of the frame, the argument or the local at the index, which ldarga and ldloca make (Q126). It
+    // is no value of the stack, of a field or of a return: only call.constrained takes it as its receiver.
+    private record Pointer(Object[] slots, int index) {
+        // The value of the slot.
+        Object value() {
+            return slots[index];
+        }
+    }
+
+    // A call.constrained, linked at its first execution (VM-16, Q126): the method that it calls, the type T of its
+    // receiver as a box or a reference, the storage of T's values (0 for a reference), and for a value type the own
+    // method of T that names the method, or null.
+    private record Constrained(RuntimeMethod target, RuntimeType type, int storage, @Nullable RuntimeMethod own) {
     }
 
     // The value type that box or unbox names, and the storage of its values that Vm.storage gives.

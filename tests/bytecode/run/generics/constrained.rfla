@@ -1,0 +1,140 @@
+// expect-output: 7
+// expect-output: 9
+// expect-output: 1
+// expect-output: banana
+// expect-output: 0
+// expect-output: reflect.core.Int32
+// expect-output: x
+// expect-output: caught
+// expect-output: -1
+.module constrained 0.0.0
+.main constrained.App
+.requires reflect.core
+.requires reflect.io
+
+// call.constrained calls a member of a type parameter's bound on the value that a pointer names, without
+// a box (BC-16, Q126). The pointer comes from ldarga or ldloca (Q68). The bound here is Comparable<T>.
+
+// VAR in an instance method: the item of the class is compared with the other, in the type argument of the class.
+.class public constrained.Holder<T> {
+    .field public !0 item
+    .method public void new(T item) {
+        ldarg    0
+        call     void reflect.core.Object::new()
+        ldarg    0
+        ldarg    item
+        stfld    !0 constrained.Holder<T>::item
+        ret
+    }
+    // Below zero, zero or above zero: the order of the item and the other (Q126).
+    .method public int order(T other) {
+        .locals (T held)
+        ldarg    0
+        ldfld    !0 constrained.Holder<T>::item
+        stloc    held
+        ldloca   held
+        ldarg    other
+        call.constrained !0 int reflect.core.Comparable<!0>::compareTo(!0)
+        ret
+    }
+}
+
+.class public final constrained.App {
+    .method public static void main(reflect.core.String[] args) {
+        .locals (constrained.Holder<int> holder)
+        ldc.i4   3
+        ldc.i4   7
+        call     static !!0 constrained.App::max<int>(!!0, !!0)
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldc.i4   9
+        ldc.i4   2
+        call     static !!0 constrained.App::max<int>(!!0, !!0)
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldc.i4   3
+        ldc.i4   7
+        call     static reflect.core.String constrained.App::second<int>(!!0, !!0)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldstr    "apple"
+        ldstr    "banana"
+        call     static !!0 constrained.App::max<reflect.core.String>(!!0, !!0)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldc.i4   5
+        call     static reflect.core.String constrained.App::viaLocal<int>(!!0)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldc.i4   5
+        call     static reflect.core.String constrained.App::text<int>(!!0)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ldstr    "x"
+        call     static reflect.core.String constrained.App::text<reflect.core.String>(!!0)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        call     static void constrained.App::nulls()
+        ldc.i4   3
+        newobj   void constrained.Holder<int>::new(!0)
+        stloc    holder
+        ldloc    holder
+        ldc.i4   7
+        call     int constrained.Holder<int>::order(!0)
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+    // The larger of a and b, by the order that Comparable<T> gives (Q126). The receiver is a pointer to a.
+    .method public static T max<T>(T a, T b) {
+        ldarga   a
+        ldarg    b
+        call.constrained T int reflect.core.Comparable<T>::compareTo(!0)
+        ldc.i4   0
+        clt.i32
+        brtrue   LESS
+        ldarg    a
+        ret
+    LESS:
+        ldarg    b
+        ret
+    }
+    // The pointer names b, so b is the receiver and the result is the order of b and a (Q68, Q126).
+    .method public static reflect.core.String second<T>(T a, T b) {
+        ldarga   b
+        ldarg    a
+        call.constrained T int reflect.core.Comparable<T>::compareTo(!0)
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        ret
+    }
+    // A local is a slot too: the pointer from ldloca names it, and its value is the receiver (Q68, Q126).
+    .method public static reflect.core.String viaLocal<T>(T a) {
+        .locals (T y, T x)
+        ldarg    a
+        stloc    x
+        ldloca   x
+        ldarg    a
+        call.constrained T int reflect.core.Comparable<T>::compareTo(!0)
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        ret
+    }
+    // An int is boxed for toString, as callvirt does on a box; a string is its own receiver (Q103, Q126).
+    .method public static reflect.core.String text<T>(T a) {
+        ldarga   a
+        call.constrained T reflect.core.String reflect.core.Object::toString()
+        ret
+    }
+    // A null receiver throws NullPointerException, as callvirt does (BC-14, Q126).
+    .method public static void nulls() {
+        .locals (reflect.core.String? missing)
+    C0:
+        ldloc    missing
+        ldstr    "x"
+        call     static !!0 constrained.App::max<reflect.core.String>(!!0, !!0)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        leave    C2
+    C1:
+        pop
+        ldstr    "caught"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        leave    C2
+    C2:
+        ret
+        .try C0 C1 .catch reflect.core.NullPointerException C1 C2
+    }
+}
