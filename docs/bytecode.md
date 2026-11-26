@@ -468,9 +468,10 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
 
 - **BC-04 [Proposed; encoding Decided, Q67, Q68; shift counts and NaN Decided, Q91, Q92; small
   fields Decided, Q104; `ldconst` Decided, Q98, Q109; arrays Decided, Q106; enums and boxes Decided,
-  Q107, Q108; type parameters Decided, Q124; `throw`, `rethrow`, `leave` and `endfinally`
-  Decided, Q116; `MethodSpec` operands Decided, Q121]** Opcodes are one byte; `0xFE` prefixes a
-  second byte. Arithmetic is typed like the JVM's, so the interpreter never inspects stack types;
+  Q107, Q108; type parameters Decided, Q124; wildcards Decided, Q125; `throw`, `rethrow`, `leave`
+  and `endfinally` Decided, Q116; `MethodSpec` operands Decided, Q121]** Opcodes are one byte;
+  `0xFE` prefixes a second byte. Arithmetic is typed like the JVM's, so the interpreter never
+  inspects stack types;
   `boolean`, `byte`, `short` and `char` values widen to `i32` on the stack and narrow with `conv` on
   store, and unsigned values share the slots of their signed widths. A field of type `boolean`,
   `byte`, `ubyte`, `short`, `ushort` or `char` keeps the low 8 or 16 bits of the `i32` that `stfld`
@@ -515,7 +516,7 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
   | comparison | `48`-`67` | `ceq.t`; `clt cle cgt cge` over `t` and `u` → `i32` 0 or 1 (floats per IEEE); `ceq.ref` identity, or class and contents for two boxes without identity (DAT-09) |
   | conversion | `68`-`87` | `conv.<from>.<to>` from `i32 u32 i64 u64 f32 f64` where bits change (wrapping, float to integer saturating) |
   | control | `88`-`B7` | `br <off>`; `brtrue`, `brfalse`, `brnull`, `brnonnull` `<off>`; fused `beq.t bne.t`, and `blt ble bgt bge` over `t` and `u`, `<off>`; `switch <count> <off>...`; `leave <off>` (empties the stack, ends each `catch` handler that holds it but not its target, runs innermost first the `finally` handler of each region whose `try` holds it but not its target, and goes to the target, Q116); `endfinally` (empties the stack, and resumes the `leave` or the exception that started its `finally` handler, Q116); `ret` |
-  | objects | `B8`-`C7` | `newobj <tok>` (args → object); `newobj.svirt <tok>` (class, args → object, virtual constructor of the class); `ldfld <tok>`; `stfld <tok>`; `ldflda <tok>`; `ldsfld`, `stsfld`, `ldsflda <tok>` (a static field that is not `const`, Q98); `getclass` (object → `Class<?>`); `instanceof <tok>` (false for null; a box is an instance of its value type, of the interfaces of that type and of `Object`, Q108; a type parameter tests its type argument, Q124); `castclass <tok>` (of a reference type, or a type parameter that names one, Q124; a value type is a link error, Q108); `checkalive` (object → object, DAT-08) |
+  | objects | `B8`-`C7` | `newobj <tok>` (args → object); `newobj.svirt <tok>` (class, args → object, virtual constructor of the class); `ldfld <tok>`; `stfld <tok>`; `ldflda <tok>`; `ldsfld`, `stsfld`, `ldsflda <tok>` (a static field that is not `const`, Q98); `getclass` (object → `Class<?>`); `instanceof <tok>` (false for null; a box is an instance of its value type, of the interfaces of that type and of `Object`, Q108; a type parameter tests its type argument, Q124; a type with wildcards admits an instance whose type arguments fit each wildcard, TYP-02, Q125); `castclass <tok>` (of a reference type, or a type parameter that names one, Q124; of a type with wildcards, which checks each argument as `instanceof` does, Q125; a value type is a link error, Q108); `checkalive` (object → object, DAT-08) |
   | value types | `C8`-`CF` | `box <tok>` (value → box, whose run-time type is the enum or the struct of the primitive that `<tok>` names, TYP-03, Q107; a type parameter boxes its type argument, and leaves a reference or null, Q124); `unbox <tok>` (box of exactly that type → a copy of its value, never a reference into the box, DAT-09, Q107; a type parameter casts a reference, and its nullable form passes null, Q124); `ldobj`, `stobj`, `cpobj`, `initobj <tok>`; `sizeof <tok>` → `i32` |
   | arrays | `D0`-`E7` | `newarr <tok>` (length → array of the element type that `<tok>` names, each element at its zero value, of an array type that extends `reflect.core.Array`, NUL-07, Q106); `ldlen` → `i32`; `ldelem.k`, or `ldelem <tok>` for structs and type parameters; `stelem.k`, `stelem <tok>` for structs and type parameters; `ldelema <tok>` |
   | calls | `E8`-`EF` | `call <tok>`; `call.recv <tok>`; `callvirt <tok>`; `call.svirt <tok>`; `call.constrained <tok> <tok>`; `ldrecv` → `Class<?>` |
@@ -527,7 +528,7 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
   | reserved | `FF` | `breakpoint` for debuggers |
 
 - **BC-14 [Proposed; `call` Decided, Q100; array checks Decided, Q106; `unbox` Decided, Q107;
-  `throw` Decided, Q116]**
+  `throw` Decided, Q116; wildcards Decided, Q125]**
   Checks performed by instructions: every dereference checks null (`NullPointerException`), and so
   does `call` of an instance method with its receiver, before the method runs, as the JVM's
   `invokespecial` does (Q100), and `throw` with its exception, as the JVM's `athrow` does (Q116);
@@ -538,8 +539,9 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
   parameter that names a reference casts it as `castclass` does (Q124); `stfld`,
   `stsfld`, `stelem`, `stobj` and `stind` of references run the write barrier (memory.md §5); a
   reference `stelem` checks no element type, since arrays are invariant (NUL-07); `castclass` throws
-  `ClassCastException`, or `NullPointerException` for null to a non-null type (NUL-05); `checkalive`
-  throws `ObjectDestroyedException`.
+  `ClassCastException`, or `NullPointerException` for null to a non-null type (NUL-05), and a type
+  with wildcards checks each argument as `instanceof` does (Q125); `checkalive` throws
+  `ObjectDestroyedException`.
 - **BC-15 [Proposed; class objects Decided, Q123]** A class handle on the stack is a `Class<T>`
   reference, whose `T` is its type. Every run-time type owns its `Class<T>` object from creation, so
   `ldtype`, `getclass` and `ldrecv` never allocate, and two loads give one object; VM0 makes it at

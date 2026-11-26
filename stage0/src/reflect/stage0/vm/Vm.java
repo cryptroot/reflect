@@ -213,7 +213,7 @@ public final class Vm {
         var key = new Instantiation(definition, arguments);
         RuntimeType type = types.get(key);
         if (type == null) {
-            String problem = arity(definition, arguments);
+            String problem = arity(definition, arguments.size(), RuntimeType.name(definition, arguments));
             if (problem != null) {
                 throw new Fault(Fault.TYPE_LOAD_ERROR, problem);
             }
@@ -233,19 +233,18 @@ public final class Vm {
 
     // Why the type arguments do not fit the type parameters of the definition, or null (BC-03): the reader checks those
     // of a type of the module, and VM0 those of another module, whose row of a generic type names no instantiation
-    // (Q120).
-    private static @Nullable String arity(TypeDef definition, List<RuntimeType.Closed> arguments) {
+    // (Q120). The given count is that of the arguments, and spelled is their name, as GEN-12 spells it.
+    private static @Nullable String arity(TypeDef definition, int given, String spelled) {
         int count = definition.typeParams().size();
-        if (arguments.size() == count) {
+        if (given == count) {
             return null;
         }
         String name = definition.qualifiedName();
-        if (arguments.isEmpty()) {
+        if (given == 0) {
             return name + " has type parameters, so only an instantiation names it (Q120)";
         }
-        String given = RuntimeType.name(definition, arguments);
-        return count == 0 ? given + " instantiates " + name + ", which has no type parameters (BC-03)"
-                : given + " gives " + name + " " + arguments.size() + " type arguments, but it has " + count
+        return count == 0 ? spelled + " instantiates " + name + ", which has no type parameters (BC-03)"
+                : spelled + " gives " + name + " " + given + " type arguments, but it has " + count
                 + " type parameters (BC-03)";
     }
 
@@ -707,6 +706,52 @@ public final class Vm {
             return type(module, definition(module, ref), arguments);
         }
         return type(from, (TypeDef) generic, arguments);
+    }
+
+    /**
+     * The pattern that a type test names, for an instantiation with a wildcard among its type arguments (GEN-04, Q125). The
+     * generic type loads as a type does, but no instantiation is made: each argument closes in the context of the test, and
+     * so does the bound of a wildcard, so VAR n names the type argument n of R (BC-03).
+     */
+    RuntimeType.Pattern pattern(RuntimeModule from, TypeSig.GenericInst instance, @Nullable Context context) {
+        RuntimeModule module = from;
+        TypeDef definition;
+        if (instance.type().type() instanceof TypeRef ref) {
+            module = definer(from, ref);
+            definition = definition(module, ref);
+        } else {
+            definition = (TypeDef) instance.type().type();
+        }
+        var arguments = new ArrayList<RuntimeType.Argument>();
+        for (TypeSig argument : instance.arguments()) {
+            arguments.add(typeArgument(from, argument, context));
+        }
+        var pattern = new RuntimeType.Pattern(definition, arguments);
+        String problem = arity(definition, arguments.size(), pattern.name());
+        if (problem != null) {
+            throw new Fault(Fault.TYPE_LOAD_ERROR, problem);
+        }
+        load(module, definition);
+        return pattern;
+    }
+
+    // Whether an instantiation has a wildcard among its type arguments, which a type test names as a pattern (Q125).
+    static boolean wildcards(TypeSig.GenericInst instance) {
+        for (TypeSig argument : instance.arguments()) {
+            if (argument instanceof TypeSig.Wildcard) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // A type argument of a pattern: a wildcard with its closed bound, or else the exact closed type of the argument.
+    private RuntimeType.Argument typeArgument(RuntimeModule from, TypeSig argument, @Nullable Context context) {
+        if (argument instanceof TypeSig.Wildcard wildcard) {
+            RuntimeType.Closed bound = wildcard.bound() == null ? null : closed(from, wildcard.bound(), context);
+            return new RuntimeType.Argument(wildcard.kind(), bound);
+        }
+        return new RuntimeType.Argument(RuntimeType.Argument.EXACT, closed(from, argument, context));
     }
 
     // The module that defines the type of a TypeRef row of the module: one that the module requires (MOD-03).

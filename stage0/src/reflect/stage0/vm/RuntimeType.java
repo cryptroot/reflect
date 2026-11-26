@@ -178,9 +178,11 @@ final class RuntimeType {
 
     /** Whether the type is a struct, a ref struct, a record struct or an enum (TYP-01). */
     boolean isValueType() {
-        if (definition == null) {
-            return false;
-        }
+        return definition != null && valueType(definition);
+    }
+
+    /** Whether a definition is a struct, a ref struct, a record struct or an enum (TYP-01). */
+    static boolean valueType(TypeDef definition) {
         int kind = definition.kind();
         return kind == Flags.KIND_STRUCT || kind == Flags.KIND_REF_STRUCT || kind == Flags.KIND_RECORD_STRUCT
                 || kind == Flags.KIND_ENUM;
@@ -219,6 +221,26 @@ final class RuntimeType {
             }
         }
         return false;
+    }
+
+    /**
+     * The instantiation of a generic definition that this type is, or that a supertype of it is: this type, a class of its
+     * base chain, or an interface of one of them, directly or through another interface (TYP-02). A type has at most one
+     * instantiation of each interface (GEN-06), so the first one found is the only one, or null when there is none.
+     */
+    private @Nullable RuntimeType supertype(TypeDef generic) {
+        if (generic.equals(definition)) {
+            return this;
+        }
+        if (base != null && base.supertype(generic) instanceof RuntimeType found) {
+            return found;
+        }
+        for (RuntimeType implemented : interfaces) {
+            if (implemented.supertype(generic) instanceof RuntimeType found) {
+                return found;
+            }
+        }
+        return null;
     }
 
     /** A new object of the type, with every field at its zero value (BC-17). */
@@ -639,6 +661,72 @@ final class RuntimeType {
         /** A Java array of the storage kind of the type, as the elements of its arrays (BC-04), each at zero. */
         Object elements(int length) {
             return java.lang.reflect.Array.newInstance(kind().getComponentType(), length);
+        }
+    }
+
+    /**
+     * A type argument that a type test names (GEN-04, Q125): an exact closed type, or a wildcard with its closed bound,
+     * which is null for `?`. An argument admits an actual type argument as TYP-02 gives it: an exact type must be equal to
+     * it, nullability included; `? extends U` admits a subtype of U; `? super L` admits a supertype of L; and `?` admits
+     * any type argument, a value type too.
+     */
+    record Argument(int kind, @Nullable Closed type) {
+        /** The kind of an argument that names an exact type, which no wildcard kind takes (GEN-04). */
+        static final int EXACT = -1;
+
+        /** The argument as GEN-12 spells it, with its wildcard, such as ? extends reflect.core.String. */
+        String name() {
+            return switch (kind) {
+                case SigCode.WILDCARD_ANY -> "?";
+                case SigCode.WILDCARD_EXTENDS -> "? extends " + type.name();
+                case SigCode.WILDCARD_SUPER -> "? super " + type.name();
+                default -> type.name();
+            };
+        }
+
+        /** Whether an actual type argument of an instantiation fits the argument (TYP-02, Q125). */
+        boolean admits(Closed actual) {
+            return switch (kind) {
+                case SigCode.WILDCARD_ANY -> true;
+                case SigCode.WILDCARD_EXTENDS -> converts(actual, type);
+                case SigCode.WILDCARD_SUPER -> converts(type, actual);
+                default -> actual.equals(type);
+            };
+        }
+    }
+
+    /**
+     * A generic type with a wildcard among its type arguments, which a type test names (GEN-04, Q125). A type is an
+     * instance of it when it has an instantiation of the definition whose type arguments admit each argument. GEN-05 gives
+     * a supertype closed arguments only, so the arguments of the instantiation are closed types.
+     */
+    record Pattern(TypeDef definition, List<Argument> arguments) {
+        /** The name as GEN-12 spells it, such as demo.Box<? extends reflect.core.String>. */
+        String name() {
+            var names = new ArrayList<String>();
+            for (Argument argument : arguments) {
+                names.add(argument.name());
+            }
+            return definition.qualifiedName() + "<" + String.join(", ", names) + ">";
+        }
+
+        /** Whether the definition is a value type, whose type tests VM0 does not run yet (Q108). */
+        boolean valueType() {
+            return RuntimeType.valueType(definition);
+        }
+
+        /** Whether the type has an instantiation of the definition whose type arguments admit each argument. */
+        boolean admits(RuntimeType type) {
+            RuntimeType instantiation = type.supertype(definition);
+            if (instantiation == null) {
+                return false;
+            }
+            for (int i = 0; i < arguments.size(); i++) {
+                if (!arguments.get(i).admits(instantiation.arguments().get(i))) {
+                    return false;
+                }
+            }
+            return true;
         }
     }
 }

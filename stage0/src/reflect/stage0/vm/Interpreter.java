@@ -531,7 +531,7 @@ final class Interpreter {
                     case Opcode.INSTANCEOF -> {
                         Tested tested = tested(vm, method, frame.context(), pc, instruction);
                         Object value = reference(stack[sp - 1], method, pc);
-                        stack[sp - 1] = value != null && instance(vm, value, tested.type()) ? 1 : 0;
+                        stack[sp - 1] = value != null && instance(vm, value, tested) ? 1 : 0;
                     }
                     // castclass passes null to a nullable type, and an instance of the type, and throws otherwise
                     // (NUL-05, BC-14).
@@ -905,7 +905,8 @@ final class Interpreter {
     // instantiation (GEN-02) or an array type, or its nullable form, which a TypeSpec holds (NUL-01, Q99, Q106), and for
     // instanceof a value type of a box, a primitive, whose boxes have its struct as their run-time type, or an enum
     // (Q108). castclass of a value type is a link error, since unbox is the cast to a value type (TYP-03, Q101); type
-    // tests of structs and of the other types of TypeSpec rows wait for their stages.
+    // tests of structs and of the other types of TypeSpec rows wait for their stages. An instantiation with a wildcard
+    // among its type arguments is a pattern that each run-time type is tested against (GEN-04, Q125).
     private static Tested tested(Vm vm, RuntimeMethod method, Context context, int pc, Instruction instruction) {
         Object[] links = method.links();
         if (links[pc] == null) {
@@ -914,7 +915,8 @@ final class Interpreter {
             TypeSig spec = handle instanceof TypeSpec row ? row.type() : null;
             boolean nullable = spec instanceof TypeSig.NullableRef;
             String mnemonic = Opcode.mnemonic(instruction.opcode());
-            RuntimeType type;
+            RuntimeType type = null;
+            RuntimeType.Pattern pattern = null;
             if (parameter(spec) != null) {
                 // A type parameter, or its nullable form, names the type argument of the context (Q124). The nullable
                 // form of a value type stops in closed.
@@ -925,21 +927,27 @@ final class Interpreter {
                 if (spec instanceof TypeSig.NullableRef wrapped) {
                     spec = wrapped.type();
                 }
-                type = spec instanceof TypeSig.Primitive primitive ? vm.struct(primitive.code(), mnemonic + " "
-                        + Spelling.type(primitive, module.name(), false))
-                        : spec instanceof TypeSig.ArrayOf array ? vm.array(vm.element(module, array.element(), context))
-                        : spec instanceof TypeSig.Named named ? vm.type(module, named.type())
-                        : spec instanceof TypeSig.GenericInst instance ? vm.instance(module, instance, context)
-                        : vm.type(module, handle);
+                if (spec instanceof TypeSig.GenericInst generic && Vm.wildcards(generic)) {
+                    pattern = vm.pattern(module, generic, context);
+                } else {
+                    type = spec instanceof TypeSig.Primitive primitive ? vm.struct(primitive.code(), mnemonic + " "
+                            + Spelling.type(primitive, module.name(), false))
+                            : spec instanceof TypeSig.ArrayOf array ? vm.array(vm.element(module, array.element(), context))
+                            : spec instanceof TypeSig.Named named ? vm.type(module, named.type())
+                            : spec instanceof TypeSig.GenericInst instance ? vm.instance(module, instance, context)
+                            : vm.type(module, handle);
+                }
             }
-            if (type.isValueType() && instruction.opcode() == Opcode.CASTCLASS) {
-                throw new Fault(Fault.TYPE_LOAD_ERROR, "castclass names " + type.name() + ", which is a value type, to"
+            String name = pattern == null ? type.name() : pattern.name();
+            boolean valueType = pattern == null ? type.isValueType() : pattern.valueType();
+            if (valueType && instruction.opcode() == Opcode.CASTCLASS) {
+                throw new Fault(Fault.TYPE_LOAD_ERROR, "castclass names " + name + ", which is a value type, to"
                         + " which unbox casts (TYP-03, Q108)");
             }
-            if (type.isValueType() && type.backing() == 0 && Vm.primitive(type) == 0) {
-                throw new Stop(where(method, pc) + ": VM0 does not run type tests of structs yet, such as " + type.name());
+            if (valueType && (pattern != null || type.backing() == 0 && Vm.primitive(type) == 0)) {
+                throw new Stop(where(method, pc) + ": VM0 does not run type tests of structs yet, such as " + name);
             }
-            links[pc] = new Tested(type, nullable);
+            links[pc] = new Tested(type, pattern, nullable);
         }
         return (Tested) links[pc];
     }
@@ -947,8 +955,14 @@ final class Interpreter {
     // Whether a value that is not null is an instance of the type: its run-time type is the type or a subtype
     // of it (TYP-02). A box is an instance of its value type, of the interfaces that the value type implements and
     // of reflect.core.Object, though no value type is a subtype of it (Q108).
-    private static boolean instance(Vm vm, Object value, RuntimeType type) {
-        return vm.typeOf(value).isSubtypeOf(type) || value instanceof Box && Vm.isObject(type);
+    // A pattern of a generic type with wildcards admits a run-time type that has an instantiation of it, whose type
+    // arguments admit the wildcards (TYP-02, Q125).
+    private static boolean instance(Vm vm, Object value, Tested tested) {
+        RuntimeType runtime = vm.typeOf(value);
+        if (tested.pattern() != null) {
+            return tested.pattern().admits(runtime);
+        }
+        return runtime.isSubtypeOf(tested.type()) || value instanceof Box && Vm.isObject(tested.type());
     }
 
     // Checks a cast of a reference to a type (NUL-05, BC-14): null passes only to a nullable type, and any other value
@@ -957,7 +971,7 @@ final class Interpreter {
         if (value == null && !tested.nullable()) {
             throw new Fault(Fault.NULL_POINTER_EXCEPTION, "null cannot be cast to " + tested.name());
         }
-        if (value != null && !instance(vm, value, tested.type())) {
+        if (value != null && !instance(vm, value, tested)) {
             throw new Fault(Fault.CLASS_CAST_EXCEPTION, vm.typeOf(value).name() + " cannot be cast to " + tested.name());
         }
     }
@@ -1010,7 +1024,7 @@ final class Interpreter {
         }
         RuntimeType.Closed closed = vm.closed(method.type().module(), signature, context);
         if (closed.storage() == 0) {
-            cast(vm, value, new Tested(closed.type(), closed.nullable()));
+            cast(vm, value, new Tested(closed.type(), null, closed.nullable()));
             return value;
         }
         if (closed.storage() == Values.STRUCT) {
@@ -1331,11 +1345,12 @@ final class Interpreter {
                 : "VM0 runs the instructions of R0 only, and " + Opcode.mnemonic(opcode) + " is not one";
     }
 
-    // The type that a type test names, and whether the test names its nullable form (NUL-01).
-    private record Tested(RuntimeType type, boolean nullable) {
-        // The type as GEN-12 spells it.
+    // The type that a type test names: a run-time type, or the pattern of a generic type with wildcards (Q125), and
+    // whether the test names its nullable form (NUL-01).
+    private record Tested(@Nullable RuntimeType type, RuntimeType.@Nullable Pattern pattern, boolean nullable) {
+        // The type as GEN-12 spells it, with the wildcards of a pattern.
         String name() {
-            return type.name() + (nullable ? "?" : "");
+            return (pattern == null ? type.name() : pattern.name()) + (nullable ? "?" : "");
         }
     }
 

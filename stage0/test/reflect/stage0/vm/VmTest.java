@@ -507,6 +507,49 @@ public final class VmTest {
     }
 
     @Test
+    public static void aTypeTestWithWildcardsWaitsForItsStages() throws Exception {
+        // A type test with wildcards is a pattern (GEN-04, Q125). VM0 runs its test of a class, but newobj and member
+        // access through a type with wildcards wait for v0.1 (A.2 item 38), and a test of a struct waits for v0.4.
+        String box = type("m.Box<T>", "");
+        assertEquals(new Run(2, null, "", "vm0: VM0 does not run ? yet\n"),
+                run(program("        newobj void m.Box<?>::new()\n        pop\n        ret\n", "") + box));
+        assertEquals(new Run(2, null, "", "vm0: VM0 does not run ? yet\n"), run(program("        ldnull\n"
+                + "        ldfld reflect.core.Object? m.Box<?>::item\n        pop\n        ret\n", "")
+                + type("m.Box<T>", "    .field public reflect.core.Object? item\n")));
+        String struct = ".class public struct m.S<T> {\n}\n";
+        assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 1: VM0 does not run type tests of structs yet,"
+                + " such as m.S<?>\n"), run(program("        ldnull\n        instanceof m.S<?>\n        pop\n"
+                + "        ret\n", "") + struct));
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": castclass names m.S<?>, which is a value"
+                + " type, to which unbox casts (TYP-03, Q108)\n"), run(program("        ldnull\n"
+                + "        castclass m.S<?>\n        pop\n        ret\n", "") + struct));
+        assertEquals(new Run(1, NULL_POINTER_EXCEPTION, "", NULL_POINTER_EXCEPTION
+                + ": null cannot be cast to m.Box<?>\n"), run(program("        ldnull\n        castclass m.Box<?>\n"
+                + "        pop\n        ret\n", "") + box));
+        assertEquals(new Run(1, CLASS_CAST_EXCEPTION, "", CLASS_CAST_EXCEPTION + ": reflect.core.String cannot be cast"
+                + " to m.Box<?>?\n"), run(program("        ldstr \"x\"\n        castclass m.Box<?>?\n        pop\n"
+                + "        ret\n", "") + box));
+        assertEquals(new Run(1, CLASS_CAST_EXCEPTION, "", CLASS_CAST_EXCEPTION + ": m.Box<reflect.core.Int32> cannot be"
+                + " cast to m.Box<? extends reflect.core.String>\n"), run(program("        newobj void m.Box<int>::new()\n"
+                + "        castclass m.Box<? extends reflect.core.String>\n        pop\n        ret\n", "") + box));
+        assertEquals(new Run(1, CLASS_CAST_EXCEPTION, "", CLASS_CAST_EXCEPTION + ": m.Box<reflect.core.String> cannot"
+                + " be cast to m.Box<? super reflect.core.Object>\n"), run(program("        newobj void"
+                + " m.Box<reflect.core.String>::new()\n        castclass m.Box<? super reflect.core.Object>\n"
+                + "        pop\n        ret\n", "") + box));
+        // The generic type of a pattern loads as a type does, so its native stops the test (LIB-03).
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": the module m declares the native void"
+                + " m.N::f(), but only trusted modules declare natives (LIB-03)\n"), run(program("        ldnull\n"
+                + "        instanceof m.N<?>\n        pop\n        ret\n", "")
+                + type("m.N<T>", "    .method public native void f() {\n    }\n")));
+        // VM0 checks the arity of a type of another module (BC-03, Q120), so this test replaces reflect.io with a copy
+        // that holds a class with one type parameter.
+        String io = Files.readString(Path.of("tests/bytecode/lib/reflect.io.rfla")) + type("reflect.io.Pair<T>", "");
+        assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": reflect.io.Pair<?, ?> gives reflect.io.Pair 2"
+                + " type arguments, but it has 1 type parameters (BC-03)\n"), run(program("        ldnull\n"
+                + "        instanceof reflect.io.Pair<?, ?>\n        pop\n        ret\n", ""), null, Map.of("reflect.io", io)));
+    }
+
+    @Test
     public static void castclassOfAValueTypeIsALinkError() throws Exception {
         // unbox is the cast to a value type (TYP-03), so castclass of one is a link error (Q108).
         String castclass = TYPE_LOAD_ERROR + ": castclass names %s, which is a value type, to which unbox casts (TYP-03,"

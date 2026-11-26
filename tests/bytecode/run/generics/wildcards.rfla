@@ -1,0 +1,262 @@
+// expect-output: true
+// expect-output: true
+// expect-output: false
+// expect-output: true
+// expect-output: false
+// expect-output: true
+// expect-output: true
+// expect-output: false
+// expect-output: true
+// expect-output: true
+// expect-output: false
+// expect-output: false
+// expect-output: true
+// expect-output: true
+// expect-output: cast failed
+// expect-output: null failed
+// expect-output: true
+// expect-output: true
+// expect-output: false
+// expect-output: false
+// expect-output: true
+// expect-output: true
+// expect-output: false
+// expect-output: true
+// expect-output: false
+// expect-output: true
+// expect-output: true
+// expect-output: true
+// expect-output: false
+// expect-output: true
+.module wildcards 0.0.0
+.main wildcards.App
+.requires reflect.core
+.requires reflect.io
+
+// A type test with wildcards checks each type argument by TYP-02 (GEN-04, Q125): ? admits every argument, ? extends U
+// a subtype of U, and ? super L a supertype of L, nullability included, and a value type is a subtype only of itself.
+// The test finds the instantiation of the tested definition among the supertypes of the run-time type, so IntBox,
+// which extends Box<int>, is a Box<?>, and Pair<String>, which implements Source<String>, is a Source<?>.
+// A castclass of a type with wildcards throws ClassCastException for a value that fails the test, and null passes
+// only to a nullable type (NUL-05). A type parameter in a bound names its type argument (Q124).
+.class public wildcards.Box<T> {
+    .field public !0 item
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Object::new()
+        ret
+    }
+}
+
+.class public final wildcards.IntBox extends wildcards.Box<int> {
+    .method public void new() {
+        ldarg    0
+        call     void wildcards.Box<int>::new()
+        ret
+    }
+}
+
+.class public interface wildcards.Source<T> {
+    .method public abstract !0 get() {
+    }
+}
+
+.class public final wildcards.Pair<A> implements wildcards.Source<A> {
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Object::new()
+        ret
+    }
+    .method public virtual !0 get() {
+        .override !0 wildcards.Source<!0>::get()
+        ldnull
+        ret
+    }
+}
+
+.class public wildcards.Two<A, B> {
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Object::new()
+        ret
+    }
+}
+
+// A bound with !0 names the type argument of the class in static code, so Probe<String> tests Box<? extends String>.
+.class public wildcards.Probe<T> {
+    .method public static void test(reflect.core.Object? value) {
+        ldarg    value
+        instanceof wildcards.Box<? extends !0>
+        call     static void wildcards.App::show(boolean)
+        ret
+    }
+}
+
+// A field, a local and a parameter of a type with wildcards hold references (storage kind ref).
+.class public wildcards.Slot {
+    .field public wildcards.Box<?>? item
+    .method public void new() {
+        ldarg    0
+        call     void reflect.core.Object::new()
+        ret
+    }
+}
+
+.class public enum wildcards.Level : int {
+}
+
+.class public final wildcards.App {
+    .method public static void main(reflect.core.String[] args) {
+        .locals (wildcards.Box<?>? held)
+        newobj   void wildcards.Box<reflect.core.String>::new()
+        instanceof wildcards.Box<?>
+        call     static void wildcards.App::show(boolean)
+        newobj   void wildcards.Box<int>::new()
+        instanceof wildcards.Box<?>
+        call     static void wildcards.App::show(boolean)
+        newobj   void wildcards.Box<int>::new()
+        instanceof wildcards.Box<? extends reflect.core.Object?>
+        call     static void wildcards.App::show(boolean)
+        newobj   void wildcards.Box<reflect.core.String>::new()
+        instanceof wildcards.Box<? extends reflect.core.Object>
+        call     static void wildcards.App::show(boolean)
+        newobj   void wildcards.Box<reflect.core.String?>::new()
+        instanceof wildcards.Box<? extends reflect.core.String>
+        call     static void wildcards.App::show(boolean)
+        newobj   void wildcards.Box<reflect.core.String?>::new()
+        instanceof wildcards.Box<? extends reflect.core.String?>
+        call     static void wildcards.App::show(boolean)
+        newobj   void wildcards.Box<reflect.core.Object>::new()
+        instanceof wildcards.Box<? super reflect.core.String>
+        call     static void wildcards.App::show(boolean)
+        newobj   void wildcards.Box<reflect.core.String>::new()
+        instanceof wildcards.Box<? super reflect.core.Object>
+        call     static void wildcards.App::show(boolean)
+        newobj   void wildcards.IntBox::new()
+        instanceof wildcards.Box<?>
+        call     static void wildcards.App::show(boolean)
+        newobj   void wildcards.Pair<reflect.core.String>::new()
+        instanceof wildcards.Source<?>
+        call     static void wildcards.App::show(boolean)
+        newobj   void wildcards.Pair<reflect.core.String>::new()
+        instanceof wildcards.Source<? super reflect.core.Object>
+        call     static void wildcards.App::show(boolean)
+        ldnull
+        instanceof wildcards.Box<?>
+        call     static void wildcards.App::show(boolean)
+        // castclass of a type with wildcards keeps the reference when the value passes.
+        newobj   void wildcards.Box<int>::new()
+        call     static void wildcards.App::castAny(reflect.core.Object?)
+        newobj   void wildcards.Box<reflect.core.String>::new()
+        call     static void wildcards.App::castObject(reflect.core.Object?)
+        // A value that fails the test throws ClassCastException, which the handler catches.
+        .try T15 H15 .catch reflect.core.ClassCastException H15 X15
+    T15: newobj  void wildcards.Box<int>::new()
+        call     static void wildcards.App::castObject(reflect.core.Object?)
+        leave    X15
+    H15: call    static void wildcards.App::castFailed(reflect.core.Throwable)
+        leave    X15
+    X15:
+        // null fails a type that is not nullable, and throws NullPointerException (NUL-05).
+        .try T16 H16 .catch reflect.core.NullPointerException H16 X16
+    T16: ldnull
+        call     static void wildcards.App::castAny(reflect.core.Object?)
+        leave    X16
+    H16: call    static void wildcards.App::nullFailed(reflect.core.Throwable)
+        leave    X16
+    X16:
+        ldnull
+        call     static void wildcards.App::castNullable(reflect.core.Object?)
+        newobj   void wildcards.Box<reflect.core.String>::new()
+        call     static void wildcards.Probe<reflect.core.String>::test(reflect.core.Object?)
+        newobj   void wildcards.Box<int>::new()
+        call     static void wildcards.Probe<reflect.core.String>::test(reflect.core.Object?)
+        newobj   void wildcards.Box<reflect.core.String?>::new()
+        call     static void wildcards.Probe<reflect.core.String>::test(reflect.core.Object?)
+        newobj   void wildcards.Box<reflect.core.String?>::new()
+        call     static void wildcards.Probe<reflect.core.String?>::test(reflect.core.Object?)
+        // Each argument of a two-parameter type is checked, and an exact argument keeps its nullability.
+        newobj   void wildcards.Two<reflect.core.String, reflect.core.String?>::new()
+        instanceof wildcards.Two<?, ?>
+        call     static void wildcards.App::show(boolean)
+        newobj   void wildcards.Two<reflect.core.String, reflect.core.String?>::new()
+        instanceof wildcards.Two<?, ? extends reflect.core.String>
+        call     static void wildcards.App::show(boolean)
+        newobj   void wildcards.Two<reflect.core.String, reflect.core.String?>::new()
+        instanceof wildcards.Two<reflect.core.String, ?>
+        call     static void wildcards.App::show(boolean)
+        newobj   void wildcards.Two<reflect.core.String, reflect.core.String?>::new()
+        instanceof wildcards.Two<reflect.core.String?, ?>
+        call     static void wildcards.App::show(boolean)
+        // A field, a local and a parameter of type Box<?> hold the references that they receive.
+        newobj   void wildcards.Slot::new()
+        dup
+        newobj   void wildcards.Box<int>::new()
+        stfld    wildcards.Box<?>? wildcards.Slot::item
+        ldfld    wildcards.Box<?>? wildcards.Slot::item
+        instanceof wildcards.Box<?>
+        call     static void wildcards.App::show(boolean)
+        newobj   void wildcards.Box<reflect.core.String>::new()
+        stloc    held
+        ldloc    held
+        instanceof wildcards.Box<? extends reflect.core.Object>
+        call     static void wildcards.App::show(boolean)
+        newobj   void wildcards.Box<reflect.core.String>::new()
+        call     static void wildcards.App::keep(wildcards.Box<?>?)
+        // An enum is a value type, which is a subtype only of itself, so a box of it is no Box<? extends Object> (TYP-02).
+        newobj   void wildcards.Box<valuetype wildcards.Level>::new()
+        instanceof wildcards.Box<? extends reflect.core.Object>
+        call     static void wildcards.App::show(boolean)
+        // A pattern of a type of another module loads the type in its own module, which may declare natives (LIB-03).
+        ldtype   wildcards.App
+        instanceof reflect.core.Class<?>
+        call     static void wildcards.App::show(boolean)
+        ret
+    }
+    .method static void keep(wildcards.Box<?>? value) {
+        ldarg    value
+        instanceof wildcards.Box<? extends reflect.core.Object>
+        call     static void wildcards.App::show(boolean)
+        ret
+    }
+    .method static void castAny(reflect.core.Object? value) {
+        ldarg    value
+        castclass wildcards.Box<?>
+        ldarg    value
+        ceq.ref
+        call     static void wildcards.App::show(boolean)
+        ret
+    }
+    .method static void castNullable(reflect.core.Object? value) {
+        ldarg    value
+        castclass wildcards.Box<?>?
+        ldarg    value
+        ceq.ref
+        call     static void wildcards.App::show(boolean)
+        ret
+    }
+    .method static void castObject(reflect.core.Object? value) {
+        ldarg    value
+        castclass wildcards.Box<? extends reflect.core.Object>
+        ldarg    value
+        ceq.ref
+        call     static void wildcards.App::show(boolean)
+        ret
+    }
+    .method static void castFailed(reflect.core.Throwable exception) {
+        ldstr    "cast failed"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+    .method static void nullFailed(reflect.core.Throwable exception) {
+        ldstr    "null failed"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+    .method static void show(boolean value) {
+        ldarg    value
+        call     static reflect.core.String reflect.core.String::valueOf(boolean)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}
