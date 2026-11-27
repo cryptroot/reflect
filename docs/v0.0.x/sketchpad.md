@@ -23,7 +23,7 @@ log is [../sketchpad.md](../sketchpad.md).
 | v0.0.6 | VM0 objects and dispatch | done; `all` passes on Windows with 262 tests, 0 failures, and the `bytecode` job with 49 files, 0 failures, the 20 programs of `run/objects/` among them; the opcode report lists 31 of the 159 R0 opcodes, all of later stages; the Linux run of Q53 is pending (D.7); tag `v0.0.6` on `7c5cb72`, 2026-11-10 |
 | v0.0.7 | VM0 arrays, strings and boxing | done; `all` passes on Windows with 281 tests, 0 failures, and the `bytecode` job with 70 files, 0 failures, the 21 programs of `run/arrays/`, `run/boxes/`, `run/enums/` and `run/strings/` among them; the opcode report lists 11 of the 159 R0 opcodes, all of later stages; the Linux run of Q53 is pending (D.8); tag `v0.0.7` on `d9a43b7`, 2026-11-11 |
 | v0.0.8 | VM0 exceptions | done; `all` passes on Windows with 297 tests, 0 failures, and the `bytecode` job with 85 files, 0 failures, the 15 programs of `run/exceptions/` among them; the opcode report lists 7 of the 159 R0 opcodes, all of v0.0.9; the Linux run of Q53 is pending (D.9); tag `v0.0.8` on `2f9365a`, 2026-11-13 |
-| v0.0.9 | VM0 reified types and generics; exit test | not started |
+| v0.0.9 | VM0 reified types and generics; exit test | done; `all` passes on Windows with 381 tests, 0 failures, and the `bytecode` job with 101 files, 0 failures, the 9 programs of `run/generics/` and the integration test among them; the opcode report lists none of the 159 R0 opcodes; the Linux run of Q53 and the squash into `main` are pending (D.10, Q129); tag `v0.0.9` on `f071310`, 2026-11-27 |
 
 ## 0. Conventions
 
@@ -72,12 +72,12 @@ These follow from the plan. Each is made in the stage named, or when its questio
 | [vm.md](../vm.md) VM-06, VM-07, VM-20, VM-21 | the search (Q115), the state failed (Q119), the limit of frames (Q118) and the traces of VM0 (Q117) | done in v0.0.8, with the failures of loading and linking in VM-13 and VM-16 (Q112) |
 | [bootstrapping.md](../bootstrapping.md) BOOT-04 | the limit of frames in place of the JVM's `StackOverflowError` (Q118) | done in v0.0.8 |
 | [testing.md](../testing.md) TST-01 | `expect-throws` names the exact type (Q113) | done in v0.0.8 |
-| [bytecode.md](../bytecode.md) BC-03, BC-11, §3.1, BC-24 | type parameters and their rows, with a name of their own in each owner (Q130), references to members of instantiations (Q120), which name a member that the type declares when the module defines it (Q133), the columns that the row of a generic type never fills (Q132), and `MethodSpec` rows, through which instructions name generic methods (Q121) | in v0.0.9 |
-| [bytecode.md](../bytecode.md) BC-08, §8.1, BC-25 | type parameters, numbers in the signatures of references (Q131), the count of a generic method and `.methodspec` (Q121) | in v0.0.9 |
-| [bytecode.md](../bytecode.md) BC-04, BC-05, BC-14, BC-15, BC-16 | `ldtype` and `getclass` (Q123), `box`, `unbox` and `castclass` of type parameters (Q124), `R` in frames (Q105), and `call.constrained`, `ldarga` and `ldloca` (Q126) | in v0.0.9 |
-| [type-system.md](../type-system.md) GEN-04, NUL-05, TYP-03 | type tests with wildcards (Q125), casts to type parameters (Q124) and the class objects of nullable types (Q123) | in v0.0.9 |
-| [vm.md](../vm.md) VM-03, VM-17, VM-20 | instantiations, the type context of VM0 and `R` in frames (Q105) | in v0.0.9 |
-| [testing.md](../testing.md) TST-01, TST-13 | multi-module tests of `.rfla` (Q127) and the opcode check (Q128) | in v0.0.9 |
+| [bytecode.md](../bytecode.md) BC-03, BC-11, §3.1, BC-24 | type parameters and their rows, with a name of their own in each owner (Q130), references to members of instantiations (Q120), which name a member that the type declares when the module defines it (Q133), the columns that the row of a generic type never fills (Q132), and `MethodSpec` rows, through which instructions name generic methods (Q121) | done in v0.0.9 |
+| [bytecode.md](../bytecode.md) BC-08, §8.1, BC-25 | type parameters, numbers in the signatures of references (Q131), the count of a generic method and `.methodspec` (Q121) | done in v0.0.9 |
+| [bytecode.md](../bytecode.md) BC-04, BC-05, BC-14, BC-15, BC-16 | `ldtype` and `getclass` (Q123), `box`, `unbox` and `castclass` of type parameters (Q124), `R` in frames (Q105), and `call.constrained`, `ldarga` and `ldloca` (Q126) | done in v0.0.9 |
+| [type-system.md](../type-system.md) GEN-04, NUL-05, TYP-03 | type tests with wildcards (Q125), casts to type parameters (Q124) and the class objects of nullable types (Q123) | done in v0.0.9, with Q123 in NUL-01, and Q124 and Q125 in [bytecode.md](../bytecode.md) BC-04 and BC-14, as NUL-05 and GEN-04 state their rules already |
+| [vm.md](../vm.md) VM-03, VM-17, VM-20 | instantiations, the type context of VM0 and `R` in frames (Q105) | done in v0.0.9, with the type arguments of a load in VM-13 (Q120) |
+| [testing.md](../testing.md) TST-01, TST-13 | multi-module tests of `.rfla` (Q127) and the opcode check (Q128) | done in v0.0.9, both in TST-13 |
 
 ### A.2 Inconsistencies found while planning
 
@@ -1638,3 +1638,43 @@ before v0.0.0:
 - Linux exit check: pending, as for v0.0.7 (D.8); no Linux host was reached on 2026-11-13. By a
   decision in chat on 2026-11-13, the tag `v0.0.8` came after the Windows check alone, unlike Q53.
   The Linux result goes here.
+
+### D.10 v0.0.9 implementation (2026-11-13 to 2026-11-27)
+
+- Windows exit check, 2026-11-27: in a fresh clone of `f071310`, in a path with spaces,
+  `docker/dev.ps1 all` passes in 76.2 s with Windows PowerShell 5.1.26100.9711 and Docker 29.9.2.
+  The `unit` job runs 381 tests with 0 failures. The `bytecode` job passes 101 files, the 9
+  programs of `run/generics/` and the multi-module tests of `run/modules/` and `run/integration/`
+  among them. `lake build` succeeds with the two known `sorry` warnings.
+- The opcode report of that run lists none of the 159 R0 opcodes, so item 3 of the exit test of
+  README §8 holds. The jobs `bytecode` and `all` pass `--cover-r0` (Q128). So from here, a change
+  that leaves an R0 opcode unrun fails them.
+- The commits of the stage were checked by mutation, as in D.9. Each mutation ran in a fresh copy
+  of the checkout, so that no mutation entered the working tree, even when a run stopped half way.
+  A mutation ran the unit test classes of the change, or the job `bytecode` for the programs of
+  the suite. Each commit message lists the mutations that made its tests fail.
+- VM0 keeps one run-time type per definition and list of closed type arguments, nullability
+  included. `VAR` in the metadata of an instantiation (its fields, base, interfaces and `Override`
+  rows) closes through its type arguments. An override compares closed types only when either
+  signature names a type parameter. Otherwise it compares spellings, so the check loads no type.
+- Each closed type has one class object. `int` and its struct share one (TYP-03, Q123). VM0 finds
+  a native by the name of its definition, so every instantiation of `Class<T>` shares the natives
+  of the stub.
+- VM0 keeps one run-time method per run-time type, method definition and list of closed method
+  arguments. Generic virtual methods and generic overrides stop VM0, as R0 leaves them out
+  (BOOT-02; README §7.10).
+- Each frame holds its receiver class `R`. Every call passes the type of its method as `R`.
+  So the caches of a method (its links, zeros and catch types) hold for each of its frames.
+  `call.recv` and `call.svirt` pass another `R` and are outside R0. They would need caches of
+  their own.
+- The `Override` rows of `String` in the stub name `compareTo(!0)`, the signature that
+  `Comparable<T>` declares (Q131), not the signature after substitution.
+- In a multi-module test, a file in a directory below that of `test.rfla` round-trips only, since
+  README §6.3 makes a module of each other file of that directory.
+- VM0 does not check `.exports` (MOD-08). No code of VM0 reads them, so the integration test
+  exports its namespace without a check.
+- Gaps found in the stage: A.2 items 42 to 45, settled with Q130 to Q133, and items 46 and 47,
+  for v0.1. Commit `f071310` records items 46 and 47 with tests in `VmTest`.
+- Linux exit check: pending (Q129), as for v0.0.8 (D.9). The tag `v0.0.9` came after the Windows
+  check alone. The squash of `v0.0.x` into `main` waits for the Linux run (README §8). Nothing is
+  pushed. The Linux result goes here.
