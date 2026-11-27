@@ -245,6 +245,17 @@ These follow from the plan. Each is made in the stage named, or when its questio
     but a `MemberRef` whose parent instantiates a type of the module can name a member that the type
     does not declare, which `rfla` reports in the short form only. Found 2026-11-20 in v0.0.9.
     Settled 2026-11-20 with Q133: the writer and the reader reject it.
+46. When VM0 loads a class (VM-13), it loads the base before it keeps the class. So a class whose
+    base names it as a type argument, such as `m.Foo extends m.Base<m.Foo>`, recurses as the cycle
+    of item 27 does, and the run ends with `reflect.core.StackOverflowError`, although the class is
+    valid. An interface links after the class is kept, so `reflect.core.String implements
+    reflect.core.Comparable<reflect.core.String>` of the stub loads. Settle before v0.1 with item
+    27: a state of loading that type arguments see and bases do not would settle both. Found
+    2026-11-20 in v0.0.9.
+47. GEN-04 allows wildcards in nested type arguments. VM0 closes a type argument such as `m.Box<?>`
+    as an exact type. Closing `?` stops VM0, so `instanceof m.Box<m.Box<?>>` and
+    `newobj void m.Box<m.Box<?>>::new()` end with "VM0 does not run ? yet". Settle before v0.1,
+    where `rflc0` first writes modules. Found 2026-11-26 in v0.0.9 (Q125).
 
 ## B. Questions and answers
 

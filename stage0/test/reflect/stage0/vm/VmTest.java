@@ -296,6 +296,17 @@ public final class VmTest {
     }
 
     @Test
+    public static void aBaseThatNamesItsClassAsATypeArgumentOverflowsTheStack() throws Exception {
+        // When VM0 loads a class (VM-13), it loads the base before it keeps the class. So a valid class whose base
+        // names it as a type argument recurses, as the cycle of base types does (sketchpad A.2 item 46). This test
+        // changes when item 46 is settled.
+        String types = ".class public m.Base<T> {\n}\n.class public m.Foo extends m.Base<m.Foo> {\n}\n";
+        assertEquals(new Run(1, STACK_OVERFLOW_ERROR, "before\n", STACK_OVERFLOW_ERROR + ": the calls fill the 256 MiB"
+                + " stack of VM0\n"), run(program("        ldstr \"before\"\n" + PRINTLN + "        ldnull\n"
+                + "        instanceof m.Foo\n        pop\n        ret\n", "") + types));
+    }
+
+    @Test
     public static void theRunCountsTheOpcodesThatItStarts() throws Exception {
         // A loop of two rounds, then a call: an opcode counts each time that it starts, in main and in f.
         String loop = "        .locals (int n)\n        ldc.i4 2\n        stloc n\n    LOOP:\n        ldloc n\n        brfalse END\n"
@@ -549,9 +560,14 @@ public final class VmTest {
     public static void aTypeTestWithWildcardsWaitsForItsStages() throws Exception {
         // A type test with wildcards is a pattern (GEN-04, Q125). VM0 runs its test of a class, but newobj and member
         // access through a type with wildcards wait for v0.1 (A.2 item 38), and a test of a struct waits for v0.4.
+        // A wildcard inside a type argument, such as m.Box<m.Box<?>>, waits for v0.1 too (A.2 item 47).
         String box = type("m.Box<T>", "");
         assertEquals(new Run(2, null, "", "vm0: VM0 does not run ? yet\n"),
                 run(program("        newobj void m.Box<?>::new()\n        pop\n        ret\n", "") + box));
+        assertEquals(new Run(2, null, "", "vm0: VM0 does not run ? yet\n"), run(program("        ldnull\n"
+                + "        instanceof m.Box<m.Box<?>>\n        pop\n        ret\n", "") + box));
+        assertEquals(new Run(2, null, "", "vm0: VM0 does not run ? yet\n"), run(program(
+                "        newobj void m.Box<m.Box<?>>::new()\n        pop\n        ret\n", "") + box));
         assertEquals(new Run(2, null, "", "vm0: VM0 does not run ? yet\n"), run(program("        ldnull\n"
                 + "        ldfld reflect.core.Object? m.Box<?>::item\n        pop\n        ret\n", "")
                 + type("m.Box<T>", "    .field public reflect.core.Object? item\n")));
