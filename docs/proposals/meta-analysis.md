@@ -266,8 +266,8 @@ builds on the choice.
 - **MA-01 [Decided, Q92]** One NaN rule for every floating-point format.
   - *Went to:* NUM-04, which gives `float` and `double` the positive quiet NaN with payload 0,
     `0x7FC00000` and `0x7FF8000000000000`, and DAT-09 and BC-04, which cite it (Q92 of
-    [v0.0.x/sketchpad.md](../v0.0.x/sketchpad.md)). VM0 follows it from v0.0.5
-    ([v0.0.x/README.md](../v0.0.x/README.md) §7.6). WID-07, SIMD-04 and GPU-09 follow when their
+    v0.0.x/sketchpad.md). VM0 follows it from v0.0.5
+    ([vm.md](../vm.md) §14). WID-07, SIMD-04 and GPU-09 follow when their
     proposals are adopted, and WID-17 still fixes the bits of binary128 and of other lane formats.
   - *Today:* NUM-04 fixes rounding, contraction, extended precision, `==` and `equals`, but not the
     bits of a NaN that an operation returns. IEEE 754 does not fix them either (IEEE 754-2019
@@ -965,7 +965,7 @@ Document issues:
 | Document | Issue | State |
 |---|---|---|
 | [roadmap.md](../roadmap.md) | no entry for the WID and SIMD proposal | fixed 2026-10-21 |
-| [sketchpad.md](../sketchpad.md) C.2 | listed one of the six proposals | fixed 2026-10-21: one row for this folder |
+| sketchpad.md C.2 | listed one of the six proposals | fixed 2026-10-21: one row for this folder |
 | [headroom.md](../headroom.md), introduction | names the THR and GPU proposals only | open; §6.8 lists the dependencies |
 | [entity-component-systems.md](entity-component-systems.md) §1 | item 3 contains the misspelling "sychronization", and its reference to `nvcc` gates is unclear | open |
 | [entity-component-systems.md](entity-component-systems.md) §7, [threading.md](threading.md), [gpu.md](gpu.md) | written before the WID and SIMD proposal; they do not cite it | open; §3.2 and MA-11 record the relations |
@@ -975,5 +975,5 @@ Document issues:
 | Date | Change |
 |---|---|
 | 2026-10-21 | Created. The six proposals moved from `docs/` to `docs/proposals/`, with their links. Entries MA-01 to MA-16. Roadmap entry for the WID and SIMD proposal. Revised the same day after an adversarial review of every citation, quotation and count. |
-| 2026-10-23 | MA-01 closed by Q92 of [v0.0.x/sketchpad.md](../v0.0.x/sketchpad.md): NUM-04 gives the canonical NaN of `float` and `double`, and DAT-09 and BC-04 cite it. |
+| 2026-10-23 | MA-01 closed by Q92 of v0.0.x/sketchpad.md: NUM-04 gives the canonical NaN of `float` and `double`, and DAT-09 and BC-04 cite it. |
 | 2026-11-10 | Added SHP: structural interface aggregation, reified narrowing-only views, checked helper recovery and unchanged struct-box classification. Recorded source compatibility as MA-17 and contract/transport integration as MA-18/MA-19; updated the change register, shared mechanisms and recommended waves. |

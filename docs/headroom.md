@@ -26,7 +26,7 @@ backend or bootstrap dependency.
 - An entry never redefines another area's rule. Once an entry is accepted, the owning rule
   changes and the entry records where it went (*Went to*); its *Today* then records the rules as
   they were before the decision.
-- Q57 to Q62 are in Batch 6 of [v0.0.x/sketchpad.md](v0.0.x/sketchpad.md). The other entries
+- Q57 to Q62 are in Batch 6 of v0.0.x/sketchpad.md. The other entries
   wait for the stage that first needs them.
 
 ## 1. Summary
@@ -63,7 +63,7 @@ backend or bootstrap dependency.
   without breaking older readers, and older readers can't misread them.
   - *Went to:* BC-20 (reader actions, version acceptance, no source positions in critical
     content), BC-02 (section numbers, DEBUG at `0x80000001`), BC-17 (no DEBUG index in a body),
-    BC-08 (`.section`), VM-21, IC-12; [v0.0.x/README.md](v0.0.x/README.md) §7.2 to §7.5.
+    BC-08 (`.section`), VM-21, IC-12; [bytecode.md](bytecode.md).
   - *Today:* BC-02 defines seven sections, two flag bits and 16 reserved zero bytes; from v1.0 a
     minor version only adds (BC-10). No rule says what a reader does with a section or flag it
     doesn't know.
@@ -83,7 +83,7 @@ backend or bootstrap dependency.
   apart, modules can be signed, and deltas and build caches stay valid.
   - *Went to:* BC-22 (hash input, section-relative offsets, source hashes in DEBUG), BC-02
     (`reserved` before `sectionCount`), CMP-04 (build code by whole-file hash), REFL-07;
-    [v0.0.x/README.md](v0.0.x/README.md) §7.3.
+    [bytecode.md](bytecode.md).
   - *Today:* contentHash is the "SHA-256 of all sections, in directory order" (BC-02). A delta
     names its base by it (REFL-07) and incremental builds key on it (CMP-04), so stripping DEBUG
     or moving a line changes the module's identity and the keys of every module that reads it.
@@ -96,7 +96,7 @@ backend or bootstrap dependency.
 - **HR-03 [Decided, Q59]** Fixed-width rows: any row can be read without decoding the rows
   before it, and a later minor version can append columns.
   - *Went to:* BC-10, BC-11 (widths, row sizes, appended columns), BC-02 (TABLES), VM-09,
-    VM-13; [v0.0.x/README.md](v0.0.x/README.md) §7.2 and §7.3.
+    VM-13; [bytecode.md](bytecode.md).
   - *Today:* TABLES holds a row count per table, then the rows (BC-02); integers in variable
     positions use LEB128 (BC-10); tables are decoded on demand (VM-13).
   - *Precedent:* ECMA-335 tables have fixed-width rows (§II.24.2.6); ELF states its entry sizes
@@ -109,7 +109,7 @@ backend or bootstrap dependency.
 - **HR-04 [Decided, Q59]** Stated limits: generated code that is too large fails with a
   diagnostic, never with a truncated module.
   - *Went to:* BC-21, which readers enforce too, with signature depth and identifier length
-    added; [v0.0.x/README.md](v0.0.x/README.md) §7.2 to §7.4.
+    added; [bytecode.md](bytecode.md).
   - *Today:* tokens hold 24-bit row numbers (BC-02); no rule states the other limits.
   - *Precedent:* the JVM limits a method to 64 KiB of code, a class to 65,535 constant-pool
     entries and a method to 255 parameter slots; generated code meets "code too large".
@@ -171,7 +171,7 @@ backend or bootstrap dependency.
   - *Went to:* BC-23, which adds that the target is the constructor's own `this`, that a class
     constructor runs only on a new object, that `ldflda` of a final gives `ref readonly`, and that
     nothing stores a `const`; BC-07, VM-16, MEM-05, REFL-03, REFL-07, EXC-05, JIT-08, TXN-13;
-    [v0.0.x/README.md](v0.0.x/README.md) §7.7.
+    [vm.md](vm.md) §2.
   - *Today:* loading checks `final` classes and methods (VM-13, v0.0.6 commit 7), but no rule
     says which code may store to a final field. Reflection reaches the private members of an
     opened namespace (REFL-03).
@@ -191,7 +191,7 @@ backend or bootstrap dependency.
   - *Went to:* DAT-09, which compares primitive fields by bit pattern rather than as `equals`
     does, since `equals` treats NaNs with different bits as equal and sharing them would change
     the bits a program reads; BC-04, OPR-04, MEM-07, DAT-01, DAT-02, VM-02, GC-05, REFL-03,
-    ex §8.5; [v0.0.x/README.md](v0.0.x/README.md) §7.7 and §7.8. Q65 then exempted box-mutable
+    ex §8.5; [vm.md](vm.md) §14. Q65 then exempted box-mutable
     types, such as the struct iterators: their boxes are ordinary objects (DAT-09). Primitives,
     enums, tuples and every other value type keep boxes without identity.
   - *Today:* a value type converted to `Object` or an interface is boxed (DAT-01), and a box is
@@ -212,7 +212,7 @@ backend or bootstrap dependency.
   nullability check.
   - *Went to:* NUL-07, TYP-02, NUL-01, NUL-05, MEM-10 (an array passed to `Object?...` becomes
     one element, with a warning), EXC-05, BC-04, BC-07, BC-14, ex §2.10 and §7.8;
-    [v0.0.x/README.md](v0.0.x/README.md) §7.8 and §7.9. Correction to the *Step*: a read-only
+    [vm.md](vm.md) §14. Correction to the *Step*: a read-only
     covariant view is a new type and changes no program, but making arrays covariant later would
     change what existing array casts and type tests return (`o instanceof Shape[]` on a
     `Square[]`), in compiled modules too.
