@@ -1,19 +1,17 @@
 # Grammar
 
-Lexical structure and syntax of Reflect source. Semantics live in
+Lexical structure and syntax of Reflect source: lexical structure, the EBNF grammar, operator
+precedence, ambiguities and their resolution, and syntax reserved for later. Semantics live in
 [type-system.md](type-system.md); conventions in [architecture.md](architecture.md) §0.
 
-Proposed method contracts and `transaction` blocks are described separately in
-[Intent Contracts and Transactions](proposals/intent-contracts-and-transactions.md); they are not yet part
-of the grammar below.
+See also: [Intent Contracts and Transactions](proposals/intent-contracts-and-transactions.md), an
+unscheduled proposal that is not part of the language.
 
-Proposed `component` and `system` declarations are described separately in
-[First-class Entity-Component Systems](proposals/entity-component-systems.md); those keywords are not yet
-reserved by the baseline grammar below.
+See also: [First-class Entity-Component Systems](proposals/entity-component-systems.md), an
+unscheduled proposal that is not part of the language.
 
-Proposed `shape` declarations and shape-kind bounds are described separately in
-[Reified Structural Shapes](proposals/shapes.md); `shape` is not yet a keyword in the baseline
-grammar below.
+See also: [Reified Structural Shapes](proposals/shapes.md), an unscheduled proposal that is not
+part of the language.
 
 ## 1. Source files
 
@@ -33,7 +31,7 @@ grammar below.
 
 ### 2.2 Keywords
 
-- **LEX-03 [Decided]** Three classes:
+- **LEX-03** Three classes:
   - Reserved: `abstract boolean break byte case catch char checked class const continue default
     do double else enum event explicit extends extern false final finally float for if
     implements import in instanceof int interface long namespace native new null operator out
@@ -41,7 +39,7 @@ grammar below.
     switch this throw throws true try ubyte uint ulong unsafe ushort using virtual void while`.
   - Reserved for later: `async await fixed goto infix postfix precedence prefix synchronized
     volatile yield` (`fixed` pins objects once the collector moves them; `yield` belongs to
-    iterators, Q12, Q20).
+    iterators, STM-06).
   - Contextual, keywords only in their position: `add expr field get member mutating nameof
     partial permits quote record remove scoped sealed set stmt unsealed value var when where`;
     in `module-info.rfl` also `exports main module opens provides requires to transitive unsafe
@@ -49,7 +47,7 @@ grammar below.
 
 ### 2.3 Comments
 
-- **LEX-04 [Decided, Q41]** `//` line comments and `/* */` block comments, which do not nest. A
+- **LEX-04** `//` line comments and `/* */` block comments, which do not nest. A
   documentation comment is a run of `///` lines directly before a declaration, written in
   Markdown with the block tags `@param name`, `@return`, `@throws Type` and `@see` (Java's JEP
   467). `/** */` is an ordinary comment. There is no Unicode-escape preprocessing: `\u` means
@@ -93,7 +91,7 @@ grammar below.
 
 ### 2.5 Operators and punctuation
 
-- **LEX-06 [Decided]** Tokens:
+- **LEX-06** Tokens:
 
   ```text
   ( ) [ ] { } ; , . :: ... @ -> ? ?. ?[ ?? ??= : ! ~ ++ -- + - * / % & | ^ << >>> ==
@@ -189,7 +187,7 @@ Throws      = "throws" Types ;
 - Constructors name their class and may be `virtual` or `override` (ex §4.1); a compact record
   constructor omits the parameter list (ex §9.2).
 - `this` on the first parameter of a static method makes an extension method (MEM-09); `...`
-  on the last parameter makes it variadic (MEM-10, Q22).
+  on the last parameter makes it variadic (MEM-10).
 - A compound-assignment operator (`void operator +=(T x)`) is an instance member; on a struct it
   must be `mutating` (DAT-02).
 - On an interface member, `mutating` lets a struct implement it with a `mutating` method (DAT-02,
@@ -332,14 +330,14 @@ its static type (META-05). Templates are valid only in modules that require
   10. `->` is a lambda arrow except directly after a switch label.
   11. `quote`, `version` and the other contextual keywords are keywords only where their
       production can start; elsewhere they are identifiers.
-- **LEX-08 [Decided, Q12]** A switch-expression block arm returns its value with `return`; a
+- **LEX-08** A switch-expression block arm returns its value with `return`; a
   `yield` statement is an error until iterators exist (STM-06).
 
 ## 5. Syntax reserved for later
 
 | Syntax | Feature | When |
 |---|---|---|
-| `yield return e;`, `yield break;` | iterators (STM-06) | late, close to v1.0 at best (Q20) |
+| `yield return e;`, `yield break;` | iterators (STM-06) | late, close to v1.0 at best |
 | `async`, `await` | asynchronous methods (CON-03) | after the preview |
 | `synchronized (x) { }`, `volatile` | threads (CON-02) | after v1.0 |
 | `fixed (T* p = &x) { }` | pinning (UNS-06) | with a moving collector |
@@ -347,5 +345,4 @@ its static type (META-05). Templates are valid only in modules that require
 | `"""` | text blocks, raw strings | after v1 |
 | `goto` | never | |
 
-- **OPR-08 [Decided]** A new operator token must be a character sequence that is a syntax error
-  today: `|>` qualifies, `<-` does not (`x<-1` is valid now).
+The token rule for new operators is OPR-08.
