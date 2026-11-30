@@ -1,22 +1,42 @@
 # Roadmap
 
-Milestones from v0.0.1 to the self-maintaining v1.0.0 (proposal item 1: every version before
-v1.0.0 is a draft). Conventions: [architecture.md](architecture.md) §0.
+Milestones from v0.0.1 to the self-maintaining v1.0.0 (design goal 1 in
+[architecture.md](architecture.md) §2: every version before v1.0.0, from v0.0.1 to v0.9.9, is a
+draft). Conventions: [architecture.md](architecture.md) §0.
 
-- **RM-01 [Decided, Q32]** The first binary release is v0.6, as soon as `rfl` runs `rflc`; Java
+- **RM-01** The first binary release is v0.6, as soon as `rfl` runs `rflc`; Java
   leaves the repository with it (BOOT-07, BOOT-15).
-- **RM-02 [Decided, Q33, Q34]** v1.0 contains only rules whose Featherweight Reflect layer is
+- **RM-02** v1.0 contains only rules whose Featherweight Reflect layer is
   proven; v0.9 shrinks or cuts what is not (LEAN-05).
 - **RM-03 [Proposed]** The milestones below; a milestone is done when its exit test passes in CI.
-- **RM-04 [Decided]** A version is developed on its own branch while work on it continues, in
-  small, frequent commits that can each be checked alone. [Decided, Q45, Q46, Q63] The branch is
-  named `v0.N.x`; each finished stage is tagged `v0.N.P`; when the exit test passes, the branch
-  is squashed into one commit on `main`, the integration branch, so `main` holds one commit per
-  version.
-- **RM-05 [Proposed]** Each version has a folder `docs/v0.N.x/`. Its `README.md` holds the
-  version's description, engineering function and implementation plan; its `sketchpad.md` holds
-  dated notes, questions and engineering issues, in the pattern of [sketchpad.md](sketchpad.md).
-  v0.0.x: [v0.0.x/README.md](v0.0.x/README.md).
+- **RM-04** A version is developed on its own branch, named `v0.N.x`, while work on it continues,
+  in small, frequent commits that can each be reviewed and checked alone. The branch starts from
+  `main`, the integration branch: `v0.N.x` starts from the commit on `main` that squashes the
+  previous version. When the exit test passes (RM-07), the branch is squashed into one commit on
+  `main`, and nothing more is committed to the branch. `main` holds one commit per version; the
+  branch and its stage tags keep the history of the stages.
+  *Rationale:* One squashed commit per version keeps `main` lean; a merge commit per version was
+  rejected.
+- **RM-05** A version branch may hold working notes in `docs/v0.N.x/` while the version is
+  developed: a plan `README.md` and a `sketchpad.md`. The README states the current plan and
+  changes with it. The sketchpad holds dated notes (dates in ISO 8601), decision history, open
+  questions and engineering issues; its questions are numbered in one sequence across versions,
+  so that no ID means two things. Before the branch is squashed into `main`, the decided content
+  of the notes is formalized into the reference documents, and the folder is removed.
+- **RM-06** A stage is a group of commits with one exit check. The numbers of the stages give
+  their order. When the check passes, an annotated tag `v0.N.P` marks the last commit of the
+  stage. A stage tag marks a stage, not a release (RM-01). A stage can merge with another, split
+  or drop; a stage that merges with another or drops gets no tag, and its number is not used
+  again. A short-lived stage branch exists only while two stages run in parallel.
+- **RM-07** The exit test of a version needs the job `all` (BLD-09) to pass on one commit of its
+  branch on a Windows host (`docker/dev.ps1 all`) and on a Linux host (`docker/dev.sh all`), and
+  the squash of RM-04 waits for both. A stage tag (RM-06) follows the same check, except that it
+  may follow the check on a Windows host alone while no Linux host with Docker is available; the
+  Linux run then stays due, and the squash waits for it.
+- **RM-08** The version v0.0.x builds the module format and VM0 and tests them with hand-written
+  modules that execute every instruction marked R0 in bytecode.md §5.1, before any compiler
+  exists. The compiler of v0.1 is then tested against a working VM, and a VM fault cannot hide
+  behind a compiler fault.
 
 | Version | Content | Exit test |
 |---|---|---|
@@ -27,9 +47,9 @@ v1.0.0 is a draft). Conventions: [architecture.md](architecture.md) §0.
 | v0.4 | static virtual members, virtual constructors, operators, structs and ref safety, events, indexers, tuples, extension methods, varargs, intersections, record patterns | the full conformance suite on VM0 |
 | v0.5 | annotations with generated classes, run-time reflection, generators, `const` evaluation, analyzers | ex §5, §6 and §10.1 to §10.3 run as tests (TST-12) |
 | v0.6 | x86-64 backend, optimizing compiler and AOT (JIT-08); `rfl` in Reflect-S with the interpreter and the mark-sweep collector; proxies and emit behind `unsafe;`; first binary release and Docker images; stage0 deleted | `rflc` on `rfl` matches `rflc` on VM0 byte for byte; v0.7 builds from the v0.6 release alone |
-| v0.7 | verifier (BC-07); proxies and emit no longer need `unsafe;`; hot reload | verifier suite; FR-bytecode proven |
+| v0.7 | verifier (BC-07); proxies and emit need no `unsafe;`; hot reload | verifier suite; FR-bytecode proven |
 | v0.8 | baseline JIT (copy and patch), `@Precompile` | differential tests across tiers (TST-08) |
-| v0.9 | mixed-mode application AOT (Q43); performance; remaining proofs; unproven features shrunk or cut | every stable feature has its proof (TST-06) |
+| v0.9 | mixed-mode application AOT (JIT-04); performance; remaining proofs; unproven features shrunk or cut | every stable feature has its proof (TST-06) |
 | v1.0 | the self-maintaining release of proven rules | built only from v0.9's binaries |
 
 ## Proof track
@@ -39,15 +59,15 @@ v1.0.0 is a draft). Conventions: [architecture.md](architecture.md) §0.
 | v0.4 | FR-core, FR-null |
 | v0.5 | FR-static, FR-generic |
 | v0.7 | FR-exc, FR-bytecode |
-| v0.9 | FR-wild, FR-ref, or the smaller subsets that ship instead (Q34) |
+| v0.9 | FR-wild, FR-ref, or the smaller subsets that ship instead |
 
 ## After v1.0
 
 Threads with `Lockable` and the memory model (CON-02, CON-04), the optimizing JIT tier (JIT-15),
 Immix and generational collection (memory.md §9), closed-world AOT (JIT-14), C library calls
 with Reflect's own dynamic loader (UNS-04), iterators if they did not make v1.0 (STM-06),
-`async`/`await` (CON-03), custom operators (OPR-08), `Borrow` types (Q05), layer unloading if it
-did not make v1.0 (VM-15).
+`async`/`await` (CON-03), custom operators (OPR-08), the evaluation of `Borrow` types (GC-01),
+layer unloading if it did not make v1.0 (VM-15).
 
 ## Unscheduled proposals
 

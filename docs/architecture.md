@@ -1,21 +1,27 @@
 # Architecture
 
-The entry point to the Reflect design documents: what the components are, how they depend on
-each other, how the repository and builds are organized, and which tool does what. Decisions and
-their history live in [sketchpad.md](sketchpad.md) Part B; examples in [examples.md](examples.md)
-(cited as **ex §N**).
+The entry point to the Reflect reference documents: the conventions of the documents, what the
+components are, how they depend on each other, the principles and design goals, how the
+repository and builds are organized, the compiler pipeline, the dependency rules, the build
+description, the tool commands, the Docker images and a glossary. [README.md](README.md) indexes
+all documents; examples are in [examples.md](examples.md) (cited as **ex §N**).
 
 ## 0. Conventions
 
-Every rule has an ID `AREA-nn` and a status. IDs never change meaning; questions (`Qnn`) refer to
-the decision log in sketchpad.md.
+Every rule has an ID `AREA-nn` and a status. IDs never change meaning and are never reused. An
+untagged rule is normative; a tag after the ID marks a rule that is not yet normative.
 
 | Status | Meaning |
 |---|---|
-| **[Invariant]** | proposal requirement ([design-proposal.md](design-proposal.md)), not up for debate |
-| **[Decided]** | settled by examples.md or an answered question |
+| untagged | normative: the language, the format, the tool or the process behaves as the rule states |
 | **[Proposed]** | recommendation that stands unless someone objects |
+| **[Details proposed]** | the substance of the rule is normative; the details it gives (exact forms, names, signatures, lowering) are proposed and stand unless someone objects, except the details the tag names, as in **[Details proposed, except unboxing and the class of a box]** |
 | **[Open]** | needs a decision |
+
+A rule that mixes statuses states its normative clauses first and its proposed clauses in
+sub-bullets tagged `[Proposed]`. Paragraphs that begin with *Rationale:* or *Note:* are
+non-normative. Rules and sections are cited by ID (`BC-04`) or by document and section
+(`vm.md §6`); examples are cited as **ex §N**.
 
 | Prefix | Area | Document |
 |---|---|---|
@@ -75,30 +81,79 @@ generator modules into the VM it runs on (reflection.md §3).
 
 ## 2. Principles
 
-- **ARC-01 [Decided]** Self-hosting first: a feature lands after the compiler no longer needs to
-  wait for it, unless the compiler itself needs it (R0, BOOT-02). [Invariant 1]
-- **ARC-02 [Decided]** Nothing outside Reflect to maintain: no C or C++, no libc, no external
-  assembler or linker. Java exists only in stage0 until v0.6 (Q01, Q19, Q32).
-- **ARC-03 [Decided]** No hidden costs: conversions are explicit except widening and boxing,
+The design goals of Reflect are numbered 1 to 9; other documents cite them as "design goal N
+(architecture.md §2)". A *required* goal is fixed. A *preferred* goal is requested and changes
+only with significant justification; where its method is open, the goal says so. Goals 7 to 9 are
+less important in the first draft but still required for release.
+
+1. **Self-hosting.** Reflect compiles itself soon, so that no outside tooling has to be maintained
+   to keep it running. Required, and a priority. A minimal first standard library may be drafted
+   with external tooling. Every version before v1.0.0 is a draft
+   (v0.0.1 to v0.9.9, numbered by complexity), and every build from v1.0.0 maintains itself.
+2. **Reflection and generics.** Reflection is first-class at run time and at compile time, and
+   generics and templating are supported from the first day. Generics are reified, as in C#, not
+   erased as in Java, and reflection needs no external build tooling, as C++ does. Extensive
+   run-time and compile-time reflection is mandatory. Required.
+3. **Java/C#-like syntax.** Required. Its keywords make the intent of the code clear, and
+   structure centres on interfaces and abstract classes.
+4. **Virtual machine with custom bytecode.** Programs run in a VM with a custom bytecode (IL),
+   similar to Java's, for performance; the bytecode allows inlining during compilation, and an AOT
+   compiler and a JIT compiler are preferred. JIT compilation is lazy and runs at the first use of
+   a method, unless an annotation requests it earlier. Preferred; the VM design may be
+   reconsidered for performance reasons.
+5. **Static virtual dispatch.** A static member of an inherited class dispatches on the type: an
+   access through an object (`kind.Value`) or through a type argument (`K.Value`) takes the static
+   value of the class that was passed. Preferred.
+6. **Memory safety.** Memory safety is guaranteed. Preferred; the method is open: a Rust-like
+   model without a garbage collector is preferred if feasible, a garbage collector is the
+   alternative, and a more advanced method such as borrow checking is pursued if it can be
+   implemented. GC-01 states the method that Reflect uses and evaluates `Borrow` types after v1.0.
+7. **Annotations, functional interfaces, lambdas and callbacks.** Taken from Java and C#. Required
+   for release.
+8. **Generated methods and property dispatch.** First-class. An annotated member supports
+   listeners and reporting of state changes; the compiler generates the methods and makes clear
+   which methods can be generated, including `toString`-like methods, which can be overridden.
+   Required for release.
+9. **Operator overloading and custom operators.** First-class: adding two values of a type is
+   written `x + y`, and overloading extends to assignment operators (OPR-09 states how). Custom
+   operators are a goal to consider (OPR-08). Required for release.
+
+*Draft rule.* Required: every version before v1.0.0 is a draft, and every build from v1.0.0
+maintains itself (design goal 1; roadmap.md).
+
+*Soundness.* The soundness of the design is a goal: Featherweight Reflect states and proves the
+rules in Lean (formal-model.md), and v1.0 contains only rules whose layer is proven (ARC-09).
+
+- **ARC-01** Self-hosting first: a feature lands after the compiler can do without it, unless the
+  compiler itself needs it (R0, BOOT-02). Applies design goal 1.
+- **ARC-02** Nothing outside Reflect to maintain: no C or C++, no libc, no external assembler or
+  linker. Java exists only in stage0 until v0.6. This is stricter than design goal 1, which
+  allows external tooling for a minimal first library.
+  *Rationale:* Reflect accepts a slow start if that avoids an external toolchain to maintain and
+  technical debt.
+- **ARC-03** No hidden costs: conversions are explicit except widening and boxing,
   dispatch is non-virtual unless declared, identity is asked for (`Object.referenceEquals`).
-- **ARC-04 [Decided]** Reified everything that means something at run time: type arguments,
+- **ARC-04** Reified everything that means something at run time: type arguments,
   nullability, intersections. Tuple element names and aliases are erased.
-- **ARC-05 [Decided]** One reflection API, two phases: the same code reads compiler symbols inside
+- **ARC-05** One reflection API, two phases: the same code reads compiler symbols inside
   `rflc` and VM metadata in a program (ex §6.7).
-- **ARC-06 [Decided]** Deterministic builds: same inputs, same bytes (BOOT-05).
-- **ARC-07 [Decided]** No corners (Q06): precise GC maps, write barriers, handles, safepoints and
+- **ARC-06** Deterministic builds: same inputs, same bytes (BOOT-05).
+- **ARC-07** No corners: precise GC maps, write barriers, handles, safepoints and
   unloadable layers exist before a collector, threads or unloading need them.
-- **ARC-08 [Decided]** Java first, C# where Java is weaker (properties, events, structs, ref safety,
+  *Rationale:* The hooks are in place from the first collector, so that a moving, generational
+  collector fits later without changing compiled code.
+- **ARC-08** Java first, C# where Java is weaker (properties, events, structs, ref safety,
   operators, unsigned types, reified generics, static abstract members), Delphi and Smalltalk for
-  class-level dispatch, Swift for `mutating`.
-- **ARC-09 [Decided]** Proven before stable: v1.0 contains only rules whose Featherweight Reflect
-  layer is proven; drafts may run ahead (Q31, Q33, Q34).
+  class-level dispatch, Swift for `mutating`. Applies design goal 3.
+- **ARC-09** Proven before stable: v1.0 contains only rules whose Featherweight Reflect
+  layer is proven; drafts may run ahead.
 
 ## 3. Repository layout
 
 ```text
-.gitattributes line ends and binary file types
-.devcontainer/ VS Code editing in reflect-build
+.gitattributes line ends (LF for text files) and binary file types (.rflc, .jar)
+.gitignore     files that git ignores: out/, and the dependencies and packages of editors/vscode/
+.devcontainer/ devcontainer.json: VS Code editing in reflect-build
 workspace.rfl  members, module path, outputs (§7)
 stage0/        Java 21: rflc0, VM0, transliterator (deleted at v0.6)
 compiler/      rflc: syntax, binding, lowering, emit, x86-64 backend, AOT
@@ -106,13 +161,19 @@ vm/            rfl in Reflect-S: loader, verifier, interpreter, collector, JIT, 
 stdlib/        one directory per module (reflect.core, reflect.collections, ...)
 tools/         rfla, rfld, test runner
 tests/         conformance tests (testing.md)
-  bytecode/    hand-written .rfla format, library, run and invalid tests (v0.0.x)
-formal/        Lean 4 project (formal-model.md)
+  bytecode/    hand-written .rfla format, library, run and invalid tests
+formal/        Lean 4 project (formal-model.md); its build cache formal/.lake/ is ignored
+editors/
+  vscode/      VS Code extension: highlighting of .rfl files, Markdown fences and previews
 docker/        build and runtime images (§9)
+  build/       Dockerfile of reflect-build, and its build context
   dev.sh       Linux host wrapper
   dev.ps1      Windows host wrapper
   ci.sh        container jobs, shared by local development and CI
 docs/          these documents
+  README.md    index of the documents
+  development.md  contributor guide: environment, workflow, stage0 commands
+out/           build output, ignored by git
 ```
 
 ## 4. Compiler pipeline
@@ -145,17 +206,18 @@ flowchart LR
   belong to the compiler, `RFL1000` and up to analyzers; tests match code and position.
 - **CMP-03 [Proposed]** Single-threaded until threads exist (CON-01), but parsing and declaring
   work per file so they can run in parallel later.
-- **CMP-04 [Proposed]** Incremental builds skip a module whose inputs are unchanged: its sources,
-  the content hashes of the modules it reads, its options, the files its generators read
-  (recorded in the depfile), and the whole-file hashes of the code that runs during its build: the
-  compiler, its generators and its analyzers. Their DEBUG reaches stack traces and so can reach
-  output, while contentHash leaves DEBUG out (BC-22, Q58).
+- **CMP-04** The key of an incremental build includes the whole-file hashes of the code that runs
+  during the module's build: the compiler, its generators and its analyzers. Their DEBUG reaches
+  stack traces and so can reach output, while contentHash leaves DEBUG out (BC-22).
+  - [Proposed] Incremental builds skip a module whose inputs are unchanged: its sources, the
+    content hashes of the modules it reads, its options and the files its generators read
+    (recorded in the depfile).
 
 ## 5. Runtime structure
 
 `rfl run app.rflc` maps the module files, resolves the module graph, applies the unsafe policy,
 loads and links types lazily, and runs `main`. Methods start in the interpreter and are compiled
-by the baseline JIT at their first call; `@Precompile` methods compile at load (Q17). Services
+by the baseline JIT at their first call; `@Precompile` methods compile at load. Services
 (collector, exceptions, class initialization, strings, natives over system calls, reflection,
 finalizers, hot reload, dynamic layers) are Reflect-S code inside the same binary. Details:
 [vm.md](vm.md), [memory.md](memory.md), [jit-aot.md](jit-aot.md).
@@ -178,11 +240,11 @@ finalizers, hot reload, dynamic layers) are Reflect-S code inside the same binar
   | `reflect.observable`, `reflect.lint`, `reflect.json`, `reflect.testing` | modules above |
 
   Contents of each module: [stdlib.md](stdlib.md).
-- **LIB-02 [Decided, Q30]** `Class<T>` returns mirrors such as `reflect.meta.Property`, so the
+- **LIB-02** `Class<T>` returns mirrors such as `reflect.meta.Property`, so the
   mirror types live in module `reflect.core` under namespace `reflect.meta` (Java's `java.base`
   holding `java.lang.reflect`). No module named `reflect.meta` exists; `Proxy`, emit and hot
   reload live in `reflect.meta.dynamic`.
-- **LIB-03 [Decided]** Only stdlib modules declare `native` methods (ex §2.11); the VM accepts
+- **LIB-03** Only stdlib modules declare `native` methods (ex §2.11); the VM accepts
   natives from a fixed list of trusted stdlib modules.
 - **ARC-10 [Proposed]** VM-known types, which the VM creates, lays out or dispatches specially,
   live in `reflect.core`: `Object`, `String`, the primitives, `Array`, `Span<T>` and
@@ -194,13 +256,13 @@ finalizers, hot reload, dynamic layers) are Reflect-S code inside the same binar
   `reflect.core` and `reflect.bytecode` only, so the runtime never depends on the compiler.
   Neither depends on `reflect.observable`, `reflect.json` or `reflect.lint` except as generator or
   analyzer modules loaded into `rflc`.
-- **ARC-12 [Proposed]** Layers (MOD-10): the boot layer holds the modules resolved at start-up;
-  generators inside `rflc`, emitted modules, proxies and hot-reload deltas each get a child layer
-  that can be unloaded once unreachable (Q35).
+- **ARC-12** Layers (MOD-10): a child layer can be unloaded once unreachable.
+  - [Proposed] The boot layer holds the modules resolved at start-up; generators inside `rflc`,
+    emitted modules, proxies and hot-reload deltas each get a child layer.
 
 ## 7. Build description
 
-- **BLD-01 [Decided, Q40]** A module's version is a directive in its descriptor; it is written
+- **BLD-01** A module's version is a directive in its descriptor; it is written
   into the module file (ex §11.1 `.module demo 0.1.0`). Versions are `major.minor.patch`; a
   module without one is `0.0.0` and cannot be published.
 
@@ -213,7 +275,7 @@ finalizers, hot reload, dynamic layers) are Reflect-S code inside the same binar
   }
   ```
 
-- **BLD-02 [Decided, Q40]** A declarative `workspace.rfl` at the repository root lists the member
+- **BLD-02** A declarative `workspace.rfl` at the repository root lists the member
   modules and build options. `rflc` parses it with its own parser; it contains no code.
 
   ```reflect
@@ -253,7 +315,7 @@ finalizers, hot reload, dynamic layers) are Reflect-S code inside the same binar
 | `rflc build [--module-path P] [--out O] [module...]` | compile modules or the workspace |
 | `rflc build --deterministic --emit-generated DIR --depfile F` | confined generators, printed generated code, dependency file (ex §12.2) |
 | `rflc build -G name=value -W RFL1001=error` | generator option, diagnostic severity |
-| `rflc aot --out EXE module...` | ahead-of-time executable, mixed mode (Q43) |
+| `rflc aot --out EXE module...` | ahead-of-time executable, mixed mode (JIT-04) |
 | `rflc delta --base OLD.rflc module` | hot-reload delta (reflection.md §8) |
 | `rfl run [--main C] [--allow-unsafe M] [--interpret] app.rflc` | run a module (ex §2.4) |
 | `rfl test [paths]` | conformance and unit tests (testing.md) |
@@ -261,14 +323,52 @@ finalizers, hot reload, dynamic layers) are Reflect-S code inside the same binar
 
 ## 9. Docker images
 
-- **BLD-05 [Decided, Q04]** Linux x86-64 is the only target. Images: `reflect-build` (the previous
+- **BLD-05** Linux x86-64 is the only target. Images: `reflect-build` (the previous
   release, or the JDK and stage0 before v0.6, plus Lean for proof jobs) and `reflect-runtime`
-  (`rfl` and the stdlib). Windows users run both through Docker.
-- **BLD-06 [Decided]** Every build, test and proof job runs in `reflect-build`, on Windows and
-  Linux hosts alike; a host needs only Docker and git (plus its standard shell). Jobs have no
-  network access. The host wrappers build the Dockerfile-hashed image on demand and run
-  `docker/ci.sh`, the shared CI entry point. Jobs grow with the implementation: stage0 or seed
+  (`rfl` and the stdlib). Windows users run both through Docker. `reflect-build` holds the JDK,
+  the toolchain of stage0 and the full Lean release in one image; if its size or build time
+  becomes a problem, Lean moves to an image of its own.
+- **BLD-06** Every build, test and proof job runs in `reflect-build`, on Windows and
+  Linux hosts alike; a host needs only Docker and git (plus its standard shell): Docker Desktop
+  with Linux containers (WSL 2 backend), git and Windows PowerShell 5.1 or PowerShell 7 on
+  Windows; Docker Engine, git and a POSIX shell on Linux. A host needs no JDK and no Lean; an IDE
+  may use a host JDK to edit stage0, but only results from the container count. Only the image
+  build uses the network: jobs have no network access, so no job depends on a download. The host
+  wrappers build the Dockerfile-hashed image on demand and run `docker/ci.sh`, the only CI entry
+  point, shared by local development and CI. Jobs grow with the implementation: stage0 or seed
   build, self-build, fixpoint, conformance tiers and Lean proofs (testing.md).
+- **BLD-07** `reflect-build` is built from `docker/build/Dockerfile` on `debian:trixie-slim`,
+  with the OpenJDK 21 package of Debian and Lean unpacked to `/opt/lean` (LEAN-04). Its tag is
+  `reflect-build:` followed by the first 12 hexadecimal digits of the SHA-256 of the Dockerfile, so
+  a change to the Dockerfile selects a new image, which the wrappers build on their next run.
+  *Rationale:* The Debian base offers the OpenJDK 21 package and `zstd`, which unpacks the Lean
+  archive, and its package mirror is reachable behind a TLS-intercepting proxy.
+- **BLD-08** The image build trusts the certificate of a TLS-intercepting proxy only while it
+  downloads Lean: the host wrappers pass the PEM file that the environment variable
+  `REFLECT_EXTRA_CA` names to the build as the BuildKit secret `reflect_extra_ca`. The
+  certificate enters neither an image layer nor the repository.
+- **BLD-09** `docker/ci.sh` takes exactly one job. `stage0` builds stage0. `unit` builds stage0
+  and runs its Java unit tests. `bytecode` builds stage0 and runs the `.rfla` suite with
+  `--cover-r0`. `lean` runs `lake build` in `formal/`; it fails before building if
+  `formal/lean-toolchain` names another Lean version than the image holds. `all` runs the stage0
+  build, `unit`, the suite and `lean` in this order and stops at the first failure. `shell` opens
+  an interactive shell. An unknown job is an error (exit code 2). The host wrappers take the same
+  jobs.
+- **BLD-10** Hosts differ in three ways that the repository absorbs. `.gitattributes` sets LF line
+  ends for every text file and marks `.rflc` and `.jar` files as binary, because CRLF checkouts
+  (Git for Windows with `core.autocrlf`) break shell scripts and byte comparisons of text files in
+  the container. Jobs start scripts with `sh <script>`, never as `./<script>`, because git on
+  Windows sets no executable bits, and use `/work` paths only. On Linux the wrapper runs the
+  container as the host user (`--user uid:gid`), so files written into the checkout keep the
+  host user's ownership.
+- **BLD-11** Every commit of a version branch passes the job `all` in `reflect-build`.
+- **BLD-12** Once the repository has a hosted remote, a hosted Linux runner runs
+  `sh docker/dev.sh all` on every push to a version branch. Until then, `all` runs on a Windows
+  host and on a Linux host before each stage tag (RM-07).
+- **BLD-13** A job `docs` is planned: it checks that relative links resolve and that each cited
+  rule ID has exactly one definition.
+
+Procedures for these rules: [development.md](development.md).
 
 ## 10. Glossary
 
