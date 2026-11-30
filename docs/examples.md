@@ -1,7 +1,9 @@
 # Examples
 
-Working document holding every code example of the design. Each example is written as Reflect
-source that should compile once `rflc` exists, so it doubles as a review of the decisions.
+This document holds the code examples of the Reflect language, and it is the companion of the
+reference documents: each example is Reflect source that compiles once `rflc` exists and follows
+the rules that they state. The reference documents cite its sections as `ex §N`, and
+[testing.md](testing.md) §10 describes how the examples are checked.
 
 ## 1. How to read the examples
 
@@ -1674,10 +1676,11 @@ ok.clicked = null;                         // error: outside the declaring class
 public event Object changed;               // error: the event type must be a functional interface
 ```
 
-### 5.3 The proposal's `@Property` example
+### 5.3 The `@Observable` example
 
-`@Observable` on a field of a partial class. The proposal subscribed after assigning,
-so its first change would go unseen; here the listener comes first.
+`@Observable` on a field of a partial class meets design goal 8, generated methods and property
+dispatch (architecture.md §2): the generator completes the property and its event. The listener
+subscribes before the first assignment, so the first change is seen.
 
 ```reflect
 // file: demo/model/Model.rfl
@@ -2466,8 +2469,9 @@ Compiled to a state-machine class (C#).
 ### 7.7 Threads
 
 Threads are deferred until after v1.0 (CON-01). Lockability is opt-in through `Lockable`
-(CON-04); the [threads and atomics proposal](proposals/threading.md) covers the unscheduled memory model,
-atomic operations and possible lock-free semantics. This syntax remains reserved, not enabled.
+(CON-04). This syntax remains reserved, not enabled. See also:
+[Threads, Atomics and Lock-free Semantics](proposals/threading.md), an unscheduled proposal that is
+not part of the language.
 
 ```reflect
 // future: after v1.0; `volatile` and `synchronized` are reserved now
@@ -3299,7 +3303,7 @@ public final class Emit {
         var cb = mb.defineClass("dyn.Adder", Object.class, Modifier.PUBLIC | Modifier.FINAL);
         var add = cb.defineMethod("add", Modifier.PUBLIC | Modifier.STATIC,
                                   int.class, List.of(int.class, int.class));
-        var code = add.body();                  // final class: no hidden receiver argument
+        var code = add.body();                  // static method: ldarg 0 and 1 are its parameters
         code.ldarg(0); code.ldarg(1); code.add(Type.INT); code.ret();
         Class<?> adder = mb.load().getClass("dyn.Adder")!;
         println(adder.getMethod("add", int.class, int.class)!.invoke(null, 2, 3));  // prints: 5
@@ -3356,14 +3360,19 @@ field would read `null` there; v0 accepts this (REFL-07).
 
 ### 11.1 Static virtual dispatch in bytecode
 
-`.rfla` text for parts of §4.1 [Proposed].
+`.rfla` text for parts of §4.1 [Proposed]. A reference to a member of another module states its
+signature (`call static void reflect.io.Console::println(reflect.core.Object?)`), because `rfla`
+reads no other module; members of the module being assembled may use the short form
+(`demo.kinds.Kind::get_value()`). BC-08 and the grammar of bytecode.md §8.1 define the syntax.
 
 ```text
 .module demo 0.1.0
 .requires reflect.core
+.requires reflect.io
 
 .class public abstract demo.kinds.Kind {
     .property static virtual reflect.core.String value { .get get_value }
+    .field private static reflect.core.String value$field
     .method public static virtual reflect.core.String get_value() {
         ldsfld   demo.kinds.Kind::value$field      // each overrider's accessor reads its own storage
         ret
@@ -3371,42 +3380,43 @@ field would read `null` there; v0 accepts this (REFL-07).
 }
 ```
 
-`Demo.function<K>` : `Demo` is final, so no hidden receiver; `K` arrives in the type
-context.
+`Demo.function<K>` declares one parameter; `K` arrives in the type context and is named by its
+number, `!!0` (the first type parameter of the method).
 
 ```text
-.method public static void function<K extends demo.kinds.Kind>(!!K kind)
+.method public static void function<K extends demo.kinds.Kind>(!!0 kind)
 {
     ldarg       kind                       // object accessor
     getclass                               // run-time class of kind
     call.svirt  demo.kinds.Kind::get_value()   // static-virtual dispatch through a class handle
-    call        reflect.io.Console::println(reflect.core.Object?)
+    call        static void reflect.io.Console::println(reflect.core.Object?)
 
-    ldtype      !!K                        // type accessor: reified K from the type context
+    ldtype      !!0                        // type accessor: reified K from the type context
     call.svirt  demo.kinds.Kind::get_value()
-    call        reflect.io.Console::println(reflect.core.Object?)
+    call        static void reflect.io.Console::println(reflect.core.Object?)
     ret
 }
 ```
 
-Static methods of non-final or generic classes take the receiver class as a hidden first argument
-. `Kind.describe()` and two of its call sites:
+A static method takes no hidden receiver argument, whether its class is final or generic. The
+receiver class `R` belongs to the call (BC-05, SVD-09): `call` passes the class that it names,
+`call.recv` pops a class handle and passes it, and `ldrecv` pushes the frame's `R`. `Kind.describe()`
+and two of its call sites:
 
 ```text
 .method public static reflect.core.String describe()
 {
     ldstr       "Kind: "
-    ldarg       $receiver                  // hidden receiver class
+    ldrecv                                 // the receiver class R of this call
     call.svirt  demo.kinds.Kind::get_value()   // unqualified `value`: late static binding
-    call        reflect.core.String::concat(reflect.core.String, reflect.core.String)
+    call        static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
     ret
 }
 
-    ldtype      demo.kinds.Kind            // Kind.describe(): receiver Kind
-    call        demo.kinds.Kind::describe()
-    ldloc       k                          // k.describe(): receiver = run-time class of k
+    call        demo.kinds.Kind::describe()    // Kind.describe(): R = Kind, implicit
+    ldloc       k                          // k.describe(): R = run-time class of k
     getclass
-    call        demo.kinds.Kind::describe()
+    call.recv   demo.kinds.Kind::describe()
 ```
 
 ### 11.2 Reified type tests and catches
@@ -3422,15 +3432,20 @@ Static methods of non-final or generic classes take the receiver class as a hidd
     ldloc       o                          // o instanceof List<? extends Kind>
     instanceof  reflect.collections.List<? extends demo.kinds.Kind>   // TypeSpec with a wildcard
 
-.method public static !!0 retry<T, E extends reflect.core.Exception>(int times, ...)   // §7.3
+.method public static !!0 retry<T, E extends reflect.core.Exception>(int times, reflect.functions.ThrowingSupplier<!!0, !!1> f)   // §7.3
 {
-    .try {
-        ...
-    } .catch !!1 {                         // catch type MVAR 1: matched against the reified E
-        ...
-    }
+L0:                                        // the protected range starts
+    ...
+L1:                                        // the range ends and the handler starts
+    ...
+L2:                                        // the handler ends
+    ...
+    .try L0 L1 .catch !!1 L1 L2            // catch type MVAR 1: matched against the reified E
 }
 ```
+
+A region is one `.try` line over labels of the body, written after the code (BC-08, BC-18). A
+`finally` region reads `.try L0 L1 .finally L2 L3`.
 
 ### 11.3 Lowered events and captures
 
