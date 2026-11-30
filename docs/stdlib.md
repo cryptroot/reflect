@@ -5,12 +5,17 @@ What each standard module contains. Layering and the dependency rules: [architec
 
 ## 1. Principles
 
-- **LIB-06 [Proposed]** Java's names and shapes, with C#'s strengths where the language has them:
-  properties instead of getters (`size`, `length`, `isEmpty`), indexers (`list[0]`, `map[key]`),
-  operators on value types, reified generics instead of primitive specializations.
+- **LIB-06** Names follow Java's conventions: members are lowerCamelCase (constants such as
+  `MAX_VALUE` excepted) and types UpperCamelCase, the type of text is `String` (§2), and type
+  parameters follow the method name (GEN-01).
+  - [Proposed] Java's names and shapes, with C#'s strengths where the language has them:
+    properties instead of getters (`size`, `length`, `isEmpty`), indexers (`list[0]`, `map[key]`),
+    operators on value types, reified generics instead of primitive specializations.
+  *Rationale:* The style `void <K extends Kind> Function(K kind)` with `Value` and `string` is
+  rejected.
 - **LIB-07 [Proposed]** No host libraries: everything is Reflect over the VM's natives and Linux
   system calls (UNS-03, UNS-04). Formatting and parsing are culture-invariant (BOOT-05).
-- **LIB-03 [Decided]** Only trusted stdlib modules declare natives (architecture.md §6).
+- Only trusted stdlib modules declare natives (LIB-03, architecture.md §6).
 
 ## 2. `reflect.core`
 
@@ -27,9 +32,33 @@ Everything the language or the VM depends on (ARC-10), in namespace `reflect.cor
 | runtime | `Class<T>`, `Runtime` (`idle()`, exit, arguments, environment), `Destructible` (DAT-08), `Lockable` and `Lock` (CON-04), `AutoCloseable`, `Math` (written in Reflect, NUM-04) |
 | reflection | namespace `reflect.meta`: `Type`, `Member`, `Field`, `Property`, `Method`, `Constructor`, `Event`, `Parameter`, `AnnotatedElement`, `Phase`, `TypeKind` ([reflection.md](reflection.md) §1) |
 
+- **LIB-10** `String` declares the property `length` (`get_length`, MEM-13), `charAt(int)`,
+  `equals(Object?)`, `compareTo(String)` and the static method `valueOf(Object?)`, with the
+  results of NUM-05; it implements `Comparable<String>` (§3).
+  `Object` declares the virtual `equals(Object?)`, `hashCode()` and `toString()` of MEM-07, whose
+  default `equals(Object?)` is `ceq.ref` (OPR-04, DAT-09). `Array` is the base class of every array
+  type (NUL-07, TYP-02), and its `toString()` is the default of MEM-07, the GEN-12 spelling, such
+  as `reflect.core.Int32[]`.
+- **LIB-11** `Throwable` has the fields `message` (`String?`) and `cause` (`Throwable?`), which
+  only its constructors `new()`, `new(String?)` and `new(String?, Throwable?)` set, and the methods
+  `getMessage()`, `getCause()` and `toString()`. `toString()` gives the qualified name of the
+  run-time type (GEN-12), then `": "` and the message when there is one, as Java's does.
+  `Exception`, `RuntimeException`, `Error` and `ExceptionInInitializerError` declare the same three
+  constructors; every exception that the VM raises (EXC-05) declares `new(String?)`. The
+  hierarchy is that of EXC-01 without Java's intermediate classes, such as `LinkageError` and
+  `VirtualMachineError`, which are rejected.
+- **LIB-12** `Class<T>` is a `public final` class. Its property `name` spells the type as GEN-12
+  does, and its `toString()` gives the name, as .NET's `Type.ToString()` does. Each run-time type
+  has one class object (BC-15).
+  *Rationale:* Without its own `toString()`, a `Class<T>` would print as `reflect.core.Class<...>`
+  (MEM-07).
+- **LIB-13** `Runtime.exit(int)` ends the run at the call, with its argument as the exit code
+  (EXC-07). A run that ends by returning from `main` exits with the result of `int main`, or with 0
+  after `void main` (MOD-09).
+
 ## 3. Generic math
 
-- **LIB-05 [Decided, Q39]** Per-operator interfaces plus aggregates, .NET's design trimmed. Each
+- **LIB-05** Per-operator interfaces plus aggregates, .NET's design trimmed. Each
   interface uses the self-type pattern `T extends X<T>` and static abstract members (SVD-08):
 
   | Interface | Members |
@@ -57,12 +86,13 @@ Everything the language or the VM depends on (ARC-10), in namespace `reflect.cor
 
   The integer primitives implement `Integral<T>`, `float` and `double` implement
   `FloatingPoint<T>`; `char` implements `Equatable`, `Comparable`, `Ordered`, `Incrementable` and
-  `Bounded`; `boolean` implements `Equatable`. Signed types also implement `Negatable`. ex §3.1's
-  `T extends Number & Parsable<T>` becomes `T extends Number<T>` (sketchpad A.6).
+  `Bounded`; `boolean` implements `Equatable`. Signed types also implement `Negatable`.
+  `Comparable<T>` declares `int compareTo(T other)`. ex §3.1 writes `T extends Number<T>`, which
+  includes `Parsable<T>`.
 
 ## 4. Collections
 
-- **LIB-04 [Decided, Q42]** Java's model plus read-only supertypes (C#'s `IReadOnlyList`
+- **LIB-04** Java's model plus read-only supertypes (C#'s `IReadOnlyList`
   pattern), so parameters can accept read-only views while the examples stay unchanged:
 
   ```mermaid
@@ -87,7 +117,7 @@ Everything the language or the VM depends on (ARC-10), in namespace `reflect.cor
   - `map[key]` throws `NoSuchElementException` when the key is absent, since `V` may be non-null;
     `map.get(key)` returns `V?`.
   - Iterators are fail-fast; `Iterator` adds `remove()` only on mutable collections.
-  - [Decided, Q65] The default iterators of the collections and of arrays are structs that
+  - The default iterators of the collections and of arrays are structs that
     implement `Iterator<T>`, like C#'s enumerators. They arrive with structs in v0.4 (BOOT-02);
     until then they are classes. `ArrayList<T>.iterator()` returns `ArrayListIterator<T>`, so an
     enhanced `for` over an `ArrayList<T>` does not box (STM-04). Through `Iterable<T>` or
@@ -128,6 +158,7 @@ Everything the language or the VM depends on (ARC-10), in namespace `reflect.cor
   `readAllLines`, `openRead`, `openWrite`), `InputStream`, `OutputStream`, `Reader`, `Writer`, and
   `IOException` with `FileNotFoundException` and `AccessDeniedException` (ex §7.3), all over system
   calls; error numbers map to exceptions in one place (VM-22).
+- **LIB-14** `reflect.io.IOException` extends `reflect.core.Exception`.
 
 ## 6. Other modules
 

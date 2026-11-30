@@ -1,12 +1,12 @@
 # Reflection and metaprogramming
 
 Reflection at run time and at compile time through one API, plus annotations, generators,
-compile-time evaluation, analyzers, proxies, emit and hot reload (proposal items 2, 7 and 8).
-Conventions: [architecture.md](architecture.md) §0.
+compile-time evaluation, analyzers, proxies, emit and hot reload (design goals 2, 7 and 8,
+[architecture.md](architecture.md) §2). Conventions: [architecture.md](architecture.md) §0.
 
 ## 1. API surface (`reflect.meta`)
 
-- **REFL-02 [Decided, Q30, Q36; details Proposed]** The mirror types live in namespace
+- **REFL-02 [Details proposed]** The mirror types live in namespace
   `reflect.meta` inside module `reflect.core` (LIB-02), next to `Class<T>`. Collections of mirrors
   are `ReadOnlyList<T>` (stdlib.md §4). Abridged:
 
@@ -86,39 +86,46 @@ Conventions: [architecture.md](architecture.md) §0.
   }
   ```
 
-- **REFL-13 [Proposed]** `Class<T>` (namespace `reflect.core`) implements `Type` and adds:
-  `module`, `namespace`, `superclass`, `interfaces`, `genericDefinition`,
-  `instantiate(Class<?>... arguments)`, the lists `fields`, `properties`, `methods`,
-  `constructors`, `events`, lookups `getField(name)`, `getProperty(name)`, `getEvent(name)`,
-  `getMethod(name, Class<?>... parameterTypes)`, `getConstructor(Class<?>... parameterTypes)`,
-  `isInstance`, `cast`, and `create(...)` for virtual constructors (SVD-06). Lookups return `null`
-  when nothing matches (hence the `!` in ex §10). A name-only `getMethod(name)` throws
-  `AmbiguousMatchException` (unchecked) when the name is overloaded (Q36), so ex §10.2 needs
-  `getMethod("add", Cube.class)`. Synthesized members (backing fields, lambda classes, `A$Impl`,
-  bridges of MEM-02) are listed only on request.
+- **REFL-13** A method is looked up with `getMethod(name, Class<?>... parameterTypes)`. A
+  name-only `getMethod(name)` throws when the name is overloaded, so ex §10.2 needs
+  `getMethod("add", Cube.class)`.
+  - [Proposed] `Class<T>` (namespace `reflect.core`) implements `Type` and adds:
+    `module`, `namespace`, `superclass`, `interfaces`, `genericDefinition`,
+    `instantiate(Class<?>... arguments)`, the lists `fields`, `properties`, `methods`,
+    `constructors`, `events`, lookups `getField(name)`, `getProperty(name)`, `getEvent(name)`,
+    `getMethod(name, Class<?>... parameterTypes)`, `getConstructor(Class<?>... parameterTypes)`,
+    `isInstance`, `cast`, and `create(...)` for virtual constructors (SVD-06). Lookups return
+    `null` when nothing matches (hence the `!` in ex §10). The exception of a name-only
+    `getMethod(name)` is `AmbiguousMatchException` (unchecked). Synthesized members (backing
+    fields, lambda classes, `A$Impl`, bridges of MEM-02) are listed only on request.
+- **REFL-14** The class object of a generic definition (`genericDefinition`, ex §3.4) comes with
+  reflection in v0.5. Until then no instruction loads it (BC-15).
 
 ## 2. Phases, implementations and access
 
-- **REFL-01 [Decided]** The API has two implementations (Bracha and Ungar's mirrors): compiler
+- **REFL-01** The API has two implementations (Bracha and Ungar's mirrors): compiler
   symbols inside `rflc` (CMP-01) and VM metadata in a running program (ex §6.7). `phase` tells them
   apart. Operations that need a running program (`get`, `set`, `invoke`, `create`, `add`,
   `remove`) throw `PhaseException` at compile time.
-- **REFL-03 [Decided, details Proposed]** Access (ex §10.3): lookups find every member, private
+- **REFL-03 [Details proposed, except the `Field.set` clauses for finals and boxes]** Access
+  (ex §10.3): lookups find every member, private
   ones included; access is checked at use against the caller's module. Public members of exported
   namespaces are always accessible, everything in a namespace opened to the caller too; the rest
   throws `IllegalAccessException`. There is no `setAccessible`-style override. `Field.set` on a
   final field throws `IllegalAccessException` even where the namespace is open (BC-23), and on a
   box without identity it throws `IllegalArgumentException`, since such boxes are immutable
   (DAT-09).
+  *Rationale:* A final that reflection could write would stop the JIT and AOT from folding
+  finals (BC-23).
 - **REFL-09 [Proposed]** Caller-sensitive operations find the caller's module from its frame
   (Java's `@CallerSensitive`); the JIT records the caller when it inlines them.
-- **REFL-04 [Decided]** Static virtual members (ex §10.1): `Property.get(null)` and
+- **REFL-04** Static virtual members (ex §10.1): `Property.get(null)` and
   `Method.invoke(null, ...)` on statics use `reflectedClass` as `R`; `implementationFor(C)` returns
   the override used when `R` is `C`.
 
 ## 3. Generators and templates
 
-- **META-04 [Decided, details Proposed]** Generators (ex §6.2, §6.3):
+- **META-04 [Details proposed]** Generators (ex §6.2, §6.3):
   - a generator implements `ClassGenerator<A>`, lives in a module compiled earlier and is bound to
     `A` by `@GeneratedBy`; `rflc` loads it into a child layer of the VM it runs on and never runs
     it in its own module;
@@ -156,7 +163,7 @@ Conventions: [architecture.md](architecture.md) §0.
   }
   ```
 
-- **META-05 [Decided]** Templates: `quote member { }`, `quote expr { }` and `quote stmt { }` build
+- **META-05** Templates: `quote member { }`, `quote expr { }` and `quote stmt { }` build
   `Template<Member>`, `Template<Expr>` and `Template<Stmt>`. A splice `${e}` inserts according to
   the static type of `e`:
 
@@ -169,7 +176,8 @@ Conventions: [architecture.md](architecture.md) §0.
   | `String`, primitives, enum constants | a literal |
 
   Any other type is an error in the generator's source.
-- **META-06 [Decided, Q25]** Hygiene: a name that resolves at the quote's site to a type,
+  *Note:* Quasi-quotes are the templating of design goal 2.
+- **META-06** Hygiene: a name that resolves at the quote's site to a type,
   namespace or static member binds there and is emitted fully qualified; every other name
   resolves in the target; `ctx.freshName` makes collision-free locals. Generated code never
   depends on the target's imports.
@@ -180,15 +188,15 @@ Conventions: [architecture.md](architecture.md) §0.
 
 ## 4. Annotations
 
-- **META-01 [Decided, details Proposed]** Annotation types use Java's `@interface` (ex §6.1).
+- **META-01 [Details proposed]** Annotation types use Java's `@interface` (ex §6.1).
   Elements are methods with optional `default`s; element types are primitives, `String`,
   `Class<?>`, enums, annotations and arrays of those. Retention is `SOURCE`, `CLASS` or `RUNTIME`
   (the default; BC-13). Targets are Java's plus `PROPERTY` and `EVENT`; no type-use annotations in
   v1. Arguments are constant expressions, `const` members included (§5). `@Repeatable` and
   `@Inherited` behave as in Java.
-- **META-02 [Decided]** `hasAnnotation<A>()` reads metadata only; `getAnnotation<A>()` returns an
+- **META-02** `hasAnnotation<A>()` reads metadata only; `getAnnotation<A>()` returns an
   instance or `null`.
-- **META-03 [Decided, Q10]** Instances come from a generated class, not a proxy. For each
+- **META-03** Instances come from a generated class, not a proxy. For each
   annotation type `A`, `rflc` emits a hidden final class `A$Impl` in `A`'s module: one final field
   per element, a constructor taking every element, `annotationType()`, and `equals`, `hashCode` and
   `toString` following Java's `Annotation` contract. `getAnnotation<A>()` decodes the value blob,
@@ -196,6 +204,14 @@ Conventions: [architecture.md](architecture.md) §0.
   element returns a copy on every read. It is ordinary verified code, so readers need no `unsafe;`
   and element reads are field reads. Inside `rflc` the same class is built from symbol values,
   because `A`'s module is always compiled before its users.
+- **META-13** `@Observable` (module `reflect.observable`) is a library generator, not a language
+  feature (MEM-17). For each annotated field or property `x` of a partial class,
+  `ObservableGenerator` makes `x` a property and adds the event `xChanged`, of type
+  `Consumer<PropertyChange<T>>`. It also makes the class implement `PropertyChangeSource`, whose
+  event `propertyChanged`, of type `Consumer<PropertyChange<?>>`, the property raises as well
+  (ex §5.3, §5.4).
+  *Rationale:* The generated events meet design goal 8; the listener API
+  `value.onValueChanged().addListener(...)` is rejected.
 - **META-11 [Proposed]** `@Observable(classWide = false)` means the property raises only its own
   `xChanged` event, not `propertyChanged`; `ObservableGenerator` reads it.
 - **META-12 [Proposed]** Annotations the toolchain knows:
@@ -218,7 +234,7 @@ Conventions: [architecture.md](architecture.md) §0.
 
 ## 5. Compile-time evaluation
 
-- **META-07 [Decided, Q27]** `const` (ex §6.5):
+- **META-07** `const` (ex §6.5):
   - `const` methods call only `const` methods; `const` fields are static and evaluated by `rflc`;
     `nameof` and `sizeof` are constants; recursion limits, cycles and non-constant types are
     errors; `static final` stays a run-time constant;
@@ -236,7 +252,7 @@ Conventions: [architecture.md](architecture.md) §0.
 
 ## 6. Analyzers
 
-- **META-08 [Decided, details Proposed]** Analyzers (ex §6.4) implement `Analyzer<T>` for `Field`,
+- **META-08 [Details proposed]** Analyzers (ex §6.4) implement `Analyzer<T>` for `Field`,
   `Method` and other members, report through `DiagnosticSink`, and read a read-only view of bound
   bodies (`m.body.calls`). They are registered with `provides reflect.meta.compile.Analyzer with
   ...` and enabled by `requires static` on their module. Codes from `RFL1000` up (CMP-02);
@@ -247,11 +263,11 @@ Conventions: [architecture.md](architecture.md) §0.
 
 ## 7. Proxies, emit and reflective calls
 
-- **REFL-05 [Decided]** Proxies (ex §10.4), module `reflect.meta.dynamic`: `Proxy.create<I>(handler)`
+- **REFL-05** Proxies (ex §10.4), module `reflect.meta.dynamic`: `Proxy.create<I>(handler)`
   builds a class implementing `I` in a child layer; the handler is declared `throws Throwable`, and
   an undeclared checked exception reaches the caller as `UndeclaredThrowableException`. A module
   using proxies needs `unsafe;` until the verifier ships in v0.7 (UNS-02).
-- **REFL-06 [Decided]** Emit (ex §10.5), module `reflect.meta.dynamic`: `ModuleBuilder` drives the
+- **REFL-06** Emit (ex §10.5), module `reflect.meta.dynamic`: `ModuleBuilder` drives the
   `reflect.bytecode` writer, and `load()` puts the module in a new child layer (MOD-10). Before
   v0.7 it needs `unsafe;`; afterwards emitted code is verified like any other.
 - **REFL-08 [Proposed]** Reflective calls: the interpreter copies the argument array into typed
@@ -262,21 +278,24 @@ Conventions: [architecture.md](architecture.md) §0.
 
 ## 8. Hot reload
 
-- **REFL-07 [Decided, details Proposed]** `rflc delta --base old.rflc module` writes a delta, a
-  module file flagged `delta` that names its base by content hash, which leaves DEBUG out, so a
-  delta also applies to a stripped base (BC-22). `HotReload.apply` (ex §10.6) accepts additions
-  only in v0: new types, methods and fields (side storage for existing objects), and replaced
-  method bodies; running frames finish the old body. Removing members or changing a signature, a
-  base class or a layout is rejected. A delta never re-runs an initializer and never writes a
-  final field of an existing object or class (BC-23). [Decided, Q64] Hot reload does not
-  guarantee null safety in v0: an added field starts at zero in objects created before the delta,
-  so an added non-null reference field reads `null` there. Dereferences still check null, so
-  memory safety holds. [Proposed] `rflc delta` warns about each such field. The VM's side of it:
-  vm.md §11.
+- **REFL-07 [Details proposed, except the base named by content hash, final fields and the null-safety limit of v0]** `rflc delta --base old.rflc
+  module` writes a delta, a module file flagged `delta`
+  that names its base by content hash, which leaves DEBUG out, so a delta also applies to a
+  stripped base (BC-22). `HotReload.apply` (ex §10.6) accepts additions only in v0: new types,
+  methods and fields (side storage for existing objects), and replaced method bodies; running
+  frames finish the old body. Removing members or changing a signature, a base class or a layout
+  is rejected. A delta never re-runs an initializer and never writes a final field of an
+  existing object or class (BC-23). Hot reload does not guarantee null safety in v0: an added
+  field starts at zero in objects created before the delta, so an added non-null reference field
+  reads `null` there. Dereferences still check null, so memory safety holds. The VM's side of
+  it: vm.md §11.
+  *Rationale:* The missing null safety is a limit of v0; headroom.md §8 lists a way out, initial
+  values carried in the delta.
+  - [Proposed] `rflc delta` warns about each such field.
 
 ## 9. Determinism and sandboxing
 
-- **META-09 [Decided, details Proposed]** Under `--deterministic`, generator file access is
+- **META-09 [Details proposed]** Under `--deterministic`, generator file access is
   confined to declared inputs, which the depfile records (ex §12.2); clocks, randomness, the
   environment and the network throw `DeterminismViolation`; run-time-only reflection throws
   `PhaseException`. All compile-time code has instruction and memory budgets.
