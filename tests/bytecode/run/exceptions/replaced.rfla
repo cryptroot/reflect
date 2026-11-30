@@ -8,8 +8,8 @@
 .requires reflect.core
 .requires reflect.io
 
-// An exception in a handler replaces the exception or the leave that the handler runs for (BC-18, Q115): the leave does
-// not reach its target, and the first exception is lost. An exception that a try in the finally handler catches
+// An exception in a handler replaces the exception or the leave that the handler runs for (BC-18, VM-06): the leave
+// does not reach its target, and the first exception is lost. An exception that a try in the finally handler catches
 // replaces nothing, and endfinally resumes the search for the first one.
 .class public replaced.Failure extends reflect.core.RuntimeException {
     .method public void new(reflect.core.String? message) {

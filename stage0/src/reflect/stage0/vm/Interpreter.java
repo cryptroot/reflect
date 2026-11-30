@@ -25,8 +25,8 @@ import reflect.stage0.lib.Nullable;
  * a reference.
  */
 final class Interpreter {
-    // The canonical NaN of each format (NUM-04, MA-01, Q92): the positive quiet NaN with payload 0. Java's
-    // arithmetic gives other NaNs, such as 0xFFF8000000000000 for 0.0 / 0.0 on x86-64 (sketchpad D.6).
+    // The canonical NaN of each format (NUM-04, MA-01): the positive quiet NaN with payload 0. Java's
+    // arithmetic gives other NaNs, such as 0xFFF8000000000000 for 0.0 / 0.0 on x86-64 (VM-39).
     private static final float NAN32 = Float.intBitsToFloat(0x7FC00000);
     private static final double NAN64 = Double.longBitsToDouble(0x7FF8000000000000L);
 
@@ -35,11 +35,11 @@ final class Interpreter {
 
     /**
      * Runs a method on its arguments, this first unless it is static; the result, or null for void. Each run, of a native
-     * too, is a frame of VM0, and a call that would make more than the stack holds throws StackOverflowError (Q118).
-     * VM0 raises the exception of a fault of a native in the native's frame, which its trace shows (Q117).
+     * too, is a frame of VM0, and a call that would make more than the stack holds throws StackOverflowError (VM-20).
+     * VM0 raises the exception of a fault of a native in the native's frame, which its trace shows (VM-21).
      */
     static @Nullable Object invoke(Vm vm, RuntimeMethod method, Object[] arguments) {
-        // The receiver class R of the frame is the type of the method, which the call names (VM-20, Q105).
+        // The receiver class R of the frame is the type of the method, which the call names (VM-20).
         Frame frame = vm.enter(method, method.type());
         try {
             Natives.Native code = method.nativeCode();
@@ -53,7 +53,7 @@ final class Interpreter {
             Instruction[] instructions = method.code();
             if (instructions == null) {
                 if (method.isAbstract()) {
-                    // An AbstractMemberError (Q101).
+                    // An AbstractMemberError (VM-31).
                     throw new Fault(Fault.ABSTRACT_MEMBER_ERROR, "a call reaches the abstract method "
                             + method.signature());
                 }
@@ -69,14 +69,15 @@ final class Interpreter {
      * The method that a call of the target runs on the receiver (VM-04, BC-06): for a method of a class,
      * the method in the target's slot of the receiver's run-time type, and for a method of an interface,
      * the implementation that the interface table of that type gives; the target itself when it has no
-     * slot. An abstract method there is an AbstractMemberError (Q101).
+     * slot. An abstract method there is an AbstractMemberError (VM-31).
      */
     static RuntimeMethod dispatch(Vm vm, RuntimeMethod target, Object receiver) {
         if (!target.hasSlot()) {
             return target;
         }
-        // A call on a box runs the method of reflect.core.Object that it names, and an interface call stops VM0 (Q108).
-        // The own methods of a value type, such as compareTo of Int32, run only through call.constrained (Q126).
+        // A call on a box runs the method of reflect.core.Object that it names, and an interface call stops VM0
+        // (VM-33). The own methods of a value type, such as compareTo of Int32, run only through call.constrained
+        // (BC-16).
         if (receiver instanceof Box box) {
             if (target.type().isInterface()) {
                 throw new Stop("VM0 does not run interface calls on boxes yet, such as " + target.signature() + " on a "
@@ -100,10 +101,10 @@ final class Interpreter {
         Object[] stack = new Object[method.maxStack()];
         // The object that a constructor runs on, which starg cannot change (BC-23).
         @Nullable Object self = arguments.length > 0 ? arguments[0] : null;
-        // The handlers that run, the innermost first (Q116), from the start of the first one.
+        // The handlers that run, the innermost first (VM-06), from the start of the first one.
         @Nullable ArrayDeque<Running> running = null;
         // Where the search for an exception starts: at the first region, for the instruction at pc; or, when endfinally
-        // resumes it, at the region after its finally, for the instruction where the exception occurred (Q115).
+        // resumes it, at the region after its finally, for the instruction where the exception occurred (VM-06).
         int from = 0;
         int at = -1;
         int sp = 0;
@@ -116,7 +117,7 @@ final class Interpreter {
                 Instruction instruction = code[pc];
                 frame.at(pc);
                 vm.count(instruction.opcode());
-                // A pointer to an argument or a local is no value of a fixed-count instruction that pops it (Q126).
+                // A pointer to an argument or a local is no value of a fixed-count instruction that pops it (BC-16).
                 for (int i = 1; i <= Opcode.pops(instruction.opcode()) && i <= sp; i++) {
                     noPointer(stack[sp - i], method, pc, instruction);
                 }
@@ -135,7 +136,7 @@ final class Interpreter {
                         stack[sp++] = links[pc];
                     }
                     // ldtype pushes the class object of the type that it names, linked at its first execution (VM-16),
-                    // which initializes no class (BC-15, Q123).
+                    // which initializes no class (BC-15, VM-34).
                     case Opcode.LDTYPE -> {
                         if (links[pc] == null) {
                             links[pc] = vm.classObject(vm.closed(method.type().module(),
@@ -143,7 +144,7 @@ final class Interpreter {
                         }
                         stack[sp++] = links[pc];
                     }
-                    // ldconst reads the Constant row of a const field, which is no active use of its class (Q98).
+                    // ldconst reads the Constant row of a const field, which is no active use of its class (VM-07).
                     case Opcode.LDCONST -> {
                         if (links[pc] == null) {
                             links[pc] = constant(vm, method, frame.context(), instruction);
@@ -159,7 +160,8 @@ final class Interpreter {
                     case Opcode.STARG -> arguments[((Instruction.Index) instruction).index()] = stack[--sp];
                     case Opcode.LDLOC -> stack[sp++] = locals[((Instruction.Index) instruction).index()];
                     case Opcode.STLOC -> locals[((Instruction.Index) instruction).index()] = stack[--sp];
-                    // ldarga and ldloca make a pointer to a slot of the frame, which call.constrained takes (Q68, Q126).
+                    // ldarga and ldloca make a pointer to a slot of the frame, which call.constrained takes (BC-04,
+                    // BC-16).
                     case Opcode.LDARGA -> stack[sp++] = new Pointer(arguments, ((Instruction.Index) instruction).index());
                     case Opcode.LDLOCA -> stack[sp++] = new Pointer(locals, ((Instruction.Index) instruction).index());
                     case Opcode.ADD_I32 -> {
@@ -243,7 +245,7 @@ final class Interpreter {
                         stack[sp - 1] = i64(stack[sp - 1]) ^ b;
                     }
                     case Opcode.NOT_I64 -> stack[sp - 1] = ~i64(stack[sp - 1]);
-                    // The count of a 64-bit shift is an i32 (BC-04, Q91), which Java masks to its low 6 bits.
+                    // The count of a 64-bit shift is an i32 (BC-04), which Java masks to its low 6 bits.
                     case Opcode.SHL_I64 -> {
                         int b = i32(stack[--sp]);
                         stack[sp - 1] = i64(stack[sp - 1]) << b;
@@ -258,7 +260,7 @@ final class Interpreter {
                     }
                     // Java's float and double arithmetic is IEEE 754 with round to nearest (NUM-04), and its
                     // remainder truncates the quotient, as BC-04 asks. A NaN result is the canonical NaN
-                    // (MA-01, Q92), and neg changes only the sign bit.
+                    // (MA-01, NUM-04), and neg changes only the sign bit.
                     case Opcode.ADD_F32 -> {
                         float b = f32(stack[--sp]);
                         stack[sp - 1] = canonical(f32(stack[sp - 1]) + b);
@@ -385,14 +387,14 @@ final class Interpreter {
                         double b = f64(stack[--sp]);
                         stack[sp - 1] = f64(stack[sp - 1]) >= b ? 1 : 0;
                     }
-                    // ceq.ref compares identity (OPR-04), and two boxes by class and contents (DAT-09, Q107).
+                    // ceq.ref compares identity (OPR-04), and two boxes by class and contents (DAT-09, VM-33).
                     case Opcode.CEQ_REF -> {
                         Object b = reference(stack[--sp], method, pc);
                         stack[sp - 1] = same(reference(stack[sp - 1], method, pc), b) ? 1 : 0;
                     }
                     // Java's casts give the conversions of BC-04: integers wrap, an integer becomes the nearest
                     // float, and a float becomes an integer by truncation, saturated, with NaN as 0 (NUM-03).
-                    // Between f32 and f64, a NaN becomes the canonical NaN (MA-01, Q92).
+                    // Between f32 and f64, a NaN becomes the canonical NaN (MA-01, NUM-04).
                     case Opcode.CONV_I32_I8 -> stack[sp - 1] = (int) (byte) i32(stack[sp - 1]);
                     case Opcode.CONV_I32_I16 -> stack[sp - 1] = (int) (short) i32(stack[sp - 1]);
                     case Opcode.CONV_I32_U16 -> stack[sp - 1] = (int) (char) i32(stack[sp - 1]);
@@ -460,7 +462,8 @@ final class Interpreter {
                             // A static call is an active use of its class (VM-07).
                             callee.type().initialize(vm);
                         } else {
-                            // A call of an instance method checks its receiver, as the JVM's invokespecial does (Q100).
+                            // A call of an instance method checks its receiver, as the JVM's invokespecial does
+                            // (BC-14).
                             receiver(vm, values[0], callee.type(), "call " + callee.signature(), method, pc);
                             onSelf(callee, values[0], self, instruction);
                         }
@@ -491,7 +494,8 @@ final class Interpreter {
                         }
                     }
                     // call.constrained calls a member of T on the value that its receiver points to, without a box (BC-16,
-                    // Q126): as callvirt on a reference, by the own method of a value type, or else as callvirt on a box.
+                    // BC-16): as callvirt on a reference, by the own method of a value type, or else as callvirt on a
+                    // box.
                     case Opcode.CALL_CONSTRAINED -> {
                         if (links[pc] == null) {
                             links[pc] = constrained(vm, method, frame.context(), pc, instruction);
@@ -530,7 +534,7 @@ final class Interpreter {
                     }
                     // newobj initializes the constructor's class (VM-07), makes an object of it with every field at
                     // zero, and runs the constructor on it, after the parameters (BC-04). An object of a Throwable records
-                    // the frames from this one outward (EXC-06, Q117).
+                    // the frames from this one outward (EXC-06, VM-21).
                     case Opcode.NEWOBJ -> {
                         if (links[pc] == null) {
                             links[pc] = constructor(vm, method, frame.context(), pc,
@@ -594,7 +598,7 @@ final class Interpreter {
                         cast(vm, reference(stack[sp - 1], method, pc), tested);
                     }
                     // getclass pushes the class object of the run-time type of an object, that of its value type for a box,
-                    // and throws NullPointerException for null (BC-14, BC-15, Q123).
+                    // and throws NullPointerException for null (BC-14, BC-15, VM-34).
                     case Opcode.GETCLASS -> {
                         Object value = reference(stack[sp - 1], method, pc);
                         if (value == null) {
@@ -603,11 +607,11 @@ final class Interpreter {
                         stack[sp - 1] = vm.classObject(vm.typeOf(value), "getclass");
                     }
                     // box makes a box of the value type that it names, which keeps the value as a field of the type does
-                    // (Q107).
+                    // (VM-33).
                     case Opcode.BOX -> stack[sp - 1] = box(vm, method, frame.context(), pc, instruction, stack[sp - 1]);
                     case Opcode.UNBOX -> stack[sp - 1] = unbox(vm, method, frame.context(), pc, instruction,
                             reference(stack[sp - 1], method, pc));
-                    // newarr makes an array of the element type that it names, each element at its zero value (Q106).
+                    // newarr makes an array of the element type that it names, each element at its zero value (VM-32).
                     // It links that type first, as the JVM's anewarray resolves its class, then a negative length
                     // throws NegativeArraySizeException (BC-14).
                     case Opcode.NEWARR -> {
@@ -623,7 +627,7 @@ final class Interpreter {
                         stack[sp - 1] = ((RuntimeType) links[pc]).allocate(length);
                     }
                     case Opcode.LDLEN -> stack[sp - 1] = array(vm, stack[sp - 1], instruction, method, pc).length();
-                    // An element instruction names the storage kind of the elements (BC-04, Q106), and a load widens a
+                    // An element instruction names the storage kind of the elements (BC-04, VM-32), and a load widens a
                     // small element by its suffix.
                     case Opcode.LDELEM_I8, Opcode.LDELEM_U8 -> {
                         int index = i32(stack[--sp]);
@@ -655,7 +659,7 @@ final class Interpreter {
                         int index = i32(stack[--sp]);
                         stack[sp - 1] = elements(vm, stack[sp - 1], Object[].class, index, instruction, method, pc)[index];
                     }
-                    // A store keeps the low 8 or 16 bits of an i32 in a small element, as a field does (Q104).
+                    // A store keeps the low 8 or 16 bits of an i32 in a small element, as a field does (BC-04).
                     case Opcode.STELEM_I8 -> {
                         int value = i32(stack[--sp]);
                         int index = i32(stack[--sp]);
@@ -692,8 +696,9 @@ final class Interpreter {
                         int index = i32(stack[--sp]);
                         elements(vm, stack[--sp], Object[].class, index, instruction, method, pc)[index] = value;
                     }
-                    // An element instruction with a token names the element type, which may be a type parameter (Q124). Its
-                    // storage kind gives the Java array and the widening or narrowing of the element (Q104, Q106).
+                    // An element instruction with a token names the element type, which may be a type parameter
+                    // (BC-04). Its storage kind gives the Java array and the widening or narrowing of the element
+                    // (BC-04, VM-32).
                     case Opcode.LDELEM -> {
                         RuntimeType.Closed element = element(vm, method, frame.context(), pc, instruction);
                         int index = i32(stack[--sp]);
@@ -707,7 +712,7 @@ final class Interpreter {
                         Object array = elements(vm, stack[--sp], element.kind(), index, instruction, method, pc);
                         java.lang.reflect.Array.set(array, index, store(element.storage(), value));
                     }
-                    // ret stands outside every try and handler (Q116).
+                    // ret stands outside every try and handler (BC-18).
                     case Opcode.RET -> {
                         for (Region region : method.regions()) {
                             if (holds(region.tryStart(), region.tryEnd(), pc)
@@ -725,7 +730,7 @@ final class Interpreter {
                     // leave empties the stack, ends each catch handler that holds it but not its target, runs innermost
                     // first the finally handler of each region whose try holds it but not its target, and then goes to
                     // the target. A leave out of a running finally handler is code that a verifier would reject (BC-04,
-                    // Q116).
+                    // VM-06).
                     case Opcode.LEAVE -> {
                         int target = target(instruction);
                         while (running != null && !running.isEmpty() && running.peek().holds(pc)
@@ -749,7 +754,7 @@ final class Interpreter {
                         continue;
                     }
                     // endfinally empties the stack and resumes the leave or the exception that started its finally
-                    // handler (BC-04, Q116): it runs the next finally handler of the leave or goes to its target, or
+                    // handler (BC-04, VM-06): it runs the next finally handler of the leave or goes to its target, or
                     // resumes the search at the next region.
                     case Opcode.ENDFINALLY -> {
                         Running handler = innermost(running, pc);
@@ -778,8 +783,8 @@ final class Interpreter {
                         }
                         continue;
                     }
-                    // throw throws the Throwable on the stack, and NullPointerException for null (BC-04, BC-14, Q116). A
-                    // value that is no Throwable is code that a verifier would reject (BC-07).
+                    // throw throws the Throwable on the stack, and NullPointerException for null (BC-04, BC-14, VM-06).
+                    // A value that is no Throwable is code that a verifier would reject (BC-07).
                     case Opcode.THROW -> {
                         Object value = reference(stack[--sp], method, pc);
                         if (value == null) {
@@ -791,7 +796,7 @@ final class Interpreter {
                         }
                         throw new Thrown(exception);
                     }
-                    // rethrow throws again the exception of the innermost catch handler that holds it (BC-04, Q116).
+                    // rethrow throws again the exception of the innermost catch handler that holds it (BC-04, VM-06).
                     case Opcode.RETHROW -> {
                         Running handler = innermost(running, pc);
                         if (handler == null || handler.region().kind() != Flags.REGION_CATCH) {
@@ -804,10 +809,10 @@ final class Interpreter {
                 }
                 pc++;
             } catch (Thrown | Fault | OutOfMemoryError problem) {
-                // The search (BC-18, Q115): the first region whose try holds the instruction where the exception
+                // The search (BC-18, VM-06): the first region whose try holds the instruction where the exception
                 // occurs, and that is a finally or a catch of a supertype of the exception's run-time type. Without
                 // one, the exception leaves the frame, and the caller searches from its call. VM0 raises a fault or an
-                // OutOfMemoryError of the JVM as an exception of its own at the instruction (Q112, Q118).
+                // OutOfMemoryError of the JVM as an exception of its own at the instruction (VM-31, VM-20).
                 int origin = at < 0 ? pc : at;
                 Found found = search(vm, method, frame.context(), exception(vm, problem, code[pc]), origin, from);
                 from = 0;
@@ -823,7 +828,7 @@ final class Interpreter {
                             + " exception of a catch handler");
                 }
                 // A catch handler starts with the exception alone on the stack, and a finally handler with an empty
-                // stack (Q115).
+                // stack (VM-06).
                 running = start(running, new Running(region, found.index(), exception, origin, -1));
                 Arrays.fill(stack, null);
                 sp = 0;
@@ -840,7 +845,7 @@ final class Interpreter {
     }
 
     // The exception of what an instruction throws: the Throwable of Reflect that it carries, or the exception that VM0
-    // raises for a fault (Q112) or for an OutOfMemoryError of the JVM (Q118).
+    // raises for a fault (VM-31) or for an OutOfMemoryError of the JVM (VM-20).
     private static Instance exception(Vm vm, Throwable problem, Instruction instruction) {
         return switch (problem) {
             case Thrown thrown -> thrown.exception();
@@ -851,7 +856,7 @@ final class Interpreter {
 
     // The first region of the method from the index from, in the order of BC-18, whose try holds the instruction at pc
     // and that is a finally or a catch of a supertype of the run-time type of the exception, with the exception that
-    // reaches it; or the index -1, with the exception that leaves the frame (Q115). The type of a catch links when an
+    // reaches it; or the index -1, with the exception that leaves the frame (VM-06). The type of a catch links when an
     // exception first reaches its region (VM-16): a failure is a TypeLoadError that replaces the exception, and the
     // search goes on at the next region.
     private static Found search(Vm vm, RuntimeMethod method, Context context, Instance exception, int pc, int from) {
@@ -874,7 +879,7 @@ final class Interpreter {
     }
 
     // The index of the first finally region of the method from the index from, in the order of BC-18, whose try holds the
-    // leave at pc but not its target, or -1: the next finally handler that the leave runs (Q116).
+    // leave at pc but not its target, or -1: the next finally handler that the leave runs (VM-06).
     private static int passed(RuntimeMethod method, int pc, int target, int from) {
         Region[] regions = method.regions();
         for (int i = from; i < regions.length; i++) {
@@ -893,7 +898,7 @@ final class Interpreter {
     }
 
     // Starts a handler: the running handlers that do not hold its start end, since control leaves them, and an
-    // exception in a handler replaces what the handler runs for (Q115).
+    // exception in a handler replaces what the handler runs for (VM-06).
     private static ArrayDeque<Running> start(@Nullable ArrayDeque<Running> running, Running handler) {
         ArrayDeque<Running> handlers = running == null ? new ArrayDeque<>() : running;
         while (!handlers.isEmpty() && !handlers.peek().holds(handler.region().handlerStart().index())) {
@@ -951,7 +956,7 @@ final class Interpreter {
     }
 
     // A reference of the stack: null, an object or a string. A number there is code that a verifier would
-    // reject (BC-07), which VM0 meets only when it runs it (Q101).
+    // reject (BC-07), which VM0 meets only when it runs it (VM-29).
     private static @Nullable Object reference(@Nullable Object value, RuntimeMethod method, int pc) {
         if (value instanceof Number) {
             throw new Stop(where(method, pc) + ": the code is invalid: a number stands where a reference does");
@@ -960,11 +965,12 @@ final class Interpreter {
     }
 
     // The type that instanceof or castclass names, linked at its first execution (VM-16): a class, an interface, an
-    // instantiation (GEN-02) or an array type, or its nullable form, which a TypeSpec holds (NUL-01, Q99, Q106), and for
-    // instanceof a value type of a box, a primitive, whose boxes have its struct as their run-time type, or an enum
-    // (Q108). castclass of a value type is a link error, since unbox is the cast to a value type (TYP-03, Q101); type
-    // tests of structs and of the other types of TypeSpec rows wait for their stages. An instantiation with a wildcard
-    // among its type arguments is a pattern that each run-time type is tested against (GEN-04, Q125).
+    // instantiation (GEN-02) or an array type, or its nullable form, which a TypeSpec holds (NUL-01, bytecode.md §3.1,
+    // VM-32), and for instanceof a value type of a box, a primitive, whose boxes have its struct as their run-time
+    // type, or an enum (VM-33). castclass of a value type is a link error, since unbox is the cast to a value type
+    // (TYP-03, VM-16); type tests of structs and of the other types of TypeSpec rows wait for their stages. An
+    // instantiation with a wildcard among its type arguments is a pattern that each run-time type is tested against
+    // (GEN-04, VM-36).
     private static Tested tested(Vm vm, RuntimeMethod method, Context context, int pc, Instruction instruction) {
         Object[] links = method.links();
         if (links[pc] == null) {
@@ -976,7 +982,7 @@ final class Interpreter {
             RuntimeType type = null;
             RuntimeType.Pattern pattern = null;
             if (parameter(spec) != null) {
-                // A type parameter, or its nullable form, names the type argument of the context (Q124). The nullable
+                // A type parameter, or its nullable form, names the type argument of the context (BC-04). The nullable
                 // form of a value type stops in closed.
                 RuntimeType.Closed closed = vm.closed(module, spec, context);
                 type = boxType(vm, closed, mnemonic + " " + Spelling.name(spec));
@@ -1000,7 +1006,7 @@ final class Interpreter {
             boolean valueType = pattern == null ? type.isValueType() : pattern.valueType();
             if (valueType && instruction.opcode() == Opcode.CASTCLASS) {
                 throw new Fault(Fault.TYPE_LOAD_ERROR, "castclass names " + name + ", which is a value type, to"
-                        + " which unbox casts (TYP-03, Q108)");
+                        + " which unbox casts (TYP-03, VM-33)");
             }
             if (valueType && (pattern != null || type.backing() == 0 && Vm.primitive(type) == 0)) {
                 throw new Stop(where(method, pc) + ": VM0 does not run type tests of structs yet, such as " + name);
@@ -1012,9 +1018,9 @@ final class Interpreter {
 
     // Whether a value that is not null is an instance of the type: its run-time type is the type or a subtype
     // of it (TYP-02). A box is an instance of its value type, of the interfaces that the value type implements and
-    // of reflect.core.Object, though no value type is a subtype of it (Q108).
+    // of reflect.core.Object, though no value type is a subtype of it (VM-33).
     // A pattern of a generic type with wildcards admits a run-time type that has an instantiation of it, whose type
-    // arguments admit the wildcards (TYP-02, Q125).
+    // arguments admit the wildcards (TYP-02, VM-36).
     private static boolean instance(Vm vm, Object value, Tested tested) {
         RuntimeType runtime = vm.typeOf(value);
         if (tested.pattern() != null) {
@@ -1034,26 +1040,26 @@ final class Interpreter {
         }
     }
 
-    // The run-time type of the boxes of a closed type (Q107, Q124): the struct of a primitive (TYP-03), or the type of an
-    // enum. user names the instruction in a message.
+    // The run-time type of the boxes of a closed type (VM-33, BC-04): the struct of a primitive (TYP-03), or the type
+    // of an enum. user names the instruction in a message.
     private static RuntimeType boxType(Vm vm, RuntimeType.Closed closed, String user) {
         return closed.type() != null ? closed.type() : vm.struct(closed.storage(), user);
     }
 
-    // The type parameter that a box or unbox token names (Q124), or null for a token of another kind.
+    // The type parameter that a box or unbox token names (BC-04), or null for a token of another kind.
     private static @Nullable TypeSig parameter(Instruction instruction) {
         TypeHandle handle = ((Instruction.Type) instruction).type();
         return handle instanceof TypeSpec spec ? parameter(spec.type()) : null;
     }
 
-    // The type parameter, or its nullable form (BC-03, Q124), that a type names, or null for any other type.
+    // The type parameter, or its nullable form (BC-03, BC-04), that a type names, or null for any other type.
     private static @Nullable TypeSig parameter(@Nullable TypeSig type) {
         boolean nullable = type instanceof TypeSig.NullableRef wrapped && wrapped.type() instanceof TypeSig.TypeVar;
         return type instanceof TypeSig.TypeVar || nullable ? type : null;
     }
 
-    // box makes a box of the value type that it names (Q107). A type parameter names its type argument in the context,
-    // and a reference stays as it is, as box of a reference type does in CIL (Q124).
+    // box makes a box of the value type that it names (VM-33). A type parameter names its type argument in the context,
+    // and a reference stays as it is, as box of a reference type does in CIL (BC-04).
     private static Object box(Vm vm, RuntimeMethod method, Context context, int pc, Instruction instruction,
             @Nullable Object value) {
         TypeSig signature = parameter(instruction);
@@ -1071,8 +1077,8 @@ final class Interpreter {
         return new Box(boxType(vm, closed, "box " + Spelling.name(signature)), Values.narrow(closed.storage(), value));
     }
 
-    // unbox copies the value out of a box of exactly the value type that it names (DAT-09, TYP-03, Q107). A type
-    // parameter that names a reference casts the value to it, as unbox of a reference type does in CIL (Q124). Its
+    // unbox copies the value out of a box of exactly the value type that it names (DAT-09, TYP-03, VM-33). A type
+    // parameter that names a reference casts the value to it, as unbox of a reference type does in CIL (BC-04). Its
     // nullable form also passes null (NUL-05).
     private static Object unbox(Vm vm, RuntimeMethod method, Context context, int pc, Instruction instruction,
             @Nullable Object value) {
@@ -1092,7 +1098,7 @@ final class Interpreter {
     }
 
     // The value that a box of exactly the value type holds: null is a NullPointerException, and a reference that is no box
-    // of the type is a ClassCastException (DAT-09, Q107).
+    // of the type is a ClassCastException (DAT-09, VM-33).
     private static Object unboxed(Vm vm, @Nullable Object value, RuntimeType type) {
         if (value == null) {
             throw new Fault(Fault.NULL_POINTER_EXCEPTION, "null cannot be cast to " + type.name());
@@ -1103,7 +1109,8 @@ final class Interpreter {
         return box.value();
     }
 
-    // The element type that an element instruction with a token names (Q106, Q124), linked at its first execution (VM-16).
+    // The element type that an element instruction with a token names (VM-32, BC-04), linked at its first execution
+    // (VM-16).
     private static RuntimeType.Closed element(Vm vm, RuntimeMethod method, Context context, int pc,
             Instruction instruction) {
         Object[] links = method.links();
@@ -1113,7 +1120,8 @@ final class Interpreter {
         return (RuntimeType.Closed) links[pc];
     }
 
-    // The stack value of an element of a storage kind: a small element widens as ldelem.i8 and ldelem.u8 widen it (Q104).
+    // The stack value of an element of a storage kind: a small element widens as ldelem.i8 and ldelem.u8 widen it
+    // (BC-04).
     private static Object load(int storage, Object element) {
         return switch (storage) {
             case SigCode.I8, SigCode.U8, SigCode.BOOLEAN, SigCode.I16, SigCode.U16, SigCode.CHAR ->
@@ -1123,7 +1131,7 @@ final class Interpreter {
     }
 
     // The element of a storage kind that a stack value stores: a small element keeps the low 8 or 16 bits of the i32, as
-    // stelem.i8 and stelem.i16 keep them (Q104).
+    // stelem.i8 and stelem.i16 keep them (BC-04).
     private static @Nullable Object store(int storage, @Nullable Object value) {
         return switch (storage) {
             case SigCode.I8, SigCode.U8, SigCode.BOOLEAN -> (byte) (int) (Integer) value;
@@ -1133,7 +1141,7 @@ final class Interpreter {
     }
 
     // Whether ceq.ref finds two references equal: the same object, or two boxes of one run-time type whose values have
-    // the same bits, so a NaN with a payload differs from the canonical NaN and 0.0 from -0.0 (DAT-09, MA-01, Q107).
+    // the same bits, so a NaN with a payload differs from the canonical NaN and 0.0 from -0.0 (DAT-09, MA-01, VM-33).
     private static boolean same(@Nullable Object a, @Nullable Object b) {
         return a == b || a instanceof Box x && b instanceof Box y && x.type() == y.type()
                 && Values.bits(x.value()) == Values.bits(y.value());
@@ -1141,7 +1149,7 @@ final class Interpreter {
 
     // The value type that box or unbox names, linked at its first execution (VM-16), with the storage of its values: a
     // primitive, whose boxes have its struct of reflect.core as their run-time type (TYP-03), that struct, or an enum
-    // (Q107). Another type is a link error (Q101), and other structs wait for v0.4.
+    // (VM-33). Another type is a link error (VM-16), and other structs wait for v0.4.
     private static Boxed boxed(Vm vm, RuntimeMethod method, int pc, Instruction instruction) {
         Object[] links = method.links();
         if (links[pc] == null) {
@@ -1168,15 +1176,15 @@ final class Interpreter {
     }
 
     // Why box or unbox cannot name a type: a struct, which VM0 does not run before v0.4, or a type that is not a value
-    // type, which is a link error (Q101, Q107).
+    // type, which is a link error (VM-16, VM-33).
     private static RuntimeException unboxable(String mnemonic, String name, boolean struct, RuntimeMethod method,
             int pc) {
         return struct ? new Stop(where(method, pc) + ": VM0 does not run boxes of structs yet, such as " + name)
-                : new Fault(Fault.TYPE_LOAD_ERROR, mnemonic + " names " + name + ", which is not a value type (Q107)");
+                : new Fault(Fault.TYPE_LOAD_ERROR, mnemonic + " names " + name + ", which is not a value type (VM-33)");
     }
 
     // The array of an array instruction. null is a NullPointerException (BC-14); a value that is no array is code
-    // that a verifier would reject (Q101).
+    // that a verifier would reject (VM-29).
     private static ArrayInstance array(Vm vm, @Nullable Object value, Instruction instruction, RuntimeMethod method,
             int pc) {
         String mnemonic = Opcode.mnemonic(instruction.opcode());
@@ -1192,7 +1200,7 @@ final class Interpreter {
     }
 
     // The elements of the array of an element instruction, in the Java array of the storage kind that it names
-    // (BC-04, Q106); an array of another kind is code that a verifier would reject (Q101). The index is checked
+    // (BC-04, VM-32); an array of another kind is code that a verifier would reject (VM-29). The index is checked
     // after the array, as the JVM checks it: one outside the array is an IndexOutOfBoundsException (BC-14).
     private static <T> T elements(Vm vm, @Nullable Object value, Class<T> kind, int index, Instruction instruction,
             RuntimeMethod method, int pc) {
@@ -1209,8 +1217,8 @@ final class Interpreter {
     }
 
     // The receiver of an instruction that names a member of the owner. null is a NullPointerException
-    // (BC-14, Q100); a value that is no instance of the owner is code that a verifier would reject (Q101). A box
-    // is the receiver of the methods of reflect.core.Object (Q108).
+    // (BC-14); a value that is no instance of the owner is code that a verifier would reject (VM-29). A box
+    // is the receiver of the methods of reflect.core.Object (VM-33).
     private static Object receiver(Vm vm, @Nullable Object value, RuntimeType owner, String what, RuntimeMethod method,
             int pc) {
         if (value == null) {
@@ -1226,7 +1234,7 @@ final class Interpreter {
 
     // The field that a field instruction names, linked at its first execution (VM-16): a static field that is not
     // const for ldsfld and stsfld, and an instance field for ldfld and stfld; another one there is a link error
-    // (Q98, Q101).
+    // (VM-07, VM-16).
     private static RuntimeField field(Vm vm, RuntimeMethod method, Context context, int pc, Instruction instruction,
             boolean statics) {
         Object[] links = method.links();
@@ -1256,10 +1264,10 @@ final class Interpreter {
     }
 
     // The value that an ldconst pushes, linked at its first execution (VM-16): the Constant of a const field as the
-    // stack holds its type (BC-04, Q98), a float with every bit (Q92), a string as its interned literal, and the value
-    // of an enum as its backing integer. The backing type that the Constant states is that of the enum, which a reader
-    // checks for an enum of the field's module and VM0 for one of another module (Q109). Another field, or another
-    // backing type, is a link error (Q101).
+    // stack holds its type (BC-04, VM-07), a float with every bit (NUM-04), a string as its interned literal, and the
+    // value of an enum as its backing integer. The backing type that the Constant states is that of the enum, which a
+    // reader checks for an enum of the field's module and VM0 for one of another module (bytecode.md §3.1). Another
+    // field, or another backing type, is a link error (VM-16).
     private static Object constant(Vm vm, RuntimeMethod method, Context context, Instruction instruction) {
         RuntimeField field = vm.field(method.type().module(), ((Instruction.Field) instruction).field(),
                 context);
@@ -1274,7 +1282,7 @@ final class Interpreter {
             if (enumValue.backing() != field.storage()) {
                 throw new Fault(Fault.TYPE_LOAD_ERROR, "ldconst names " + field.name() + ", whose Constant states the"
                         + " backing type " + Spelling.struct(enumValue.backing()) + ", but that of "
-                        + Spelling.name(field.definition().type()) + " is " + Spelling.struct(field.storage()) + " (Q109)");
+                        + Spelling.name(field.definition().type()) + " is " + Spelling.struct(field.storage()) + " (bytecode.md §3.1)");
             }
             if (field.storage() == SigCode.I64 || field.storage() == SigCode.U64) {
                 return enumValue.bits();
@@ -1310,9 +1318,9 @@ final class Interpreter {
         }
     }
 
-    // A call, callvirt or call.constrained that names a MethodSpec runs the instantiation that its link names (Q121). VM0
-    // does not run an instantiation of a virtual or abstract method yet, since its dispatch waits for GEN-07. The check
-    // runs at the first execution, as the link does.
+    // A call, callvirt or call.constrained that names a MethodSpec runs the instantiation that its link names (VM-35).
+    // VM0 does not run an instantiation of a virtual or abstract method yet, since its dispatch waits for GEN-07. The
+    // check runs at the first execution, as the link does.
     private static RuntimeMethod instantiated(RuntimeMethod method, int pc, Instruction instruction,
             RuntimeMethod callee) {
         @Nullable MethodHandle named = instruction instanceof Instruction.Method call ? call.method()
@@ -1325,7 +1333,7 @@ final class Interpreter {
     }
 
     // The method that a callvirt names, linked at its first execution (VM-16): an instance method, or else a
-    // link error (Q101).
+    // link error (VM-16).
     private static RuntimeMethod virtual(Vm vm, RuntimeMethod method, Context context, MethodHandle handle) {
         RuntimeMethod target = vm.method(method.type().module(), handle, context);
         if (target.isStatic()) {
@@ -1334,10 +1342,10 @@ final class Interpreter {
         return target;
     }
 
-    // The call.constrained that an instruction names, linked at its first execution (VM-16, Q126): the type T of the
+    // The call.constrained that an instruction names, linked at its first execution (VM-16, BC-16): the type T of the
     // token, its values' storage (0 for a reference), the method that it names, which is chained and instantiated as
     // a callvirt's is, and for a value type the own method of T that the method names. A static method is a link error,
-    // as callvirt makes it (Q101). A struct stops VM0, and Int32 and the other primitive structs keep the storage of
+    // as callvirt makes it (VM-16). A struct stops VM0, and Int32 and the other primitive structs keep the storage of
     // their primitive.
     private static Constrained constrained(Vm vm, RuntimeMethod method, Context context, int pc, Instruction instruction) {
         RuntimeModule module = method.type().module();
@@ -1356,7 +1364,7 @@ final class Interpreter {
         return new Constrained(callee, type, storage, own);
     }
 
-    // A pointer to an argument or a local is a reference for call.constrained only (Q126). Any other instruction that
+    // A pointer to an argument or a local is a reference for call.constrained only (BC-16). Any other instruction that
     // takes one stops VM0 before it runs, so that the pointer is never stored, passed or returned.
     private static void noPointer(@Nullable Object value, RuntimeMethod method, int pc, Instruction instruction) {
         if (value instanceof Pointer) {
@@ -1366,7 +1374,7 @@ final class Interpreter {
     }
 
     // The constructor that a newobj names, linked at its first execution (VM-16): a constructor of a class
-    // that is not abstract, or else a link error (Q101). Value types arrive in v0.0.7.
+    // that is not abstract, or else a link error (VM-16). Value types arrive in v0.0.7.
     private static RuntimeMethod constructor(Vm vm, RuntimeMethod method, Context context, int pc, MethodHandle handle) {
         RuntimeMethod constructor = vm.method(method.type().module(), handle, context);
         if ((constructor.definition().flags() & Flags.METHOD_CONSTRUCTOR) == 0 || constructor.isStatic()) {
@@ -1436,7 +1444,7 @@ final class Interpreter {
                 : "VM0 runs the instructions of R0 only, and " + Opcode.mnemonic(opcode) + " is not one";
     }
 
-    // The type that a type test names: a run-time type, or the pattern of a generic type with wildcards (Q125), and
+    // The type that a type test names: a run-time type, or the pattern of a generic type with wildcards (VM-36), and
     // whether the test names its nullable form (NUL-01).
     private record Tested(@Nullable RuntimeType type, RuntimeType.@Nullable Pattern pattern, boolean nullable) {
         // The type as GEN-12 spells it, with the wildcards of a pattern.
@@ -1445,8 +1453,8 @@ final class Interpreter {
         }
     }
 
-    // A reference to a slot of the frame, the argument or the local at the index, which ldarga and ldloca make (Q126). It
-    // is no value of the stack, of a field or of a return: only call.constrained takes it as its receiver.
+    // A reference to a slot of the frame, the argument or the local at the index, which ldarga and ldloca make (BC-16).
+    // It is no value of the stack, of a field or of a return: only call.constrained takes it as its receiver.
     private record Pointer(Object[] slots, int index) {
         // The value of the slot.
         Object value() {
@@ -1454,7 +1462,7 @@ final class Interpreter {
         }
     }
 
-    // A call.constrained, linked at its first execution (VM-16, Q126): the method that it calls, the type T of its
+    // A call.constrained, linked at its first execution (VM-16, BC-16): the method that it calls, the type T of its
     // receiver as a box or a reference, the storage of T's values (0 for a reference), and for a value type the own
     // method of T that names the method, or null.
     private record Constrained(RuntimeMethod target, RuntimeType type, int storage, @Nullable RuntimeMethod own) {
@@ -1468,7 +1476,7 @@ final class Interpreter {
     private record Found(int index, Instance exception) {
     }
 
-    // A handler that runs (Q115, Q116): its region, by index too, and what it runs for. A catch handler holds the
+    // A handler that runs (VM-06): its region, by index too, and what it runs for. A catch handler holds the
     // exception that it caught at the instruction at, which rethrow throws again. A finally handler runs for an exception
     // that occurred at that instruction, whose search its endfinally resumes at the next region, or for the leave there,
     // whose endfinally runs the next finally handler of the leave or goes to its target.

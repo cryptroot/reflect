@@ -7,7 +7,7 @@ import reflect.stage0.lib.Nullable;
 /**
  * A cursor over the tokens of .rfla text, with the rules of §8.1 that read one token or a few:
  * names, integers, reals and versions, strings and hexadecimal bytes. A number token is read as the rule
- * at its place requires, and a value outside the range of its place is a diagnostic (Q79).
+ * at its place requires, and a value outside the range of its place is a diagnostic (bytecode.md §8.2).
  */
 final class Parser {
     // The largest magnitude, 2^64 - 1 as unsigned, divided by 10.
@@ -177,7 +177,7 @@ final class Parser {
         return new TypeSyntax.Wildcard(start, SigCode.WILDCARD_ANY, null);
     }
 
-    // TypeArgs of §8.1: the type arguments in angle brackets after the name of a method (Q121).
+    // TypeArgs of §8.1: the type arguments in angle brackets after the name of a method (bytecode.md §8.1).
     List<TypeSyntax> typeArguments() throws AssemblyException {
         expect("<");
         var arguments = new ArrayList<TypeSyntax>();
@@ -188,7 +188,7 @@ final class Parser {
         return arguments;
     }
 
-    /** The signature code of a primitive keyword (BC-03), or 0; a word after @ is a name (Q82). */
+    /** The signature code of a primitive keyword (BC-03), or 0; a word after @ is a name (BC-08). */
     static int primitive(Token token) {
         if (token.kind() != Token.WORD || token.escaped()) {
             return 0;
@@ -212,7 +212,7 @@ final class Parser {
         return u32(what);
     }
 
-    /** Count of type parameters of §8.1 (Q121): digits of a value from 1 to 2^31 - 1, so the count is an Int. */
+    /** Count of type parameters of §8.1: digits of a value from 1 to 2^31 - 1, so the count is an Int. */
     int count(String what) throws AssemblyException {
         Token token = peek();
         int count = digits(what);
@@ -222,7 +222,7 @@ final class Parser {
         return count;
     }
 
-    /** Whether a count of type parameters follows, which is a "&lt;" and then a number (Q121). */
+    /** Whether a count of type parameters follows, which is a "&lt;" and then a number (bytecode.md §3.1). */
     boolean atCount() {
         return at("<") && peekSecond().kind() == Token.NUMBER;
     }
@@ -293,7 +293,7 @@ final class Parser {
         return value.bits();
     }
 
-    /** An Int in the range of a primitive integer type or a char, which a signed type sign-extends (Q98). */
+    /** An Int in the range of a primitive integer type or a char, which a signed type sign-extends (§8.1). */
     long integral(int code, String what) throws AssemblyException {
         if (code == SigCode.U64) {
             return u64(what);

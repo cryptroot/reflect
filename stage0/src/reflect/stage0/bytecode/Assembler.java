@@ -7,9 +7,9 @@ import reflect.stage0.lib.Map;
 import reflect.stage0.lib.Nullable;
 
 /**
- * The assembler rfla (README §7.4): reads .rfla text (§8.1) and writes the module that the text
- * states, or reports the first defect with its code, line and column (Q79). The text gives the
- * signature that each row of another module holds, so rfla reads no other module (Q69). rfla checks
+ * The assembler rfla (BC-08): reads .rfla text (§8.1) and writes the module that the text
+ * states, or reports the first defect with its code, line and column (bytecode.md §8.2). The text gives the
+ * signature that each row of another module holds, so rfla reads no other module (BC-08). rfla checks
  * each rule of the format at the place in the text that breaks it, with the checks that the writer
  * uses; what the writer then rejects is a limit of the whole module, reported at .module.
  *
@@ -60,12 +60,13 @@ public final class Assembler {
     private final List<Integer> rows = new ArrayList<>();
     private @Nullable TypeName main;
     // The type parameters of the type and of the method that the text reads, which a name means before a type
-    // (Q52), and which a definition and a use of a TypeSpec row may name (Q120); a row that .typespec or
+    // (BC-08), and which a definition and a use of a TypeSpec row may name (BC-03); a row that .typespec or
     // .memberref declares serves every use.
     private List<GenericParamDef> typeScope = new ArrayList<>();
     private List<GenericParamDef> methodScope = new ArrayList<>();
     private boolean declaring;
-    // Whether the text that resolves is the signature of a reference, where no name means a type parameter (Q131).
+    // Whether the text that resolves is the signature of a reference, where no name means a type parameter (bytecode.md
+    // §8.1).
     private boolean referencing;
 
     private Assembler(Parser parser, ModuleDef module, Token moduleName) {
@@ -308,7 +309,7 @@ public final class Assembler {
         return params;
     }
 
-    // The type parameters of the owner, each checked at its name with the rules of the writer (Q130).
+    // The type parameters of the owner, each checked at its name with the rules of the writer (bytecode.md §3.1).
     private void declareTypeParams(List<Declaration> declarations, String owner, List<GenericParamDef> params)
             throws AssemblyException {
         for (Declaration declaration : declarations) {
@@ -437,9 +438,10 @@ public final class Assembler {
         type.fields().add(field);
     }
 
-    // Constant of §8.1 in the form that the type of the field gives (Q98): true or false for a boolean, an Int in
-    // the range of an integer type or a char, a Real for a float or a double, a String for a reflect.core.String, and
-    // for an enum a backing type, by keyword or by its struct, then an Int in its range (Q109).
+    // Constant of §8.1 in the form that the type of the field gives (bytecode.md §8.1): true or false for a boolean, an
+    // Int in the range of an integer type or a char, a Real for a float or a double, a String for a
+    // reflect.core.String, and for an enum a backing type, by keyword or by its struct, then an Int in its range
+    // (bytecode.md §8.1).
     private Constant constant(TypeSig type) throws AssemblyException {
         if (type instanceof TypeSig.Named named && named.valueType()) {
             int backing = backing(parser.type("the backing type of the Constant"));
@@ -665,7 +667,7 @@ public final class Assembler {
         text.lines().add(directive);
     }
 
-    // StackMap of §8.1: a stack map frame at the next instruction, stored as written (Q50).
+    // StackMap of §8.1: a stack map frame at the next instruction, stored as written (BC-19).
     private void frame(MethodBody body, Text text) throws AssemblyException {
         Token directive = parser.next();
         List<Frame> frames = body.frames();
@@ -770,7 +772,7 @@ public final class Assembler {
 
     // The maximum stack depth along every path from the first instruction, at depth 0, and from each
     // handler, at 1 for a catch, which holds its exception, and 0 for a finally, through the Stack column
-    // of §5.1 (Q77). Two paths into one instruction bring one depth, and code that no path reaches does
+    // of §5.1 (bytecode.md §8.1). Two paths into one instruction bring one depth, and code that no path reaches does
     // not count.
     private static int depth(MethodSig signature, MethodBody body, List<Token> mnemonics) throws AssemblyException {
         List<Instruction> code = body.code();
@@ -798,7 +800,7 @@ public final class Assembler {
             long pops = pops(instruction, signature, depths[i]);
             if (pops > depths[i]) {
                 throw Parser.error(Diagnostic.STACK, mnemonics.get(i), Opcode.mnemonic(instruction.opcode())
-                        + " needs a stack depth of " + pops + ", but it is " + depths[i] + " (Q77)");
+                        + " needs a stack depth of " + pops + ", but it is " + depths[i] + " (bytecode.md §8.1)");
             }
             int after = depths[i] - (int) pops + pushes(instruction);
             check(mnemonics.get(i), Code.stackProblem(after));
@@ -814,11 +816,11 @@ public final class Assembler {
         return max;
     }
 
-    // Two paths into one instruction bring one depth (Q77).
+    // Two paths into one instruction bring one depth (bytecode.md §8.1).
     private static void agree(int depth, int other, Instruction instruction, Token at) throws AssemblyException {
         if (depth != other) {
             throw Parser.error(Diagnostic.STACK, at, "two paths reach " + Opcode.mnemonic(instruction.opcode())
-                    + " with stack depths " + depth + " and " + other + " (Q77)");
+                    + " with stack depths " + depth + " and " + other + " (bytecode.md §8.1)");
         }
     }
 
@@ -870,7 +872,8 @@ public final class Assembler {
     }
 
     // The signature of the method that a call or newobj names. A MethodSpec has the signature of its generic method,
-    // because its type arguments do not change the parameters or the return type that the stack depends on (Q121).
+    // because its type arguments do not change the parameters or the return type that the stack depends on (bytecode.md
+    // §3.1).
     private static MethodSig called(Instruction instruction) {
         MethodHandle method = instruction instanceof Instruction.Constrained constrained ? constrained.method()
                 : ((Instruction.Method) instruction).method();
@@ -953,8 +956,8 @@ public final class Assembler {
     }
 
     // FieldRef of §8.1: the type of the field, which the short form leaves out for a field of the module
-    // (Q69), the type that holds the field, and its name. A field of an instantiation of a type of the module
-    // is a MemberRef with the type that the field declares (Q120, Q133).
+    // (BC-08), the type that holds the field, and its name. A field of an instantiation of a type of the module
+    // is a MemberRef with the type that the field declares (bytecode.md §3.1).
     private FieldHandle fieldRef() throws AssemblyException {
         TypeSyntax first = parser.type("a field");
         @Nullable TypeSig type = null;
@@ -976,16 +979,16 @@ public final class Assembler {
             return memberRef(parent, name.text(), new FieldSig(field.type()));
         }
         if (type == null) {
-            throw Parser.error(Diagnostic.SYNTAX, first.token(), "a field of another module states its type (Q69)");
+            throw Parser.error(Diagnostic.SYNTAX, first.token(), "a field of another module states its type (BC-08)");
         }
         identifier(name, name.text());
         return memberRef(parent, name.text(), new FieldSig(type));
     }
 
     // MethodRef of §8.1: static and the return type, which the short form leaves out for a method of the
-    // module (Q69), the type that holds the method, its name, the type arguments or the count of type
-    // parameters (Q121), and its parameter types. A method of an instantiation of a type of the module is a
-    // MemberRef with the signature that the method declares (Q120, Q133).
+    // module (BC-08), the type that holds the method, its name, the type arguments or the count of type
+    // parameters (bytecode.md §3.1), and its parameter types. A method of an instantiation of a type of the module is a
+    // MemberRef with the signature that the method declares (bytecode.md §3.1).
     private MethodHandle methodRef(MethodUse use) throws AssemblyException {
         boolean isStatic = parser.accept("static");
         TypeSyntax first = parser.returnType("a method");
@@ -1008,7 +1011,7 @@ public final class Assembler {
             }
         } else {
             if (!full) {
-                throw Parser.error(Diagnostic.SYNTAX, first.token(), "a method of another module states its return type (Q69)");
+                throw Parser.error(Diagnostic.SYNTAX, first.token(), "a method of another module states its return type (BC-08)");
             }
             check(name, Signatures.problem(parsed, ModuleWriter.REFERENCE, module.name()));
             identifier(name, name.text());
@@ -1017,7 +1020,7 @@ public final class Assembler {
         return given.arguments() == null ? method : methodSpec(method, given.arguments());
     }
 
-    // The field of the type of the module with the name, and with the type unless it is null (Q69, Q133).
+    // The field of the type of the module with the name, and with the type unless it is null (BC-08, bytecode.md §3.1).
     private static FieldDef field(TypeDef type, Token name, @Nullable TypeSig fieldType) throws AssemblyException {
         for (FieldDef field : type.fields()) {
             if (field.name().equals(name.text()) && (fieldType == null || fieldType.equals(field.type()))) {
@@ -1029,8 +1032,8 @@ public final class Assembler {
     }
 
     // The method of the type of the module with the name and the parameter types, and in the full form with the
-    // signature (Q69, Q133). The short form also needs the count of type parameters, so that it names no GENERIC
-    // method without its type arguments (Q121).
+    // signature (BC-08, bytecode.md §3.1). The short form also needs the count of type parameters, so that it names no
+    // GENERIC method without its type arguments (bytecode.md §3.1).
     private static MethodDef method(TypeDef type, Token name, MethodSig parsed, boolean full) throws AssemblyException {
         for (MethodDef method : type.methods()) {
             MethodSig signature = method.signature();
@@ -1044,22 +1047,22 @@ public final class Assembler {
                 + name.text() + (full ? " with this signature" : " with these parameter types"));
     }
 
-    // The type parameters that follow the name of a MethodRef (Q121). An instruction and a .methodspec give type
-    // arguments, which name an instantiation. A .methodspec needs them, because it names an instantiation of a
-    // GENERIC method. A .memberref and an .override give the count of type parameters, which names the GENERIC
-    // method itself, so an instruction never names a GENERIC method by its count.
+    // The type parameters that follow the name of a MethodRef (bytecode.md §8.1). An instruction and a .methodspec give
+    // type arguments, which name an instantiation. A .methodspec needs them, because it names an instantiation of a
+    // GENERIC method. A .memberref and an .override give the count of type parameters, which names the GENERIC method
+    // itself, so an instruction never names a GENERIC method by its count.
     private Generics generics(MethodUse use) throws AssemblyException {
         if (!parser.at("<")) {
             if (use == MethodUse.METHOD_SPEC) {
                 throw Parser.error(Diagnostic.SYNTAX, parser.peek(), ".methodspec gives the type arguments of a GENERIC"
-                        + " method, as in <int> (Q121)");
+                        + " method, as in <int> (bytecode.md §8.1)");
             }
             return new Generics(0, null);
         }
         if (parser.atCount()) {
             if (use != MethodUse.DEFINITION) {
                 throw Parser.error(Diagnostic.SYNTAX, parser.peek(), "an instruction and a .methodspec give type"
-                        + " arguments, not a count of type parameters (Q121)");
+                        + " arguments, not a count of type parameters (bytecode.md §8.1)");
             }
             parser.expect("<");
             int count = parser.count("the count of type parameters");
@@ -1068,7 +1071,7 @@ public final class Assembler {
         }
         if (use == MethodUse.DEFINITION) {
             throw Parser.error(Diagnostic.SYNTAX, parser.peek(), "a .memberref or an .override names a method by the"
-                    + " count of its type parameters, as in <1> (Q121)");
+                    + " count of its type parameters, as in <1> (bytecode.md §8.1)");
         }
         var arguments = new ArrayList<TypeSig>();
         for (TypeSyntax syntax : parser.typeArguments()) {
@@ -1081,8 +1084,8 @@ public final class Assembler {
     }
 
     // The signature of a MethodRef after its name: the return type, when the text gives one, then the parameter
-    // types in parentheses, with ... after the last for a variadic method (Q78). Each type is checked at its token,
-    // with the count of type parameters of the method for !!n (Q121, Q131).
+    // types in parentheses, with ... after the last for a variadic method (MEM-10). Each type is checked at its token,
+    // with the count of type parameters of the method for !!n (bytecode.md §8.1).
     private MethodSig methodSignature(boolean isStatic, @Nullable TypeSyntax returnSyntax, Generics given)
             throws AssemblyException {
         int typeParams = given.typeParams();
@@ -1110,7 +1113,7 @@ public final class Assembler {
 
     // TypeRef, TypeSpec and MemberRef of §8.1, read once every type is declared: rows that nothing else in
     // the module needs to name. A row that something names needs no directive, and gains nothing by one
-    // (Q80, Q99).
+    // (BC-08, bytecode.md §3.1).
     private void rows() throws AssemblyException {
         declaring = true;
         for (int position : rows) {
@@ -1132,7 +1135,7 @@ public final class Assembler {
         declaring = false;
     }
 
-    // A type of another module by its name, with the module in brackets where Q76 needs it.
+    // A type of another module by its name, with the module in brackets where BC-08 needs it.
     private void declareType() throws AssemblyException {
         parser.next();
         Token start = parser.peek();
@@ -1144,17 +1147,17 @@ public final class Assembler {
         var named = new TypeSyntax.Named(start, false, scope, parser.typeName("the name of a type"), new ArrayList<>());
         if (primitiveStruct(named) != 0) {
             throw Parser.error(Diagnostic.FORMAT, start, named.name().qualified() + " alone is the primitive; brackets"
-                    + " name the row of its struct (Q81)");
+                    + " name the row of its struct (BC-03)");
         }
         if (handle(named) instanceof TypeDef def) {
             throw Parser.error(Diagnostic.FORMAT, start, "the module defines " + def.qualifiedName() + ", and .typeref"
-                    + " declares a type of another module (Q80)");
+                    + " declares a type of another module (BC-08)");
         }
     }
 
-    // A member of another module, or of an instantiation of a type of the module, which the type defines (Q133),
-    // in the full form of a FieldRef, or of a MethodRef when static, a parenthesis or an angle bracket follows its
-    // name (Q69, Q121).
+    // A member of another module, or of an instantiation of a type of the module, which the type defines (bytecode.md
+    // §3.1), in the full form of a FieldRef, or of a MethodRef when static, a parenthesis or an angle bracket follows
+    // its name (BC-08, bytecode.md §3.1).
     private void declareMember() throws AssemblyException {
         parser.next();
         boolean isStatic = parser.accept("static");
@@ -1163,7 +1166,8 @@ public final class Assembler {
         TypeHandle parent = typeRow(holder);
         if (parent instanceof TypeDef def) {
             throw Parser.error(Diagnostic.FORMAT, holder.token(), "the module defines " + def.qualifiedName()
-                    + ", and .memberref declares a member of another module or of an instantiation (Q80, Q120)");
+                    + ", and .memberref declares a member of another module or of an instantiation"
+                    + " (BC-08, bytecode.md §3.1)");
         }
         parser.expect("::");
         Token name = parser.identifier("the name of a member");
@@ -1186,13 +1190,14 @@ public final class Assembler {
     }
 
     // A MethodSpec row of §8.1, which declares an instantiation that no instruction names, as .memberref declares a
-    // MemberRef row that no instruction names (Q80, Q121). generics refuses a method without type arguments.
+    // MemberRef row that no instruction names (BC-08, bytecode.md §3.1). generics refuses a method without type
+    // arguments.
     private void declareMethodSpec() throws AssemblyException {
         parser.next();
         methodRef(MethodUse.METHOD_SPEC);
     }
 
-    // One MethodSpec row per method and type arguments, so each instantiation has one row (BC-24, Q121).
+    // One MethodSpec row per method and type arguments, so each instantiation has one row (BC-24, bytecode.md §3.1).
     private MethodSpec methodSpec(MethodHandle method, List<TypeSig> arguments) {
         var key = new MethodSpecKey(method, arguments);
         @Nullable MethodSpec spec = methodSpecs.get(key);
@@ -1276,8 +1281,8 @@ public final class Assembler {
 
     // The type in this position of a signature that a reference states, checked at its token (BC-03). It is the
     // signature that the member declares, whose !n and !!n name the type parameters of the member's own type and
-    // method, so a name of a type parameter in scope would change its meaning there (Q131). The method has the
-    // typeParams type parameters that its signature gives, so !!n names one of them (Q121).
+    // method, so a name of a type parameter in scope would change its meaning there (BC-03). The method has
+    // the typeParams type parameters that its signature gives, so !!n names one of them (BC-03).
     private TypeSig reference(TypeSyntax syntax, int position, int typeParams) throws AssemblyException {
         referencing = true;
         TypeSig type = resolve(syntax);
@@ -1287,8 +1292,8 @@ public final class Assembler {
         return type;
     }
 
-    // The signature type that the syntax states: a primitive is its code (Q52), a type of the module
-    // its TypeDef, and any other type a TypeRef (Q76).
+    // The signature type that the syntax states: a primitive is its code (BC-08), a type of the module
+    // its TypeDef, and any other type a TypeRef (BC-08).
     private TypeSig resolve(TypeSyntax syntax) throws AssemblyException {
         if (syntax instanceof TypeSyntax.Primitive primitive) {
             return new TypeSig.Primitive(primitive.code());
@@ -1297,7 +1302,7 @@ public final class Assembler {
             TypeSig.@Nullable TypeVar variable = typeParam(named);
             if (variable != null && referencing) {
                 throw Parser.error(Diagnostic.FORMAT, named.token(), "a reference states the signature that the member"
-                        + " declares, so it names type parameters by number (Q131)");
+                        + " declares, so it names type parameters by number (bytecode.md §8.1)");
             }
             return variable != null ? variable : named(named);
         }
@@ -1324,7 +1329,7 @@ public final class Assembler {
         return new TypeSig.Wildcard(wildcard.kind(), bound == null ? null : resolve(bound));
     }
 
-    // The type parameter that a name alone means, one of the method before one of the type (Q52), or null.
+    // The type parameter that a name alone means, one of the method before one of the type (BC-08), or null.
     private TypeSig.@Nullable TypeVar typeParam(TypeSyntax.Named named) {
         TypeName name = named.name();
         if (named.valueType() || named.scope() != null || !named.arguments().isEmpty() || !name.nested().isEmpty()
@@ -1370,7 +1375,7 @@ public final class Assembler {
     }
 
     // The row of a type in a token, as the base type and an interface are, which is no row of a type with type
-    // parameters, since that names no instantiation (Q120, Q132).
+    // parameters, since that names no instantiation (bytecode.md §3.1).
     private TypeHandle tokenType(TypeSyntax syntax) throws AssemblyException {
         TypeHandle handle = typeRow(syntax);
         check(syntax.token(), Signatures.definitionProblem(handle));
@@ -1378,8 +1383,8 @@ public final class Assembler {
     }
 
     // The row of a type in a token, or of the type that holds a member: the TypeDef or TypeRef row of a type
-    // by name, and the TypeSpec row of any other type (Q99). A primitive's struct by name is the primitive,
-    // but in brackets it is the struct's own row, which a token may name (Q81).
+    // by name, and the TypeSpec row of any other type (bytecode.md §3.1). A primitive's struct by name is the
+    // primitive, but in brackets it is the struct's own row, which a token may name (BC-03).
     private TypeHandle typeRow(TypeSyntax syntax) throws AssemblyException {
         if (syntax instanceof TypeSyntax.Named named && named.arguments().isEmpty() && primitiveStruct(named) == 0
                 && typeParam(named) == null) {
@@ -1391,7 +1396,7 @@ public final class Assembler {
     }
 
     // One TypeSpec row per type, so each type has one token (BC-24), checked at its start with the rules of
-    // the writer (Q99), and with the type parameters of the place that names it (Q120).
+    // the writer (bytecode.md §3.1), and with the type parameters of the place that names it (BC-03).
     private TypeSpec typeSpec(TypeSyntax syntax) throws AssemblyException {
         TypeSig type = resolve(syntax);
         check(syntax.token(), Signatures.specProblem(type, module.name()));
@@ -1408,7 +1413,7 @@ public final class Assembler {
 
     // A name of the module is its TypeDef, and so is a name in brackets that hold the module's own name.
     // Any other name is a TypeRef of the module in brackets, or of the required module whose name is its
-    // namespace or the longest prefix of it at a dot (Q76, Q81).
+    // namespace or the longest prefix of it at a dot (BC-08, BC-03).
     private TypeHandle handle(TypeSyntax.Named named) throws AssemblyException {
         TypeName name = named.name();
         @Nullable Token scope = named.scope();
@@ -1435,7 +1440,7 @@ public final class Assembler {
             }
             throw Parser.error(Diagnostic.NO_MODULE, name.token(), "no required module holds the "
                     + (name.namespace().isEmpty() ? "global namespace" : "namespace " + name.namespace()) + " of "
-                    + name.qualified() + "; name its module in brackets (Q76)");
+                    + name.qualified() + "; name its module in brackets (BC-08)");
         }
         identifier(name.token(), name.namespace());
         identifier(name.token(), name.name());
@@ -1472,7 +1477,7 @@ public final class Assembler {
         return ref;
     }
 
-    // The code of a primitive that the text names by its struct, such as reflect.core.Int32 (Q52), or 0.
+    // The code of a primitive that the text names by its struct, such as reflect.core.Int32 (BC-08), or 0.
     private static int primitiveStruct(TypeSyntax.Named named) {
         TypeName name = named.name();
         return named.scope() == null && name.nested().isEmpty() ? Signatures.primitiveCode(name.namespace(), name.name()) : 0;
@@ -1577,8 +1582,8 @@ public final class Assembler {
     private record MethodSpecKey(MethodHandle method, List<TypeSig> arguments) {
     }
 
-    // The uses of a MethodRef (Q121): an instruction gives type arguments, a .methodspec gives the type arguments of a
-    // GENERIC method, and a .memberref and an .override give the count of type parameters.
+    // The uses of a MethodRef (bytecode.md §3.1): an instruction gives type arguments, a .methodspec gives the type
+    // arguments of a GENERIC method, and a .memberref and an .override give the count of type parameters.
     private enum MethodUse {
         INSTANTIATION, METHOD_SPEC, DEFINITION
     }

@@ -8,8 +8,8 @@
 .requires reflect.core
 .requires reflect.io
 
-// rethrow throws again the exception of the innermost catch handler that holds it (BC-04, Q116): the same object, which
-// the regions whose try holds the handler then search for, and which leaves the frame when none catches it.
+// rethrow throws again the exception of the innermost catch handler that holds it (BC-04, VM-06): the same object,
+// which the regions whose try holds the handler then search for, and which leaves the frame when none catches it.
 .class public rethrow.Failure extends reflect.core.RuntimeException {
     .method public void new(reflect.core.String? message) {
         ldarg    0

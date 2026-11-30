@@ -1,7 +1,7 @@
 package reflect.stage0.vm;
 
 /**
- * A Reflect exception on its way (BOOT-04, README §7.9): the Java exception that carries a reflect.core.Throwable through
+ * A Reflect exception on its way (BOOT-04): the Java exception that carries a reflect.core.Throwable through
  * the Java frames of the interpreter, from the instruction that throws it to the region that catches it, or out of main.
  */
 final class Thrown extends RuntimeException {

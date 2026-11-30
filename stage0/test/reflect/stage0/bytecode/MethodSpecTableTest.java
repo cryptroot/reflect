@@ -58,7 +58,8 @@ public final class MethodSpecTableTest {
 
     @Test
     public static void theWriterAcceptsAMethodSpecOfAMemberOfAGenericType() throws Exception {
-        // Nothing names the row, so Q120 does not apply: the row is a Method row of a type with type parameters.
+        // Nothing names the row, so the rule of bytecode.md §3.1 does not apply: the row is a Method row of a type with
+        // type parameters.
         ModuleDef module = host();
         MethodSpec keep = new MethodSpec(box(module).methods().get(0), list(INT));
         module.methodSpecs().add(keep);
@@ -86,14 +87,14 @@ public final class MethodSpecTableTest {
         ModuleDef plain = host();
         unwritable(withSpec(plain, new MethodSpec(util(plain).methods().get(1), list(INT))),
                 "MethodSpec plain<reflect.core.Int32> instantiates a method that is not"
-                + " GENERIC (Q121)");
+                + " GENERIC (bytecode.md §3.1)");
         ModuleDef none = host();
         unwritable(withSpec(none, new MethodSpec(pick(none), list())),
-                "MethodSpec pick<> gives 0 type arguments, but the method has 1 type parameters (Q121)");
+                "MethodSpec pick<> gives 0 type arguments, but the method has 1 type parameters (bytecode.md §3.1)");
         ModuleDef two = host();
         unwritable(withSpec(two, new MethodSpec(pick(two), list(INT, INT))),
                 "MethodSpec pick<reflect.core.Int32, reflect.core.Int32> gives 2 type arguments, but the method has"
-                + " 1 type parameters (Q121)");
+                + " 1 type parameters (bytecode.md §3.1)");
         ModuleDef byRef = host();
         unwritable(withSpec(byRef, new MethodSpec(pick(byRef), list(new TypeSig.ByRef(SigCode.BYREF_REF, INT)))),
                 "MethodSpec pick<ref reflect.core.Int32>: BYREF stands only as a type that a signature lists, never as"
@@ -134,11 +135,11 @@ public final class MethodSpecTableTest {
         ModuleDef direct = host();
         util(direct).methods().add(caller("run", 0, pick(direct)));
         unwritable(direct, "method a.Util::run: instruction 0: call names the GENERIC method pick, which an instruction"
-                + " names only through a MethodSpec (Q121)");
+                + " names only through a MethodSpec (bytecode.md §8.1)");
         ModuleDef ref = host();
         util(ref).methods().add(caller("run", 0, conv(ref)));
         unwritable(ref, "method a.Util::run: instruction 0: call names the GENERIC method reflect.core.Lib::conv, which"
-                + " an instruction names only through a MethodSpec (Q121)");
+                + " an instruction names only through a MethodSpec (bytecode.md §8.1)");
     }
 
     @Test
@@ -148,7 +149,7 @@ public final class MethodSpecTableTest {
         module.methodSpecs().add(keep);
         util(module).methods().add(caller("run", 0, keep));
         unwritable(module, "method a.Util::run: instruction 0: method a.Box::keep belongs to a type with type parameters,"
-                + " so only a MemberRef of an instantiation names it (Q120)");
+                + " so only a MemberRef of an instantiation names it (bytecode.md §3.1)");
     }
 
     @Test
@@ -399,16 +400,18 @@ public final class MethodSpecTableTest {
                 "MethodSpec reflect.core.Lib::f<reflect.core.Int32> names a MemberRef of a field,"
                 + " which is not a method (BC-11)");
         rejected(patch(file, METHOD_SPEC, 1, 0, methodToken(file, "a.Util", "plain")), at,
-                "MethodSpec plain<reflect.core.Int32> instantiates a method that is not GENERIC (Q121)");
+                "MethodSpec plain<reflect.core.Int32> instantiates a method that is not GENERIC (bytecode.md §3.1)");
     }
 
     @Test
     public static void theReaderChecksTheTypeArgumentsOfAMethodSpec() throws Exception {
         byte[] file = roundTrip(single());
-        rejectedBlob(file, "MethodSpec pick<> gives 0 type arguments, but the method has 1 type parameters (Q121)",
+        rejectedBlob(file, "MethodSpec pick<> gives 0 type arguments, but the method has 1 type parameters"
+                + " (bytecode.md §3.1)",
                 SigCode.INSTANTIATION, 0x00);
         rejectedBlob(file, "MethodSpec pick<reflect.core.Int32, reflect.core.Int32> gives 2 type arguments, but the"
-                + " method has 1 type parameters (Q121)", SigCode.INSTANTIATION, 0x02, SigCode.I32, SigCode.I32);
+                + " method has 1 type parameters"
+                + " (bytecode.md §3.1)", SigCode.INSTANTIATION, 0x02, SigCode.I32, SigCode.I32);
         rejectedBlob(file, "MethodSpec pick<ref reflect.core.Int32>: BYREF stands only as a type that a signature"
                 + " lists, never as a type argument (BC-03)", SigCode.INSTANTIATION, 0x01, SigCode.BYREF,
                 SigCode.BYREF_REF, SigCode.I32);
@@ -443,7 +446,7 @@ public final class MethodSpecTableTest {
         // Row 1 names keep, a Method row of Box<T>. The CALL in run names row 1.
         rejected(patch(file, METHOD_SPEC, 1, 0, methodToken(file, "a.Box", "keep")), callOffset(file, 0x10000001),
                 "method a.Box::keep belongs to a type with type parameters, so only a MemberRef of an instantiation"
-                + " names it (Q120)");
+                + " names it (bytecode.md §3.1)");
     }
 
     @Test
@@ -461,10 +464,11 @@ public final class MethodSpecTableTest {
         byte[] file = roundTrip(module);
         int plain = methodToken(file, "a.Util", "plain");
         rejected(retarget(file, plain, methodToken(file, "a.Util", "pick")), callOffset(file, plain),
-                "call names the GENERIC method pick, which an instruction names only through a MethodSpec (Q121)");
+                "call names the GENERIC method pick, which an instruction names only through a MethodSpec"
+                + " (bytecode.md §8.1)");
         rejected(retarget(file, plain, memberRefToken(file, "conv")), callOffset(file, plain),
                 "call names the GENERIC method reflect.core.Lib::conv, which an instruction names only through a"
-                + " MethodSpec (Q121)");
+                + " MethodSpec (bytecode.md §8.1)");
     }
 
     @Test

@@ -15,7 +15,7 @@
 
 // A static field has one storage per class (MEM-05), which starts at zero (BC-17), and which every
 // method reads and writes through ldsfld and stsfld (BC-04). A field of type byte keeps the low 8
-// bits of a store, as an instance field does (Q104).
+// bits of a store, as an instance field does (BC-04).
 .class public final statics.Counter {
     .field public static int count
     .field public static long big

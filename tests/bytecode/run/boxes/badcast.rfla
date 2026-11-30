@@ -6,8 +6,8 @@
 .requires reflect.io
 
 // castclass passes a box to reflect.core.Object, and throws ClassCastException for a type that is no supertype of its
-// value type, such as reflect.core.String (Q108). Until v0.0.8 the exception is a fault, which ends the run with exit
-// code 1 (Q89), so the line "after" does not print.
+// value type, such as reflect.core.String (VM-33). Until v0.0.8 the exception is a fault, which ends the run with exit
+// code 1 (VM-28), so the line "after" does not print.
 .class public final badcast.App {
     .method public static void main(reflect.core.String[] args) {
         ldc.i4   7

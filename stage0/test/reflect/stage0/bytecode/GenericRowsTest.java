@@ -15,12 +15,13 @@ import static reflect.stage0.bytecode.TestModules.unwritable;
 public final class GenericRowsTest {
     private static final TypeSig VOID = new TypeSig.Primitive(SigCode.VOID);
     private static final TypeSig INT = new TypeSig.Primitive(SigCode.I32);
-    private static final String BOX = "a.Box has type parameters, so only an instantiation names it (Q120)";
-    private static final String FACE = "a.Face has type parameters, so only an instantiation names it (Q120)";
+    private static final String BOX = "a.Box has type parameters, so only an instantiation names it (bytecode.md §3.1)";
+    private static final String FACE = "a.Face has type parameters, so only an instantiation names it"
+            + " (bytecode.md §3.1)";
     private static final String MEMBER = " belongs to a type with type parameters, so only a MemberRef of an instantiation"
-            + " names it (Q120)";
+            + " names it (bytecode.md §3.1)";
     private static final String MAIN = "the main class a.Box has type parameters, but VM-12 runs main without type"
-            + " arguments (Q132)";
+            + " arguments (bytecode.md §3.1)";
     // a.Box, a.Face and a.Plain are TypeDef rows 1 to 3; Box::count is Field row 1; Box::make, Box::v, Plain::m and
     // Plain::v are Method rows 1 to 4.
     private static final int BOX_ROW = (TableId.TYPE_DEF << 24) | 1;
@@ -119,20 +120,25 @@ public final class GenericRowsTest {
 
     @Test
     public static void theWriterFindsTheMemberOfAnInstantiationInItsType() {
-        // The MemberRef rows of a.Box<int> name a.Box::count, a.Box::make and a.Box::v with their signatures (Q133).
+        // The MemberRef rows of a.Box<int> name a.Box::count, a.Box::make and a.Box::v with their signatures
+        // (bytecode.md §3.1).
         String owner = "MemberRef a.Box<reflect.core.Int32>::";
         var uses = new Uses();
         uses.memberRef("itme", new FieldSig(INT));
-        unwritable(uses.module, owner + "itme: the module defines no field a.Box::itme of this type (Q133)");
+        unwritable(uses.module, owner + "itme: the module defines no field a.Box::itme of this type"
+                + " (bytecode.md §3.1)");
         uses = new Uses();
         uses.memberRef("count", new FieldSig(new TypeSig.TypeVar(false, 0)));
-        unwritable(uses.module, owner + "count: the module defines no field a.Box::count of this type (Q133)");
+        unwritable(uses.module, owner + "count: the module defines no field a.Box::count of this type"
+                + " (bytecode.md §3.1)");
         uses = new Uses();
         uses.memberRef("make", new MethodSig(0, 0, VOID, list()));
-        unwritable(uses.module, owner + "make: the module defines no method a.Box::make with this signature (Q133)");
+        unwritable(uses.module, owner + "make: the module defines no method a.Box::make with this signature"
+                + " (bytecode.md §3.1)");
         uses = new Uses();
         uses.memberRef("count", new MethodSig(SigCode.METHOD_STATIC, 0, INT, list()));
-        unwritable(uses.module, owner + "count: the module defines no method a.Box::count with this signature (Q133)");
+        unwritable(uses.module, owner + "count: the module defines no method a.Box::count with this signature"
+                + " (bytecode.md §3.1)");
     }
 
     @Test
@@ -140,10 +146,10 @@ public final class GenericRowsTest {
         byte[] file = roundTrip(new Uses().module);
         // The MemberRef rows are count, make and v of a.Box<int>; the name of a.Box, TypeDef row 1, keeps them sorted.
         reject(file, TableId.MEMBER_REF, 1, 1, column(file, TableId.TYPE_DEF, 1, 0),
-                "the module defines no field a.Box::Box of this type (Q133)");
+                "the module defines no field a.Box::Box of this type (bytecode.md §3.1)");
         rejected(patch(file, TableId.MEMBER_REF, 2, 2, column(file, TableId.MEMBER_REF, 3, 2)),
                 columnOffset(file, TableId.MEMBER_REF, 2, 1), "the module defines no method a.Box::make with this signature"
-                + " (Q133)");
+                + " (bytecode.md §3.1)");
     }
 
     /**

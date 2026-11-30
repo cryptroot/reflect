@@ -6,7 +6,7 @@
 .requires reflect.io
 
 // ldfld of a field of null throws NullPointerException (BC-14). A local of a reference type starts
-// at null (BC-17). Until v0.0.8 the exception is a fault, which ends the run with exit code 1 (Q89).
+// at null (BC-17). Until v0.0.8 the exception is a fault, which ends the run with exit code 1 (VM-28).
 .class public final nullfield.Point {
     .field public int x
 }

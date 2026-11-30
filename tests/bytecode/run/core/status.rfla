@@ -3,7 +3,7 @@
 .main status.App
 .requires reflect.core
 
-// The result of an int main is the exit code (ex §2.4, README §6.2).
+// The result of an int main is the exit code (ex §2.4, VM-28).
 .class public final status.App {
     .method public static int main(reflect.core.String[] args) {
         ldc.i4   6

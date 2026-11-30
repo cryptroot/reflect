@@ -5,7 +5,7 @@
 .requires reflect.core
 .requires reflect.io
 
-// throw of null throws NullPointerException, as the JVM's athrow does (BC-14, Q116).
+// throw of null throws NullPointerException, as the JVM's athrow does (BC-14, VM-06).
 .class public final nullthrow.App {
     .method public static void main(reflect.core.String[] args) {
         .locals (reflect.core.RuntimeException? none)

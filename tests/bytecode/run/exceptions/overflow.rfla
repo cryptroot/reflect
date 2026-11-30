@@ -11,7 +11,7 @@
 
 // VM0 counts its frames, natives included, and a call that would make more than 200,000 throws StackOverflowError at
 // the call, so an unbounded recursion overflows at the same depth each time, and VM0 has room to make the exception
-// (Q118). main is the first frame.
+// (VM-20). main is the first frame.
 .class public final overflow.Echo {
     .method public void new() {
         ldarg    0

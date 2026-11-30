@@ -5,8 +5,8 @@
 .requires reflect.core
 .requires reflect.io
 
-// charAt throws IndexOutOfBoundsException for an index outside the string, such as its length (Q110). Until v0.0.8
-// the exception is a fault, which ends the run with exit code 1 (Q89), so the line "after" does not print.
+// charAt throws IndexOutOfBoundsException for an index outside the string, such as its length (NUM-05). Until v0.0.8
+// the exception is a fault, which ends the run with exit code 1 (VM-28), so the line "after" does not print.
 .class public final index.App {
     .method public static void main(reflect.core.String[] args) {
         ldstr    "abc"

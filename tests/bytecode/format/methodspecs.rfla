@@ -1,7 +1,7 @@
-// Generic methods (Q80, Q120, Q121, Q131, Q133): a .memberref names a GENERIC method by the count of its type
-// parameters, an instruction names an instantiation by its type arguments, and a .methodspec declares an
-// instantiation that no instruction names. The !!0 names the type parameter of the method that the signature
-// belongs to, and !0 names the type parameter of the type (Q131).
+// Generic methods (BC-08, bytecode.md §3.1, bytecode.md §8.1): a .memberref names a GENERIC method by the count of its
+// type parameters, an instruction names an instantiation by its type arguments, and a .methodspec declares an
+// instantiation that no instruction names. The !!0 names the type parameter of the method that the signature belongs
+// to, and !0 names the type parameter of the type (bytecode.md §8.1).
 .module demo 1.0.0
 .requires reflect.core
 

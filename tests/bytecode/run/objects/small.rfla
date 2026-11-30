@@ -19,7 +19,7 @@
 
 // A field of type boolean, byte, ubyte, short, ushort or char keeps the low 8 or 16 bits of the i32
 // that stfld stores, and ldfld widens them: byte and short sign-extend, the others zero-extend (BC-04,
-// Q104). The expected lines come from typed arrays of the same widths, outside VM0.
+// BC-04). The expected lines come from typed arrays of the same widths, outside VM0.
 .class public final small.Fields {
     .field public byte b
     .field public ubyte ub

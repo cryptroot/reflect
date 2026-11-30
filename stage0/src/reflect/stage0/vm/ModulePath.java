@@ -10,7 +10,7 @@ import java.util.List;
 import reflect.stage0.lib.Nullable;
 
 /**
- * The module path (MOD-03, Q88): directories, in which the module of requires m is the file
+ * The module path (MOD-03, VM-12): directories, in which the module of requires m is the file
  * m.rflc. Exactly one directory may hold it; a directory that the path names twice counts once.
  */
 public final class ModulePath implements ModuleSource {

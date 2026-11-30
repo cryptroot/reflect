@@ -5,9 +5,9 @@
 .requires reflect.core
 .requires reflect.io
 
-// unbox takes only a box of exactly its type, so an enum and its backing type are two types (TYP-03, Q107), and
+// unbox takes only a box of exactly its type, so an enum and its backing type are two types (TYP-03, VM-33), and
 // unbox int of a box of badunbox.Level throws ClassCastException. Until v0.0.8 the exception is a fault, which ends
-// the run with exit code 1 (Q89), so the line "after" does not print.
+// the run with exit code 1 (VM-28), so the line "after" does not print.
 .class public enum badunbox.Level : int {
 }
 

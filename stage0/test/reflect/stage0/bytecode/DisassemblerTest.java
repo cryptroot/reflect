@@ -77,8 +77,8 @@ public final class DisassemblerTest {
                 + ".typeref reflect.core.String\n";
         // Global and nested types sort first, by name; a TypeDef token comes before a TypeRef token. Brackets
         // stand where the prefix rule gives another module or none, where the module defines a type of the name,
-        // and before the struct of a primitive, with the module's own name for its own struct (Q76, Q81). Without
-        // its @, the global type final would read as a flag (Q82).
+        // and before the struct of a primitive, with the module's own name for its own struct (BC-25). Without
+        // its @, the global type final would read as a flag (BC-25).
         assertEquals(".module demo 1.0.0\n"
                 + ".requires other\n"
                 + ".requires reflect.core\n"
@@ -160,7 +160,7 @@ public final class DisassemblerTest {
                 + ".class public struct demo.Pair {\n"
                 + "}\n";
         // Primitives by struct name, valuetype before every value type in a signature, flags in the order of their
-        // bits, and the full form of each MemberRef that no instruction names (Q52, Q69, Q80).
+        // bits, and the full form of each MemberRef that no instruction names (BC-25).
         assertEquals(".module demo 1.0.0\n"
                 + ".requires other\n"
                 + ".requires reflect.core\n"
@@ -200,8 +200,8 @@ public final class DisassemblerTest {
 
     @Test
     public static void aGenericMemberRefPrintsItsCount() throws Exception {
-        // A GENERIC MemberRef names its method by the count of type parameters, as in <1> (Q121). The !!0 is the
-        // method's own type parameter (Q131).
+        // A GENERIC MemberRef names its method by the count of type parameters, as in <1> (BC-25). The !!0 is the
+        // method's own type parameter (BC-25).
         var module = new ModuleDef("m", 0, 0, 0);
         var core = new ModuleRef("reflect.core", 0);
         var list = new TypeRef(core, "reflect.core", "List");
@@ -217,7 +217,7 @@ public final class DisassemblerTest {
     public static void typeParamsPrintWhereTheyAreDeclared() throws Exception {
         // The names, the kinds and the bounds stand where the type parameters are declared, !n and !!n where they are
         // used, and brackets before a type of the module that a type parameter hides; a nested type has type
-        // parameters of its own only (Q52, Q81, BC-25).
+        // parameters of its own only (BC-25).
         String text = ".module m 0.0.0\n"
                 + ".requires reflect.core\n"
                 + ".class public T {\n"
@@ -493,7 +493,7 @@ public final class DisassemblerTest {
         byte[] file = ModuleWriter.write(OverrideTableTest.animals());
         String canonical = Disassembler.text(ModuleReader.read(file));
         // Dog::speak overrides Animal::speak, Method row 2, before Pet::speak, row 6. The Override row of
-        // Animal::toString names Object::toString, so no .memberref declares it (Q80, Q97).
+        // Animal::toString names Object::toString, so no .memberref declares it (BC-25).
         assertEquals(".module a 0.0.0\n"
                 + ".requires reflect.core\n"
                 + "\n"
@@ -541,7 +541,7 @@ public final class DisassemblerTest {
         byte[] file = ModuleWriter.write(TypeSpecTableTest.specs());
         String canonical = Disassembler.text(ModuleReader.read(file));
         // Nothing names TypeSpec rows 2 and 6, long and int[], so .typespec declares them in row order, after
-        // the .typeref lines and before the .memberref lines (Q99). The TypeRef row of ArrayList needs no
+        // the .typeref lines and before the .memberref lines (BC-25). The TypeRef row of ArrayList needs no
         // .typeref, since TypeSpec rows name it.
         assertEquals(".module a 0.0.0\n"
                 + ".requires reflect.collections\n"
@@ -594,7 +594,7 @@ public final class DisassemblerTest {
         byte[] file = ModuleWriter.write(ConstantTableTest.constants());
         String canonical = Disassembler.text(ModuleReader.read(file));
         // A signed type takes a signed decimal, an unsigned type and a char an unsigned one, and a float and a
-        // string the forms of their operands (Q98).
+        // string the forms of their operands (BC-25).
         assertEquals(".module a 0.0.0\n"
                 + ".requires reflect.core\n"
                 + "\n"
@@ -643,7 +643,7 @@ public final class DisassemblerTest {
     public static void theConstantOfAnEnumStatesItsBackingType() throws Exception {
         byte[] file = ModuleWriter.write(ConstantTableTest.enums());
         String canonical = Disassembler.text(ModuleReader.read(file));
-        // The backing type that the Constant states comes before its value, by its struct, for every enum (Q109).
+        // The backing type that the Constant states comes before its value, by its struct, for every enum (BC-25).
         assertEquals(".module a 0.0.0\n"
                 + ".requires other\n"
                 + ".requires reflect.core\n"

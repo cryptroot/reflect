@@ -23,7 +23,7 @@ public final class TypeSpecScopeTest {
     @Test
     public static void aRowThatNothingNamesHasNoScope() throws Exception {
         var uses = new Uses();
-        // .typespec !0, .typespec !!0 and .memberref void reflect.core.List<!0>::clear() serve every use (Q120).
+        // .typespec !0, .typespec !!0 and .memberref void reflect.core.List<!0>::clear() serve every use (BC-03).
         uses.module.typeSpecs().add(new TypeSpec(new TypeSig.TypeVar(false, 5)));
         uses.module.typeSpecs().add(new TypeSpec(new TypeSig.TypeVar(true, 5)));
         uses.module.memberRefs().add(new MemberRef(uses.listOfVar, "clear", new MethodSig(0, 0, VOID, list())));

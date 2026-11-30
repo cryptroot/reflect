@@ -12,7 +12,7 @@ import reflect.stage0.vm.ModulePath;
 import reflect.stage0.vm.Vm;
 
 /**
- * The command vm0 run (README §6.2): runs a module on VM0 with the modules of the module path. The
+ * The command vm0 run (development.md §3.3): runs a module on VM0 with the modules of the module path. The
  * options come before the module file; the words after it are the arguments of main.
  */
 final class Vm0 {
@@ -21,7 +21,7 @@ final class Vm0 {
     private Vm0() {
     }
 
-    /** The exit code of the run (Q89), or 2 for wrong arguments or a file that cannot be read. */
+    /** The exit code of the run (VM-28), or 2 for wrong arguments or a file that cannot be read. */
     static int run(String[] args, PrintStream out, PrintStream err) {
         if (args.length == 0 || !args[0].equals("run")) {
             return usage(err);

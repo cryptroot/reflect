@@ -13,8 +13,8 @@ import reflect.stage0.bytecode.TypeSig;
 import reflect.stage0.bytecode.TypeSpec;
 
 /**
- * The text of a signature, in the full form of a .rfla MethodRef with primitive keywords (Q52,
- * Q69). It keys the natives, and messages show it. With scopes, each named type also states its
+ * The text of a signature, in the full form of a .rfla MethodRef with primitive keywords (BC-08,
+ * BC-08). It keys the natives, and messages show it. With scopes, each named type also states its
  * module in brackets, so two modules that define one name give two texts: VM0 compares a MemberRef
  * with the members of another module by that text.
  */
@@ -44,7 +44,7 @@ final class Spelling {
         return "(" + String.join(", ", params) + ((signature.flags() & SigCode.METHOD_VARIADIC) != 0 ? "..." : "") + ")";
     }
 
-    /** A field of a type: its type, the type and the name, as a FieldRef in full form states it (Q69). */
+    /** A field of a type: its type, the type and the name, as a FieldRef in full form states it (BC-08). */
     static String field(String owner, String name, TypeSig type, String module, boolean scoped) {
         return type(type, module, scoped) + " " + owner + "::" + name;
     }

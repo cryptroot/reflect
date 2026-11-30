@@ -42,14 +42,14 @@ final class RuntimeField {
         return slot;
     }
 
-    /** The storage of the field's type that Vm.storage gives, for an enum the code of its backing type (Q107). */
+    /** The storage of the field's type that Vm.storage gives, for an enum the code of its backing type (VM-33). */
     int storage() {
         return storage;
     }
 
     /**
-     * The value that the field holds after a store of this value (BC-04, Q104): a field of type
-     * boolean, byte, ubyte, short, ushort or char, or of an enum with such a backing type (Q107),
+     * The value that the field holds after a store of this value (BC-04): a field of type
+     * boolean, byte, ubyte, short, ushort or char, or of an enum with such a backing type (VM-33),
      * keeps the low 8 or 16 bits of the i32, which a load gives back sign-extended for byte and short
      * and zero-extended for the others.
      */

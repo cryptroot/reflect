@@ -28,7 +28,7 @@
 .requires reflect.core
 .requires reflect.io
 
-// The exception classes of the stubs (EXC-01, Q112): Throwable keeps the message and the cause that its constructors
+// The exception classes of the stubs (EXC-01, VM-31): Throwable keeps the message and the cause that its constructors
 // get, and its text is the qualified name of the run-time type, then ": " and the message when there is one. Each
 // class has new() and new(String?), and Throwable, Exception, RuntimeException, Error and ExceptionInInitializerError
 // new(String?, Throwable?) too. The exceptions that VM0 raises extend RuntimeException or Error, and IOException of

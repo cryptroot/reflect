@@ -9,8 +9,8 @@
 .requires reflect.io
 
 // A call on a box runs the method of reflect.core.Object that it names, since a value type has no methods of its own
-// before v0.4, so toString() gives the qualified name of the value type (Q103, Q108). String.valueOf calls it, and so
-// println prints that name for a box.
+// before v0.4, so toString() gives the qualified name of the value type (MEM-07, VM-33). String.valueOf calls it, and
+// so println prints that name for a box.
 .class public enum calls.Level : ubyte {
 }
 

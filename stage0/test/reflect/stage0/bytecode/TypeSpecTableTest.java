@@ -77,9 +77,9 @@ public final class TypeSpecTableTest {
     @Test
     public static void theWriterRejectsInvalidTypeSpecs() {
         unwritable(with(new TypeSig.Named(false, OBJECT)), "TypeSpec reflect.core.Object: a type by name is its TypeDef"
-                + " or TypeRef row, never a TypeSpec (Q99)");
+                + " or TypeRef row, never a TypeSpec (bytecode.md §3.1)");
         unwritable(with(new TypeSig.ByRef(SigCode.BYREF_REF, INT)), "TypeSpec ref reflect.core.Int32: BYREF stands only"
-                + " as a type that a signature lists, never in a TypeSpec (Q99)");
+                + " as a type that a signature lists, never in a TypeSpec (bytecode.md §3.1)");
         unwritable(with(VOID), "TypeSpec void: VOID stands outside a return type (BC-03)");
         unwritable(with(new TypeSig.Wildcard(SigCode.WILDCARD_ANY, null)),
                 "TypeSpec ?: WILDCARD stands outside a type argument (BC-03)");

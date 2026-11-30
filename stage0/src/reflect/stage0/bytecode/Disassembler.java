@@ -7,12 +7,12 @@ import reflect.stage0.lib.Map;
 import reflect.stage0.lib.Nullable;
 
 /**
- * The disassembler rfld (README §7.5): prints the canonical .rfla text of a module (BC-25), which rfla
+ * The disassembler rfld (development.md §3.2): prints the canonical .rfla text of a module (BC-25), which rfla
  * assembles back to the same bytes (BC-08). The text follows the order of the binary, one directive
  * per line, with four spaces of indentation per level and LF line ends.
  */
 public final class Disassembler {
-    /** The quoted words of §8.1; a type name or a module name that is one of them takes @ (Q82). */
+    /** The quoted words of §8.1; a type name or a module name that is one of them takes @ (BC-25). */
     static final String[] WORDS = {"transitive", "static", "to", "hex", "public", "protected", "private", "abstract",
         "final", "sealed", "unsealed", "interface", "struct", "ref", "record", "enum", "annotation", "extends",
         "implements", "const", "backing", "true", "false", "virtual", "native", "extern", "unsafe", "mutating",
@@ -40,7 +40,7 @@ public final class Disassembler {
 
     private final ModuleDef module;
     private final StringBuilder text = new StringBuilder();
-    // The top-level types by qualified name, which the name alone means (Q76).
+    // The top-level types by qualified name, which the name alone means (BC-25).
     private final Map<String, TypeDef> types = new HashMap<>();
     private final Map<TypeRef, Boolean> namedTypes = new HashMap<>();
     private final Map<TypeSpec, Boolean> namedSpecs = new HashMap<>();
@@ -48,7 +48,7 @@ public final class Disassembler {
     private final Map<MethodSpec, Boolean> namedMethodSpecs = new HashMap<>();
     private final Map<FieldDef, TypeDef> fieldOwners = new HashMap<>();
     private final Map<MethodDef, TypeDef> methodOwners = new HashMap<>();
-    // The type parameters of the type and of the method that the text prints, whose names hide types (Q52).
+    // The type parameters of the type and of the method that the text prints, whose names hide types (BC-25).
     private List<GenericParamDef> typeScope = new ArrayList<>();
     private List<GenericParamDef> methodScope = new ArrayList<>();
 
@@ -71,7 +71,7 @@ public final class Disassembler {
 
     // The TypeRef, TypeSpec, MemberRef and MethodSpec rows that a column, a signature, a TypeSpec row, an
     // instruction, a region, a stack map frame, an Override row or a MethodSpec row names; .typeref, .typespec,
-    // .memberref and .methodspec declare the others (Q80, Q99, Q121). A MethodSpec row names its method and its
+    // .memberref and .methodspec declare the others (BC-25). A MethodSpec row names its method and its
     // type arguments, whether an instruction names the row or not.
     private void collect() {
         for (TypeDef type : module.types()) {
@@ -301,7 +301,7 @@ public final class Disassembler {
     }
 
     // TypeParams of §8.1 in row order: each name, which stands where the grammar takes no word and so needs no @
-    // (Q82), then after extends the word of its kind and its bounds in row order, joined by & (Q52).
+    // (BC-25), then after extends the word of its kind and its bounds in row order, joined by & (BC-25).
     private String typeParams(List<GenericParamDef> params) {
         if (params.isEmpty()) {
             return "";
@@ -325,7 +325,7 @@ public final class Disassembler {
 
     // A .method with its flags, return type, name and parameters; ... after the type of the last
     // parameter of a variadic method (MEM-10). Its .override lines come first in its braces, in row
-    // order (Q97).
+    // order (BC-25).
     private void method(MethodDef method, int depth) {
         MethodSig signature = method.signature();
         methodScope = method.typeParams();
@@ -510,9 +510,9 @@ public final class Disassembler {
         return text.append(')').toString();
     }
 
-    // Constant of §8.1 (Q98): true or false, a signed decimal for a signed type, an unsigned one for an unsigned type
+    // Constant of §8.1 (BC-25): true or false, a signed decimal for a signed type, an unsigned one for an unsigned type
     // and a char, a float as an operand, a string with its escapes, and for an enum the backing type that the row
-    // states, by its struct as a signature spells it, before its number (Q109).
+    // states, by its struct as a signature spells it, before its number (BC-25).
     private static String constant(TypeSig type, Constant value) {
         if (value instanceof Constant.Text text) {
             return string(text.text());
@@ -576,7 +576,7 @@ public final class Disassembler {
         return text.append('"').toString();
     }
 
-    // FieldRef of §8.1 in its full form (Q69): the type of the field, then the type that holds it.
+    // FieldRef of §8.1 in its full form (BC-25): the type of the field, then the type that holds it.
     private String fieldRef(FieldHandle field) {
         if (field instanceof FieldDef def) {
             return type(def.type()) + " " + typeName(fieldOwners.get(def)) + "::" + def.name();
@@ -585,9 +585,9 @@ public final class Disassembler {
         return type(((FieldSig) ref.signature()).type()) + " " + typeName(ref.parent()) + "::" + ref.name();
     }
 
-    // MethodRef of §8.1 in its full form (Q69): static, the return type, the type that holds the method and
+    // MethodRef of §8.1 in its full form (BC-25): static, the return type, the type that holds the method and
     // its name. A GENERIC method has its count of type parameters, and a MethodSpec has its type arguments
-    // in its place (Q121). Then come the parameter types.
+    // in its place (BC-25). Then come the parameter types.
     private String methodRef(MethodHandle method) {
         MethodHandle declared = method instanceof MethodSpec spec ? spec.method() : method;
         TypeHandle holder;
@@ -624,8 +624,8 @@ public final class Disassembler {
         return (signature.flags() & SigCode.METHOD_VARIADIC) != 0 && param == signature.params().size() - 1;
     }
 
-    // A type as a signature holds it (BC-03): a primitive by its struct (Q52), and valuetype before a value
-    // type, the module's own too (Q69).
+    // A type as a signature holds it (BC-03): a primitive by its struct (BC-25), and valuetype before a value
+    // type, the module's own too (BC-25).
     private String type(TypeSig type) {
         if (type instanceof TypeSig.Primitive primitive) {
             return primitive.code() == SigCode.VOID ? "void" : Signatures.primitiveName(primitive.code());
@@ -669,8 +669,8 @@ public final class Disassembler {
     }
 
     // A type as a token names it: a TypeDef or TypeRef row by its name, with the module in brackets where the
-    // name alone means another type, the primitive or a type parameter in scope (Q52, Q76, Q81), and a TypeSpec
-    // row by its type as a signature spells it, valuetype included (Q99). A TypeRef in the global namespace
+    // name alone means another type, the primitive or a type parameter in scope (BC-25), and a TypeSpec
+    // row by its type as a signature spells it, valuetype included (BC-25). A TypeRef in the global namespace
     // has brackets always, since no module holds that namespace.
     private String typeName(TypeHandle type) {
         if (type instanceof TypeSpec spec) {
@@ -696,7 +696,7 @@ public final class Disassembler {
         return (plain ? "" : "[" + escape(required.name()) + "]") + qualified(ref);
     }
 
-    // The spelling of GEN-12, with @ before the name of a top-level type that is a word (Q82).
+    // The spelling of GEN-12, with @ before the name of a top-level type that is a word (BC-25).
     private static String qualified(TypeHandle type) {
         if (type instanceof TypeDef def) {
             TypeDef outer = def.enclosing();
@@ -720,7 +720,7 @@ public final class Disassembler {
         return namespace.isEmpty() ? name : namespace + "." + name;
     }
 
-    // The required module whose name is the namespace or its longest prefix at a dot (Q76).
+    // The required module whose name is the namespace or its longest prefix at a dot (BC-25).
     private @Nullable ModuleRef prefixModule(String namespace) {
         @Nullable ModuleRef best = null;
         for (ModuleRef ref : module.requires()) {
@@ -733,7 +733,7 @@ public final class Disassembler {
         return best;
     }
 
-    // The name, with @ before it when it is a word of the grammar (Q82).
+    // The name, with @ before it when it is a word of the grammar (BC-25).
     private static String escape(String name) {
         for (String word : WORDS) {
             if (word.equals(name)) {

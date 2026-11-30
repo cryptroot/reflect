@@ -15,7 +15,7 @@ sealed interface TypeSyntax permits TypeSyntax.Primitive, TypeSyntax.Named, Type
     record Primitive(Token token, int code) implements TypeSyntax {
     }
 
-    /** A type by name: valuetype, the module in brackets (Q76), the name and the type arguments. */
+    /** A type by name: valuetype, the module in brackets (BC-08), the name and the type arguments. */
     record Named(Token token, boolean valueType, @Nullable Token scope, TypeName name, List<TypeSyntax> arguments)
             implements TypeSyntax {
     }

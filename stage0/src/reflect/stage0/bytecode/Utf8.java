@@ -1,7 +1,7 @@
 package reflect.stage0.bytecode;
 
 /**
- * Strict UTF-8 (RFC 3629) for IDENTS and DEBUG (BC-02), in R0-shaped Java (Q47): no overlong
+ * Strict UTF-8 (RFC 3629) for IDENTS and DEBUG (BC-02), in R0-shaped Java (BOOT-03): no overlong
  * form, no surrogate and nothing above U+10FFFF, so each string has exactly one encoding.
  */
 public final class Utf8 {

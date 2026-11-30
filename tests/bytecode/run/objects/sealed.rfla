@@ -10,7 +10,7 @@
 .requires reflect.io
 
 // A sealed type permits the subtypes that its own module defines, each final, sealed or unsealed, and a
-// record and a value type count as final; below an unsealed type, any subtype may follow (DAT-06, Q95).
+// record and a value type count as final; below an unsealed type, any subtype may follow (DAT-06).
 .class public abstract sealed hierarchy.Shape {
     .method public void new() {
         ldarg    0

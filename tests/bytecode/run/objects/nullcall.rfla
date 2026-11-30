@@ -6,8 +6,8 @@
 .requires reflect.io
 
 // call of an instance method checks its receiver for null before the method runs, as the JVM's
-// invokespecial does (Q100), so "inside" does not print, although bump never reads this. Until v0.0.8
-// the exception is a fault, which ends the run with exit code 1 (Q89).
+// invokespecial does (BC-14), so "inside" does not print, although bump never reads this. Until v0.0.8
+// the exception is a fault, which ends the run with exit code 1 (VM-28).
 .class public final nullcall.Counter {
     .method public void bump() {
         ldstr    "inside"

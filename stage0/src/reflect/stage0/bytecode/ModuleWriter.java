@@ -7,7 +7,7 @@ import reflect.stage0.lib.Map;
 import reflect.stage0.lib.Nullable;
 
 /**
- * Writes a module (README §7.3): it sorts the tables by their keys and numbers the rows, makes the
+ * Writes a module (BC-11): it sorts the tables by their keys and numbers the rows, makes the
  * heap references in the canonical order of BC-24 while it writes the rows, lays out the sections,
  * and writes DEBUG from the line entries and local names of the bodies. Content that breaks a rule,
  * or exceeds a limit of BC-21, is an error, never a truncated module.
@@ -17,7 +17,7 @@ public final class ModuleWriter {
     static final int VISIBILITY = Flags.PUBLIC | Flags.PROTECTED | Flags.PRIVATE;
     static final int TYPE_FLAGS = VISIBILITY | Flags.TYPE_ABSTRACT | Flags.TYPE_FINAL | Flags.TYPE_SEALED
             | Flags.TYPE_UNSEALED;
-    // A TypeDef row holds at most one of these (Q95).
+    // A TypeDef row holds at most one of these (bytecode.md §3.1).
     static final int SEALING = Flags.TYPE_FINAL | Flags.TYPE_SEALED | Flags.TYPE_UNSEALED;
     static final int FIELD_FLAGS = VISIBILITY | Flags.FIELD_STATIC | Flags.FIELD_FINAL | Flags.FIELD_CONST
             | Flags.FIELD_BACKING;
@@ -30,7 +30,7 @@ public final class ModuleWriter {
     // known to this module. A field, a method and a body see those of their type and method (scope).
     static final Signatures.Scope DEFINITION = new Signatures.Scope(0, 0);
     static final Signatures.Scope REFERENCE = new Signatures.Scope(-1, 0);
-    // A TypeSpec row serves every type and method that names it, so each use checks its VAR and MVAR (Q120).
+    // A TypeSpec row serves every type and method that names it, so each use checks its VAR and MVAR (BC-03).
     static final Signatures.Scope ANY = new Signatures.Scope(-1, -1);
 
     private final ModuleDef module;
@@ -72,7 +72,8 @@ public final class ModuleWriter {
     private final Map<MethodSpec, Integer> methodSpecMethods = new HashMap<>();
     private final Map<MethodSpec, byte[]> methodSpecBlobs = new HashMap<>();
     private final List<OverrideRow> overrides = new ArrayList<>();
-    // The type that lists each Field and Method row, which a use of a member of a generic type needs (Q120).
+    // The type that lists each Field and Method row, which a use of a member of a generic type needs (bytecode.md
+    // §3.1).
     private final Map<Handle, TypeDef> owners = new HashMap<>();
 
     private ModuleWriter(ModuleDef module) {
@@ -118,10 +119,10 @@ public final class ModuleWriter {
         }
     }
 
-    /** Why the type cannot be the main class, or null: VM-12 runs main without type arguments (Q132). */
+    /** Why the type cannot be the main class, or null: VM-12 runs main without type arguments (bytecode.md §3.1). */
     static @Nullable String mainProblem(@Nullable TypeDef main) {
         return main != null && !main.typeParams().isEmpty() ? "the main class " + main.qualifiedName()
-                + " has type parameters, but VM-12 runs main without type arguments (Q132)" : null;
+                + " has type parameters, but VM-12 runs main without type arguments (bytecode.md §3.1)" : null;
     }
 
     /** Why the module cannot require the module of this name, or null: a requires cycle is an error (MOD-03). */
@@ -199,8 +200,8 @@ public final class ModuleWriter {
     }
 
     /**
-     * Why the type cannot have its base type, or null (Q96): only a class or a class record has one, and a base
-     * that the module defines is a class that is not FINAL and not a record. A VM checks a base of another module
+     * Why the type cannot have its base type, or null (bytecode.md §3.1): only a class or a class record has one, and a
+     * base that the module defines is a class that is not FINAL and not a record. A VM checks a base of another module
      * when it loads the type.
      */
     static @Nullable String baseProblem(TypeDef type) {
@@ -209,7 +210,7 @@ public final class ModuleWriter {
             return null;
         }
         if (type.kind() != Flags.KIND_CLASS && type.kind() != Flags.KIND_RECORD) {
-            return "type " + type.qualifiedName() + " has a base type, but only a class or a class record has one (Q96)";
+            return "type " + type.qualifiedName() + " has a base type, but only a class or a class record has one (bytecode.md §3.1)";
         }
         if (!(base instanceof TypeDef def)) {
             return null;
@@ -217,12 +218,12 @@ public final class ModuleWriter {
         String what = def.kind() == Flags.KIND_RECORD ? "a record" : def.kind() != Flags.KIND_CLASS ? "not a class"
                 : (def.flags() & Flags.TYPE_FINAL) != 0 ? "final" : null;
         return what == null ? null : "type " + type.qualifiedName() + " extends " + def.qualifiedName() + ", which is "
-                + what + " (Q96)";
+                + what + " (bytecode.md §3.1)";
     }
 
     /**
-     * The first rule that the type breaks on its own, or null: its name and namespace (Q83), a defined
-     * kind, defined flags with at most one visibility and at most one of FINAL, SEALED and UNSEALED (Q95),
+     * The first rule that the type breaks on its own, or null: its name and namespace (bytecode.md §3.1), a defined
+     * kind, defined flags with at most one visibility and at most one of FINAL, SEALED and UNSEALED (bytecode.md §3.1),
      * a backing type exactly for an enum, and namespace 0 when nested (BC-11). That the module lists it,
      * and its enclosing type, the writer checks.
      */
@@ -243,7 +244,7 @@ public final class ModuleWriter {
         }
         int sealing = type.flags() & SEALING;
         if (problem == null && (sealing & (sealing - 1)) != 0) {
-            problem = owner + " has more than one of FINAL, SEALED and UNSEALED (Q95)";
+            problem = owner + " has more than one of FINAL, SEALED and UNSEALED (bytecode.md §3.1)";
         }
         if (problem == null && type.kind() == Flags.KIND_ENUM && !integral(type.backing())) {
             problem = "enum " + type.name() + " has the backing type code " + type.backing()
@@ -512,7 +513,7 @@ public final class ModuleWriter {
         }
     }
 
-    /** The first rule that a type parameter of the owner breaks on its own, or null: its name (Q83) and a defined kind. */
+    /** The first rule that a type parameter of the owner breaks on its own, or null: its name (bytecode.md §3.1) and a defined kind. */
     static @Nullable String typeParamProblem(GenericParamDef param, String owner) {
         String problem = nameProblem("GenericParam name", param.name(), false, false);
         if (problem == null && (param.kind() < Flags.GENERIC_NONE || param.kind() > Flags.GENERIC_STRUCT)) {
@@ -524,12 +525,12 @@ public final class ModuleWriter {
 
     /**
      * Why the type parameter cannot follow the first count type parameters of its owner, or null: rfla reads
-     * a type parameter by its name, so no two of one owner share it (Q130).
+     * a type parameter by its name, so no two of one owner share it (bytecode.md §3.1).
      */
     static @Nullable String typeParamRepeats(String owner, List<GenericParamDef> params, int count, GenericParamDef param) {
         for (int i = 0; i < count; i++) {
             if (params.get(i).name().equals(param.name())) {
-                return owner + " has two type parameters " + param.name() + " (Q130)";
+                return owner + " has two type parameters " + param.name() + " (bytecode.md §3.1)";
             }
         }
         return null;
@@ -609,7 +610,7 @@ public final class ModuleWriter {
     }
 
     // The key of BC-11 is the token of the method, then the bytes of the type arguments. The token names a row that
-    // is numbered already, so the rows are sorted once the Method and MemberRef rows are numbered (Q121).
+    // is numbered already, so the rows are sorted once the Method and MemberRef rows are numbered (bytecode.md §3.1).
     private void numberMethodSpecs() throws ModuleFormatException {
         for (MethodSpec spec : module.methodSpecs()) {
             String owner = "MethodSpec " + spec.qualifiedName();
@@ -640,9 +641,9 @@ public final class ModuleWriter {
 
     /**
      * Why the MethodSpec row cannot instantiate its method, or null: the method is a Method row or a MemberRef
-     * with a METHOD signature (BC-11), it is GENERIC (Q121), and the row gives one type argument for each of its
-     * type parameters, each of which a signature may list (BC-03). The row names no instantiation of a member of
-     * a generic type, so code that names the row is checked for that (Q120).
+     * with a METHOD signature (BC-11), it is GENERIC (bytecode.md §3.1), and the row gives one type argument for each
+     * of its type parameters, each of which a signature may list (BC-03). The row names no instantiation of a member of
+     * a generic type, so code that names the row is checked for that (bytecode.md §3.1).
      */
     static @Nullable String methodSpecProblem(MethodSpec spec, String module) {
         String row = "MethodSpec " + spec.qualifiedName();
@@ -655,17 +656,18 @@ public final class ModuleWriter {
             return row + " names a MemberRef of a field, which is not a method (BC-11)";
         }
         if ((method.flags() & SigCode.METHOD_GENERIC) == 0) {
-            return row + " instantiates a method that is not GENERIC (Q121)";
+            return row + " instantiates a method that is not GENERIC (bytecode.md §3.1)";
         }
         if (spec.arguments().size() != method.typeParams()) {
             return row + " gives " + spec.arguments().size() + " type arguments, but the method has "
-                    + method.typeParams() + " type parameters (Q121)";
+                    + method.typeParams() + " type parameters (bytecode.md §3.1)";
         }
         String problem = Signatures.instantiationProblem(spec.arguments(), ANY, module);
         return problem == null ? null : row + ": " + problem;
     }
 
-    /** The type of the module that a TypeSpec row instantiates, whose members the module defines (Q133), or null. */
+    /** The type of the module that a TypeSpec row instantiates, whose members the module defines (bytecode.md §3.1), or
+     * null. */
     static @Nullable TypeDef instantiated(TypeHandle handle) {
         return handle instanceof TypeSpec spec && spec.type() instanceof TypeSig.GenericInst generic
                 && generic.type().type() instanceof TypeDef def ? def : null;
@@ -674,8 +676,8 @@ public final class ModuleWriter {
     /**
      * Why the MemberRef names no member of its parent, or null: a parent that instantiates a type of the
      * module names a Field row of that type with the name and the type of the MemberRef, or a Method row with
-     * its name and signature, which Q85 makes unique (Q133). A VM finds a member of a type of another module
-     * when it links the reference (VM-16).
+     * its name and signature, which bytecode.md §3.1 makes unique. A VM finds a member of a type of
+     * another module when it links the reference (VM-16).
      */
     static @Nullable String memberRefProblem(MemberRef ref) {
         TypeDef type = instantiated(ref.parent());
@@ -689,14 +691,14 @@ public final class ModuleWriter {
                     return null;
                 }
             }
-            return "the module defines no field " + name + " of this type (Q133)";
+            return "the module defines no field " + name + " of this type (bytecode.md §3.1)";
         }
         for (MethodDef member : type.methods()) {
             if (member.name().equals(ref.name()) && member.signature().equals(ref.signature())) {
                 return null;
             }
         }
-        return "the module defines no method " + name + " with this signature (Q133)";
+        return "the module defines no method " + name + " with this signature (bytecode.md §3.1)";
     }
 
     // The key of BC-11: parent token, name, then the bytes of the signature.
@@ -759,7 +761,7 @@ public final class ModuleWriter {
     }
 
     /**
-     * Why the method of the type cannot fill the slot of the overridden method (BC-11, Q97), or null: the
+     * Why the method of the type cannot fill the slot of the overridden method (BC-11, BC-12), or null: the
      * method is a VIRTUAL or ABSTRACT instance method, and the overridden method is a method of another
      * type or a MemberRef with a METHOD signature. That the module lists the overridden method, the
      * writer checks.
@@ -784,7 +786,7 @@ public final class ModuleWriter {
         return null;
     }
 
-    /** Whether a method with these flags starts or fills a slot: a VIRTUAL or ABSTRACT instance method (Q97). */
+    /** Whether a method with these flags starts or fills a slot: a VIRTUAL or ABSTRACT instance method (BC-12). */
     static boolean hasSlot(int flags) {
         return (flags & Flags.METHOD_STATIC) == 0 && (flags & (Flags.METHOD_VIRTUAL | Flags.METHOD_ABSTRACT)) != 0;
     }
@@ -890,7 +892,7 @@ public final class ModuleWriter {
         return (table << 24) | row;
     }
 
-    /** Why the name does not fit its column, or null: an Ident, or a QName where dotted, and empty only where optional (Q83). */
+    /** Why the name does not fit its column, or null: an Ident, or a QName where dotted, and empty only where optional (bytecode.md §3.1). */
     static @Nullable String nameProblem(String what, String name, boolean dotted, boolean optional) {
         boolean fits = name.isEmpty() ? optional : dotted ? Lexer.isQualifiedName(name) : Lexer.isIdentifier(name);
         return fits ? null : "the " + what + " is \"" + name + "\", not " + (dotted ? "a dotted name of identifiers"
@@ -899,7 +901,7 @@ public final class ModuleWriter {
 
     /**
      * Why the field cannot follow the first count fields of its type, or null: a reference names a field
-     * by its name and type, so no two fields of a type share both (BC-11, Q85).
+     * by its name and type, so no two fields of a type share both (BC-11, bytecode.md §3.1).
      */
     static @Nullable String fieldRepeats(TypeDef type, int count, FieldDef field) {
         for (int i = 0; i < count; i++) {
@@ -1051,8 +1053,8 @@ public final class ModuleWriter {
                 tables.u32(blobs.blob(methodSpecBlobs.getOrDefault(spec, new byte[0])));
             }
         }
-        // The key of BC-11 is the field, so the rows follow the Field rows of the const fields (Q98). A string's
-        // value holds its LITERALS offset, so its literal comes before those of the bodies (BC-24).
+        // The key of BC-11 is the field, so the rows follow the Field rows of the const fields (bytecode.md §3.1). A
+        // string's value holds its LITERALS offset, so its literal comes before those of the bodies (BC-24).
         int constants = 0;
         for (FieldDef field : fields) {
             constants += field.constant() == null ? 0 : 1;

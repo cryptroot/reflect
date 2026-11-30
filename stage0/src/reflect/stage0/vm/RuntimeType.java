@@ -20,11 +20,11 @@ import reflect.stage0.lib.Nullable;
 
 /**
  * A run-time type (VM-03): a type of a module that VM0 has loaded at its first use (VM-13), with its type
- * arguments when it is an instantiation, which is a run-time type of its own (GEN-02), its base class (Q96)
+ * arguments when it is an instantiation, which is a run-time type of its own (GEN-02), its base class (VM-13)
  * and its interfaces, the slots of its instance fields, those of the base class first (VM-02), its vtable and
  * interface table (VM-04), the storage of its static fields, the state of its initialization (VM-07), and the
  * methods and fields that VM0 has linked. An array type is one too, by its element type, with the base class
- * reflect.core.Array (Q106).
+ * reflect.core.Array (VM-32).
  */
 final class RuntimeType {
     private final RuntimeModule module;
@@ -41,11 +41,11 @@ final class RuntimeType {
     private final @Nullable Object[] zeros;
     private final @Nullable Object[] statics;
     private final @Nullable MethodDef initializer;
-    // Whether the type is reflect.core.Throwable or a subclass of it, whose newobj records a stack trace (Q117).
+    // Whether the type is reflect.core.Throwable or a subclass of it, whose newobj records a stack trace (VM-21).
     private final boolean throwable;
     private RuntimeMethod[] vtable = new RuntimeMethod[0];
     private boolean started;
-    // The cause of a failed initialization (Q119), or null.
+    // The cause of a failed initialization (VM-07), or null.
     private @Nullable Instance failure;
 
     /**
@@ -103,7 +103,7 @@ final class RuntimeType {
     }
 
     /**
-     * The run-time type of the arrays of an element type (VM-03, Q106), which extends reflect.core.Array: it
+     * The run-time type of the arrays of an element type (VM-03, VM-32), which extends reflect.core.Array: it
      * has the vtable of that class, and no fields, interfaces or initializer of its own.
      */
     RuntimeType(RuntimeType array, Closed element) {
@@ -145,7 +145,7 @@ final class RuntimeType {
 
     /**
      * A name with its type arguments as GEN-12 spells them: the name, then the arguments in angle brackets, such as
-     * pick&lt;reflect.core.Int32&gt; for a method instantiation (README §7.10).
+     * pick&lt;reflect.core.Int32&gt; for a method instantiation (VM-21).
      */
     static String spell(String name, List<Closed> arguments) {
         if (arguments.isEmpty()) {
@@ -171,7 +171,7 @@ final class RuntimeType {
         return arguments;
     }
 
-    /** The base class, or null for reflect.core.Object, an interface and a value type (Q96). */
+    /** The base class, or null for reflect.core.Object, an interface and a value type (VM-13). */
     @Nullable RuntimeType base() {
         return base;
     }
@@ -199,14 +199,14 @@ final class RuntimeType {
                 || definition.kind() == Flags.KIND_ANNOTATION);
     }
 
-    /** Whether the type is reflect.core.Throwable or a subclass of it, whose newobj records a stack trace (Q117). */
+    /** Whether the type is reflect.core.Throwable or a subclass of it, whose newobj records a stack trace (VM-21). */
     boolean isThrowable() {
         return throwable;
     }
 
     /**
      * Whether the type is this one, a class of its base chain, or an interface that one of them implements,
-     * directly or through the interfaces that an interface extends (TYP-02, Q96). An array type is a subtype
+     * directly or through the interfaces that an interface extends (TYP-02, VM-13). An array type is a subtype
      * only of itself and of its base classes, since arrays are invariant (NUL-07).
      */
     boolean isSubtypeOf(RuntimeType other) {
@@ -248,7 +248,7 @@ final class RuntimeType {
         return new Instance(this, zeros.clone());
     }
 
-    /** A new array of the array type with this length, with every element at its zero value (Q106). */
+    /** A new array of the array type with this length, with every element at its zero value (VM-32). */
     ArrayInstance allocate(int length) {
         return new ArrayInstance(this, element.elements(length));
     }
@@ -262,8 +262,8 @@ final class RuntimeType {
      * Initializes the type at its first active use, once (VM-07): its base class first, then its static
      * initializer. Every later request, one from that initializer included, proceeds and sees the values
      * that the fields hold; with one thread, the states running and done behave alike. An initializer that
-     * ends with an exception or an error fails the type, with it as the cause (Q119): the first use gets an
-     * ExceptionInInitializerError, or the error unchanged (Q102), and every later use a new
+     * ends with an exception or an error fails the type, with it as the cause (VM-07): the first use gets an
+     * ExceptionInInitializerError, or the error unchanged (VM-07), and every later use a new
      * ExceptionInInitializerError with the same cause. A type whose base class fails becomes failed with the
      * cause of its base, and its first use gets what the base threw (JLS §12.4.2).
      */
@@ -293,7 +293,7 @@ final class RuntimeType {
             Interpreter.invoke(vm, method(code), new Object[0]);
             return;
         } catch (Fault fault) {
-            // A fault of the call itself, such as the StackOverflowError of the limit of frames (Q118).
+            // A fault of the call itself, such as the StackOverflowError of the limit of frames (VM-20).
             exception = vm.raise(fault);
         } catch (Thrown thrown) {
             exception = thrown.exception();
@@ -309,7 +309,7 @@ final class RuntimeType {
 
     /**
      * The run-time method of one instantiation of a method that the type lists: one per definition and closed type
-     * arguments, each with its own links (README §7.10). Nullability is part of the key (NUL-01, GEN-02).
+     * arguments, each with its own links (VM-35). Nullability is part of the key (NUL-01, GEN-02).
      */
     RuntimeMethod method(MethodDef method, List<Closed> typeArguments) {
         return methods.computeIfAbsent(new MethodKey(method, typeArguments),
@@ -317,8 +317,8 @@ final class RuntimeType {
     }
 
     /**
-     * The method of this type that an Override row names as the method, or null when the type has none (Q126).
-     * A value type has no vtable slots (Q97), so the rows of its own methods decide. A primitive type lists none.
+     * The method of this type that an Override row names as the method, or null when the type has none (BC-16).
+     * A value type has no vtable slots (BC-12), so the rows of its own methods decide. A primitive type lists none.
      */
     @Nullable RuntimeMethod ownMethod(Vm vm, RuntimeMethod method) {
         if (definition == null) {
@@ -338,8 +338,8 @@ final class RuntimeType {
     }
 
     /**
-     * Links the type after its base class: the interfaces of its InterfaceImpl rows (Q96), and the checks of its
-     * sealed supertypes (Q95), then, for a class, its vtable (VM-04, BC-12, Q97): the slots of the base class,
+     * Links the type after its base class: the interfaces of its InterfaceImpl rows (VM-13), and the checks of its
+     * sealed supertypes (DAT-06), then, for a class, its vtable (VM-04, BC-12): the slots of the base class,
      * then for each VIRTUAL or ABSTRACT instance method, in row order, the slot of each method of a base class
      * that an Override row of the method names, or else a new slot. A row may name an override, whose slot is
      * the one that it fills. Loading checks each row of the type's methods (BC-12), the return types once the
@@ -349,10 +349,10 @@ final class RuntimeType {
     void link(Vm vm) {
         for (TypeHandle implemented : definition.interfaces()) {
             RuntimeType type = vm.type(module, implemented, context());
-            // The reader checks an interface of the module, and this one of another module (Q96).
+            // The reader checks an interface of the module, and this one of another module (VM-13).
             if (!type.isInterface()) {
                 throw new Fault(Fault.TYPE_LOAD_ERROR, name() + " implements " + type.name() + ", which is not an"
-                        + " interface (Q96)");
+                        + " interface (VM-13)");
             }
             interfaces.add(type);
         }
@@ -378,7 +378,7 @@ final class RuntimeType {
                     method.setSlot(slot);
                 } else if (method.slot() != slot) {
                     throw new Fault(Fault.TYPE_LOAD_ERROR, method.signature() + " fills a second slot, that of "
-                            + replaced.signature() + " (Q97)");
+                            + replaced.signature() + " (BC-12)");
                 }
             }
             if (isClass && method.hasSlot() && method.slot() < 0) {
@@ -410,7 +410,7 @@ final class RuntimeType {
         }
     }
 
-    // The method that an Override row of the method names (BC-12, Q97): a method of a supertype with a slot, a
+    // The method that an Override row of the method names (BC-12): a method of a supertype with a slot, a
     // VIRTUAL or ABSTRACT instance method, which is not FINAL and takes the parameter types of the override
     // (MEM-02). Another one is a TypeLoadError at the load.
     private RuntimeMethod overridable(Vm vm, RuntimeMethod method, RuntimeMethod replaced) {
@@ -516,7 +516,7 @@ final class RuntimeType {
 
     // A direct supertype that is SEALED, the base type or an interface, belongs to the module of the type, which is
     // FINAL, SEALED or UNSEALED, or a record or a value type, which nothing extends; and UNSEALED stands only on a
-    // type with a sealed direct supertype (DAT-06, Q95). A violation is a TypeLoadError at the load (VM-13).
+    // type with a sealed direct supertype (DAT-06). A violation is a TypeLoadError at the load (VM-13).
     private void checkSealing() {
         var direct = new ArrayList<RuntimeType>(interfaces);
         if (base != null) {
@@ -540,7 +540,7 @@ final class RuntimeType {
             }
         }
         if ((definition.flags() & Flags.TYPE_UNSEALED) != 0 && !sealed) {
-            throw new Fault(Fault.TYPE_LOAD_ERROR, name() + " is unsealed, but no direct supertype of it is sealed (Q95)");
+            throw new Fault(Fault.TYPE_LOAD_ERROR, name() + " is unsealed, but no direct supertype of it is sealed (DAT-06)");
         }
     }
 
@@ -550,11 +550,11 @@ final class RuntimeType {
     }
 
     /**
-     * The method that a call of an interface method runs on an object of this class (VM-04, Q97): the
+     * The method that a call of an interface method runs on an object of this class (VM-04, BC-12): the
      * method in the slot of the nearest class, this one first, with an Override row for the interface
      * method or for an interface method that overrides it; else the one most specific default of the
      * interfaces of the class, or an abstract method when none is. Two defaults that conflict are a
-     * TypeLoadError at the call (Q101). The interface table keeps each result.
+     * TypeLoadError at the call (VM-16). The interface table keeps each result.
      */
     RuntimeMethod implementation(Vm vm, RuntimeMethod method) {
         RuntimeMethod found = itable.get(method);
@@ -649,12 +649,12 @@ final class RuntimeType {
     }
 
     /**
-     * A closed type, which names no type parameter, as the element type of an array type (Q106) and a type argument of
+     * A closed type, which names no type parameter, as the element type of an array type (VM-32) and a type argument of
      * an instantiation (GEN-02) are: a primitive, or a run-time type and whether the type is its nullable form (NUL-01),
      * with the signature code of the primitive whose storage kind its values take: the primitive itself, the backing
-     * type of an enum (Q107), Values.STRUCT for a struct, or 0 for references. Closed types are equal when they are one
-     * primitive, or one run-time type with one nullability, so each array type and each instantiation has one run-time
-     * type.
+     * type of an enum (VM-33), Values.STRUCT for a struct, or 0 for references. Closed types are equal when they are
+     * one primitive, or one run-time type with one nullability, so each array type and each instantiation has one
+     * run-time type.
      */
     record Closed(int storage, @Nullable RuntimeType type, boolean nullable) {
         /** The type as GEN-12 spells it. */
@@ -662,7 +662,7 @@ final class RuntimeType {
             return type == null ? Spelling.struct(storage) : type.name() + (nullable ? "?" : "");
         }
 
-        /** The Java class of the array that keeps the elements of the storage kind of the type (BC-04, Q106). */
+        /** The Java class of the array that keeps the elements of the storage kind of the type (BC-04, VM-32). */
         Class<?> kind() {
             return switch (storage) {
                 case SigCode.BOOLEAN, SigCode.I8, SigCode.U8 -> byte[].class;
@@ -682,10 +682,10 @@ final class RuntimeType {
     }
 
     /**
-     * A type argument that a type test names (GEN-04, Q125): an exact closed type, or a wildcard with its closed bound,
-     * which is null for `?`. An argument admits an actual type argument as TYP-02 gives it: an exact type must be equal to
-     * it, nullability included; `? extends U` admits a subtype of U; `? super L` admits a supertype of L; and `?` admits
-     * any type argument, a value type too.
+     * A type argument that a type test names (GEN-04, VM-36): an exact closed type, or a wildcard with its closed
+     * bound, which is null for `?`. An argument admits an actual type argument as TYP-02 gives it: an exact type must
+     * be equal to it, nullability included; `? extends U` admits a subtype of U; `? super L` admits a supertype of L;
+     * and `?` admits any type argument, a value type too.
      */
     record Argument(int kind, @Nullable Closed type) {
         /** The kind of an argument that names an exact type, which no wildcard kind takes (GEN-04). */
@@ -701,7 +701,7 @@ final class RuntimeType {
             };
         }
 
-        /** Whether an actual type argument of an instantiation fits the argument (TYP-02, Q125). */
+        /** Whether an actual type argument of an instantiation fits the argument (TYP-02, VM-36). */
         boolean admits(Closed actual) {
             return switch (kind) {
                 case SigCode.WILDCARD_ANY -> true;
@@ -713,7 +713,7 @@ final class RuntimeType {
     }
 
     /**
-     * A generic type with a wildcard among its type arguments, which a type test names (GEN-04, Q125). A type is an
+     * A generic type with a wildcard among its type arguments, which a type test names (GEN-04, VM-36). A type is an
      * instance of it when it has an instantiation of the definition whose type arguments admit each argument. GEN-05 gives
      * a supertype closed arguments only, so the arguments of the instantiation are closed types.
      */
@@ -727,7 +727,7 @@ final class RuntimeType {
             return definition.qualifiedName() + "<" + String.join(", ", names) + ">";
         }
 
-        /** Whether the definition is a value type, whose type tests VM0 does not run yet (Q108). */
+        /** Whether the definition is a value type, whose type tests VM0 does not run yet (VM-33). */
         boolean valueType() {
             return RuntimeType.valueType(definition);
         }

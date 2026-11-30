@@ -13,10 +13,10 @@
 .requires reflect.core
 .requires reflect.io
 
-// A class whose static initializer ends with an exception or an error has failed, with it as the cause (VM-07, Q119):
+// A class whose static initializer ends with an exception or an error has failed, with it as the cause (VM-07):
 // its initializer does not run again, the first use gets an ExceptionInInitializerError, whose message is the text of
-// the cause, or the error unchanged (Q102), and every later use a new ExceptionInInitializerError with the same cause. A
-// class whose base class fails has failed with the cause of its base, and its first use gets what the base threw (JLS
+// the cause, or the error unchanged (VM-07), and every later use a new ExceptionInInitializerError with the same cause.
+// A class whose base class fails has failed with the cause of its base, and its first use gets what the base threw (JLS
 // §12.4.2). Each active use meets the state: ldsfld, stsfld, newobj and a static call.
 .class public failed.Broken {
     .field public static int x

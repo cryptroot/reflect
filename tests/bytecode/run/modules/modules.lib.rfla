@@ -1,4 +1,4 @@
-// The module of the test directory (Q127): test.rfla calls two(), and this file runs no program.
+// The module of the test directory (TST-13): test.rfla calls two(), and this file runs no program.
 .module modules.lib 0.0.0
 .requires reflect.core
 

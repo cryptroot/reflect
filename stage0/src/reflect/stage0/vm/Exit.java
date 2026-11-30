@@ -1,7 +1,7 @@
 package reflect.stage0.vm;
 
 /**
- * Runtime.exit ends the run with its argument as the exit code (README §6.2). The exception unwinds
+ * Runtime.exit ends the run with its argument as the exit code (VM-28). The exception unwinds
  * the Java frames of the interpreter to the start of the run.
  */
 final class Exit extends RuntimeException {

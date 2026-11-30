@@ -183,7 +183,7 @@ public final class SuiteTest {
             write(root, "run/h.rfla", program("h", arithmetic + arithmetic, divide));
             // The qualified name, not the simple one.
             write(root, "run/i.rfla", program("i", "// expect-throws: ArithmeticException\n", divide));
-            // The exact type: a subtype does not match, though a catch of the type catches it (Q113).
+            // The exact type: a subtype does not match, though a catch of the type catches it (TST-01).
             write(root, "run/j.rfla", program("j", "// expect-throws: reflect.core.RuntimeException\n",
                     "        newobj void reflect.core.ArithmeticException::new()\n        throw\n"));
             assertEquals(new Result(1, "FAIL " + root.resolve("format/a.rfla") + ": only a file in run/ holds an"
@@ -212,7 +212,7 @@ public final class SuiteTest {
             for (String name : List.of("reflect.core", "reflect.io")) {
                 write(root, "lib/" + name + ".rfla", Files.readString(Path.of("tests/bytecode/lib/" + name + ".rfla")));
             }
-            // main prints the number of its arguments, then each one in brackets (Q111).
+            // main prints the number of its arguments, then each one in brackets (TST-18).
             String print = "        call static void reflect.io.Console::print(reflect.core.Object?)\n";
             String main = "        .locals (int i)\n        ldarg 0\n        ldlen\n"
                     + "        call static reflect.core.String reflect.core.String::valueOf(int)\n" + print
@@ -408,7 +408,7 @@ public final class SuiteTest {
             String println = "        call static void reflect.io.Console::println(reflect.core.Object?)\n";
             write(root, "run/a.rfla", program("a", "// expect-output: x\n", "        ldstr \"x\"\n" + println));
             // The program runs, and the report lists the R0 opcodes that it leaves unrun. Without the option the
-            // list fails nothing; with it the run fails, with exit code 1 (Q128).
+            // list fails nothing; with it the run fails, with exit code 1 (TST-19).
             var output = "PASS " + root.resolve("lib/reflect.core.rfla") + "\nPASS " + root.resolve("lib/reflect.io.rfla")
                     + "\nPASS " + root.resolve("run/a.rfla") + "\n3 files, 0 failures\n"
                     + report("ldarg", "ldc.i4", "ldstr", "call", "ret");
@@ -496,7 +496,7 @@ public final class SuiteTest {
         }
     }
 
-    // A test of a directory that prints the sum of the module modules.lib, which main gets with two() (Q127).
+    // A test of a directory that prints the sum of the module modules.lib, which main gets with two() (TST-13).
     private static String sumTest() {
         return "// expect-output: 5\n.module app.test 0.0.0\n.main app.test.App\n.requires reflect.core\n"
                 + ".requires reflect.io\n.requires modules.lib\n\n.class public final app.test.App {\n"

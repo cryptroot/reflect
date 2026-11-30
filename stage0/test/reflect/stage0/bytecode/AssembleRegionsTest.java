@@ -114,7 +114,7 @@ public final class AssembleRegionsTest {
         unassemblable(B + ".try A B .finally C D\n.try A B .finally C D\n" + body + E,
                 "5:1: RFA0301: two exception regions are equal (BC-18)");
         unassemblable(B + ".try A B .catch a.A B C\nA: nop\nB: pop\nC: ret" + E,
-                "6:4: RFA0304: two paths reach pop with stack depths 1 and 0 (Q77)");
+                "6:4: RFA0304: two paths reach pop with stack depths 1 and 0 (bytecode.md §8.1)");
         unassemblable(B + ".maxstack 65536\nret" + E,
                 "4:11: RFA0302: the maximum stack depth of 65536 exceeds the limit of 65535 (BC-21)");
         unassemblable(B + ".maxstack 1\n.maxstack 1\nret" + E, "5:1: RFA0104: the body has one .maxstack");

@@ -7,7 +7,7 @@ import reflect.stage0.lib.Nullable;
 
 /**
  * Encodes, decodes and checks the stack map frames of a body (BC-19), which stage0 stores as given
- * (Q50), and states their rules once, for the writer and the reader: a frame at a branch target or
+ * (BC-19), and states their rules once, for the writer and the reader: a frame at a branch target or
  * a handler start, one verification type per argument and local, a stack no deeper than maxStack,
  * and defined tags with a type exactly where the tag takes one. The writer sorts the frames by
  * offset, and the reader checks their order.
@@ -63,7 +63,7 @@ final class Frames {
         return problem != null ? problem : typesProblem(frame.stack());
     }
 
-    /** Why a body with these type parameters in scope cannot name the rows of the frame, or null (Q120). */
+    /** Why a body with these type parameters in scope cannot name the rows of the frame, or null (BC-03). */
     static @Nullable String useProblem(Frame frame, Signatures.Scope scope, String module) {
         String problem = null;
         for (Frame.VType type : frame.slots()) {

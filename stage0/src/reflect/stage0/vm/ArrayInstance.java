@@ -2,7 +2,7 @@ package reflect.stage0.vm;
 
 /**
  * A Reflect array (BOOT-04, VM-02): its run-time array type, and its elements in a Java array of their
- * storage kind (BC-04, Q106): byte[] for boolean, byte and ubyte, short[] for short, ushort and char,
+ * storage kind (BC-04, VM-32): byte[] for boolean, byte and ubyte, short[] for short, ushort and char,
  * int[], long[], float[] and double[] for the other primitives, and Object[] for references. Two arrays
  * are equal only when they are the same Java object, as ceq.ref compares them.
  */

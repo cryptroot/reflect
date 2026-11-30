@@ -1,7 +1,7 @@
 package reflect.stage0.vm;
 
 /**
- * An exception that VM0 raises, by the name of its Reflect type and its message (Q112): the frame of the instruction
+ * An exception that VM0 raises, by the name of its Reflect type and its message (VM-31): the frame of the instruction
  * that raises it makes the exception, with the constructor new(String?) of that type, or the run does when no frame
  * holds it, such as when the main class does not load.
  */

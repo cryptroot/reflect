@@ -5,9 +5,9 @@ import reflect.stage0.lib.List;
 import reflect.stage0.lib.Nullable;
 
 /**
- * Encodes and decodes the signatures of BC-03, every type code included (Q74), and states their
+ * Encodes and decodes the signatures of BC-03, every type code included (BC-03), and states their
  * structural rules once, for the writer and the reader: VOID only as a return type, WILDCARD only
- * as a type argument, BYREF only as a type that the signature lists (Q84), NULLABLE only around a
+ * as a type argument, BYREF only as a type that the signature lists (BC-03), NULLABLE only around a
  * type with a nullable form, GENERICINST and INTERSECTION with enough operands, a generic type of the
  * module only in a GENERICINST with one type argument per type parameter, an array as the variadic
  * parameter, defined kinds and flags, VAR and MVAR within the type parameters in scope, no primitive
@@ -79,15 +79,15 @@ final class Signatures {
     /**
      * The first rule that the type of a TypeSpec row breaks, or null: a type by name has its TypeDef or
      * TypeRef row, so each type has one token, and the type stands where a signature lists a type, without
-     * BYREF (BC-24, Q99). The row serves every type and method that names it, so each use checks its VAR
-     * and MVAR (useProblem).
+     * BYREF (BC-24, bytecode.md §3.1). The row serves every type and method that names it, so each use checks its VAR
+     * and MVAR (BC-03, useProblem).
      */
     static @Nullable String specProblem(TypeSig type, String module) {
         if (type instanceof TypeSig.Named) {
-            return "a type by name is its TypeDef or TypeRef row, never a TypeSpec (Q99)";
+            return "a type by name is its TypeDef or TypeRef row, never a TypeSpec (bytecode.md §3.1)";
         }
         if (type instanceof TypeSig.ByRef) {
-            return "BYREF stands only as a type that a signature lists, never in a TypeSpec (Q99)";
+            return "BYREF stands only as a type that a signature lists, never in a TypeSpec (bytecode.md §3.1)";
         }
         return problem(type, OTHER, ModuleWriter.ANY, module);
     }
@@ -107,7 +107,7 @@ final class Signatures {
         return null;
     }
 
-    /** The first rule that one type argument of a MethodSpec row breaks, or null (BC-03, Q121). */
+    /** The first rule that one type argument of a MethodSpec row breaks, or null (BC-03, bytecode.md §3.1). */
     static @Nullable String argumentProblem(TypeSig argument, Scope scope, String module) {
         if (argument instanceof TypeSig.ByRef) {
             return "BYREF stands only as a type that a signature lists, never as a type argument (BC-03)";
@@ -119,8 +119,8 @@ final class Signatures {
      * Why a type or a method with these type parameters in scope cannot name the row, or null: the row of a
      * type with type parameters names no instantiation (definitionProblem), and a TypeSpec row, and the
      * TypeSpec parent of a MemberRef row, serve every type and method that names them, so each use checks
-     * their VAR and MVAR (Q120). A MethodSpec row serves every use that names it, so each use checks its type
-     * arguments (Q121).
+     * their VAR and MVAR (BC-03). A MethodSpec row serves every use that names it, so each use checks its
+     * type arguments (BC-03).
      */
     static @Nullable String useProblem(@Nullable Handle handle, Scope scope, String module) {
         String definition = definitionProblem(handle);
@@ -142,17 +142,17 @@ final class Signatures {
     /**
      * Why a use cannot name the row, or null: the TypeDef row of a type with type parameters names no
      * instantiation, so code, a base type, an interface and a bound name a TypeSpec row of one, such as
-     * Box<!0> or Box<int>, instead, and the main class has no type parameters (Q120, Q132).
+     * Box<!0> or Box<int>, instead, and the main class has no type parameters (bytecode.md §3.1).
      */
     static @Nullable String definitionProblem(@Nullable Handle handle) {
         return handle instanceof TypeDef def && !def.typeParams().isEmpty() ? def.qualifiedName()
-                + " has type parameters, so only an instantiation names it (Q120)" : null;
+                + " has type parameters, so only an instantiation names it (bytecode.md §3.1)" : null;
     }
 
     /**
      * Why a use cannot name the Field or Method row of the type, or null: the members of a type with type
      * parameters name no instantiation, so code and an Override row name them through a MemberRef row whose
-     * parent is a TypeSpec row of one (Q120). The type is null for a row that no type of the module lists.
+     * parent is a TypeSpec row of one (bytecode.md §3.1). The type is null for a row that no type of the module lists.
      */
     static @Nullable String memberProblem(Handle member, @Nullable TypeDef type) {
         if (type == null || type.typeParams().isEmpty()) {
@@ -161,7 +161,7 @@ final class Signatures {
         String name = member instanceof FieldDef field ? "field " + type.qualifiedName() + "::" + field.name()
                 : "method " + type.qualifiedName() + "::" + ((MethodDef) member).name();
         return name + " belongs to a type with type parameters, so only a MemberRef of an instantiation names it"
-                + " (Q120)";
+                + " (bytecode.md §3.1)";
     }
 
     /** The first rule that the types of a LOCALS signature break, or null. */
@@ -324,7 +324,7 @@ final class Signatures {
 
     /**
      * Why CLASS or VALUETYPE does not fit the kind of a type that the module defines, or null. The kind of
-     * a type of another module is what its code states (Q69).
+     * a type of another module is what its code states (BC-08).
      */
     static @Nullable String kindProblem(TypeSig.Named named) {
         return named.type() instanceof TypeDef def && named.valueType() != valueKind(def.kind()) ? def.qualifiedName()

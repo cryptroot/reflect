@@ -21,7 +21,7 @@
 .requires reflect.io
 
 // newobj makes an object of the constructor's class with every field at zero, then runs the
-// constructor on it (BC-04, BC-17). A class without extends extends reflect.core.Object (Q96), and a
+// constructor on it (BC-04, BC-17). A class without extends extends reflect.core.Object (VM-13), and a
 // subclass appends its fields to those of its base class (VM-02).
 .class public fields.Point {
     .field public int x
@@ -58,7 +58,7 @@
     }
 }
 
-// A class record extends reflect.core.Object as a class does (Q96).
+// A class record extends reflect.core.Object as a class does (VM-13).
 .class public final record fields.Pair {
     .field public int first
     .method public void new(int first) {

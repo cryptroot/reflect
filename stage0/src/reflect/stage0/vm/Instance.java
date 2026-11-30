@@ -4,7 +4,7 @@ import reflect.stage0.lib.Nullable;
 
 /**
  * A Reflect object (BOOT-04): its run-time type and an array of slots, one per instance field, the
- * fields of the base class first (VM-02), and for a reflect.core.Throwable its stack trace (Q117). A
+ * fields of the base class first (VM-02), and for a reflect.core.Throwable its stack trace (VM-21). A
  * string is a Java String instead. Two objects are equal only when they are the same Java object, as
  * ceq.ref compares them.
  */
@@ -27,7 +27,7 @@ final class Instance {
         return fields;
     }
 
-    /** The stack trace that the making of a Throwable records, innermost frame first (EXC-06, Q117), or none. */
+    /** The stack trace that the making of a Throwable records, innermost frame first (EXC-06, VM-21), or none. */
     Frame.Site[] trace() {
         return trace;
     }

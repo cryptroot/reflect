@@ -6,10 +6,10 @@ import reflect.stage0.lib.List;
 /**
  * Splits .rfla text into tokens (§8.1): words, directives, numbers, strings and symbols, then one
  * token at the end. Spaces, tabs, line ends and // comments separate tokens; a line ends at LF,
- * CRLF or CR. Lines and columns count code points from 1, a tab as one (Q79). A word is an
+ * CRLF or CR. Lines and columns count code points from 1, a tab as one (bytecode.md §8.2). A word is an
  * identifier, or identifiers joined by dots, such as ldc.i4 and reflect.core.String; keywords are
  * words, which the parser tells apart by their place, and an @ before a word makes it a name that
- * matches no keyword (Q82). A number runs from a digit, or from a minus before one, over letters,
+ * matches no keyword (BC-08). A number runs from a digit, or from a minus before one, over letters,
  * digits, underscores and dots, and a sign after an exponent; the parser reads it as an Int, a Real
  * or a Version.
  */
@@ -76,7 +76,7 @@ final class Lexer {
         tokens.add(new Token(Token.END, "", false, line, column));
     }
 
-    // An identifier, then each identifier after a dot that joins it; after @ the word is a name (Q82).
+    // An identifier, then each identifier after a dot that joins it; after @ the word is a name (BC-08).
     private void word(boolean escaped) {
         int startColumn = escaped ? column - 1 : column;
         int start = index;
@@ -288,7 +288,7 @@ final class Lexer {
         return c == '$' || Character.isUnicodeIdentifierPart(c) && !Character.isIdentifierIgnorable(c);
     }
 
-    /** Whether the text is an Ident of §8.1, which the lexer reads as one word without a dot (Q83). */
+    /** Whether the text is an Ident of §8.1, which the lexer reads as one word without a dot (bytecode.md §8.1). */
     static boolean isIdentifier(String text) {
         if (text.isEmpty() || !identifierStart(text.codePointAt(0))) {
             return false;
@@ -301,7 +301,7 @@ final class Lexer {
         return true;
     }
 
-    /** Whether the text is a QName of §8.1: identifiers joined by dots (Q83). */
+    /** Whether the text is a QName of §8.1: identifiers joined by dots (bytecode.md §8.1). */
     static boolean isQualifiedName(String text) {
         int start = 0;
         for (int i = 0; i <= text.length(); i++) {

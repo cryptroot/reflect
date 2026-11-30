@@ -17,7 +17,7 @@
 .requires reflect.core
 .requires reflect.io
 
-// Boxes have no identity (DAT-09, Q107): ceq.ref finds two boxes equal when they have one run-time type, the struct
+// Boxes have no identity (DAT-09, VM-33): ceq.ref finds two boxes equal when they have one run-time type, the struct
 // of a primitive or an enum, and their values the same bits. box int and box [reflect.core]reflect.core.Int32 give one
 // type, an enum and its backing type two, and a box of a byte keeps the low 8 bits of the i32, so 300 and 44 give
 // equal boxes. 0.0 and -0.0 differ in a bit, two NaN results of arithmetic are the canonical NaN (MA-01), and a NaN

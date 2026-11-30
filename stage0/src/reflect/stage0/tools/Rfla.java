@@ -9,7 +9,7 @@ import reflect.stage0.bytecode.Assembler;
 import reflect.stage0.bytecode.AssemblyException;
 
 /**
- * The command rfla (README §6.2): assembles a .rfla file into a module file, or prints the first
+ * The command rfla (development.md §3.1): assembles a .rfla file into a module file, or prints the first
  * diagnostic after the path of the file and writes no module.
  */
 final class Rfla {

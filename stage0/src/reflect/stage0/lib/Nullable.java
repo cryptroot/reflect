@@ -6,7 +6,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** Marks a nullable type, with JSpecify's meaning; an unmarked type is non-null (BOOT-03, Q73). */
+/** Marks a nullable type, with JSpecify's meaning; an unmarked type is non-null (BOOT-03). */
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.TYPE_USE)

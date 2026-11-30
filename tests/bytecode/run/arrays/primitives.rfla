@@ -17,8 +17,8 @@
 .requires reflect.io
 
 // newarr makes an array of the element type that it names, each element at its zero value, and ldlen gives its
-// length (BC-04, Q106). ldelem and stelem name the storage kind of the elements: a store keeps the low 8 or 16
-// bits of an i32 in a small element, and a load widens them by its suffix, as fields do (Q104).
+// length (BC-04, VM-32). ldelem and stelem name the storage kind of the elements: a store keeps the low 8 or 16
+// bits of an i32 in a small element, and a load widens them by its suffix, as fields do (BC-04).
 .class public final primitives.App {
     .method public static void main(reflect.core.String[] args) {
         call     static void primitives.App::booleans()

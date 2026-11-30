@@ -5,7 +5,7 @@ import reflect.stage0.lib.List;
 import reflect.stage0.lib.Nullable;
 
 /**
- * A module in memory (README §7.3): the tables as lists of rows, with references between rows as
+ * A module in memory (BC-11): the tables as lists of rows, with references between rows as
  * objects and names as strings. The writer sorts and numbers the rows and builds the heaps.
  */
 public final class ModuleDef {

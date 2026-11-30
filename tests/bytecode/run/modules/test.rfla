@@ -1,4 +1,4 @@
-// A multi-module test (Q127): main prints the sum that two() of modules.lib gives.
+// A multi-module test (TST-13): main prints the sum that two() of modules.lib gives.
 // expect-output: 5
 .module modules.app 0.0.0
 .main modules.app.App

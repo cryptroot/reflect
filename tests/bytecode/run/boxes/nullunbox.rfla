@@ -5,8 +5,8 @@
 .requires reflect.core
 .requires reflect.io
 
-// unbox throws NullPointerException for null (Q107). Until v0.0.8 the exception is a fault, which ends the run with
-// exit code 1 (Q89), so the line "after" does not print.
+// unbox throws NullPointerException for null (VM-33). Until v0.0.8 the exception is a fault, which ends the run with
+// exit code 1 (VM-28), so the line "after" does not print.
 .class public final nullunbox.App {
     .method public static void main(reflect.core.String[] args) {
         ldstr    "before"

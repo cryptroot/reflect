@@ -182,7 +182,7 @@ final class Code {
         MethodHandle named = namedMethod(instruction);
         if (named != null && isGeneric(named)) {
             return Opcode.mnemonic(opcode) + " names the GENERIC method " + methodName(named)
-                    + ", which an instruction names only through a MethodSpec (Q121)";
+                    + ", which an instruction names only through a MethodSpec (bytecode.md §8.1)";
         }
         if (instruction instanceof Instruction.Index index) {
             boolean argument = namesArgument(opcode);
@@ -198,7 +198,7 @@ final class Code {
     /**
      * Why a body with these type parameters in scope cannot name the rows of the instruction, or null: a row
      * of a type with type parameters, or of its member, names no instantiation, and a TypeSpec row serves
-     * every use (Q120). The owners give the type of each Field and Method row of the module.
+     * every use (bytecode.md §3.1). The owners give the type of each Field and Method row of the module.
      */
     static @Nullable String useProblem(Instruction instruction, Signatures.Scope scope, String module,
             Map<Handle, TypeDef> owners) {
@@ -219,7 +219,7 @@ final class Code {
     }
 
     // Why the body cannot name the field or the method: its row, or the TypeSpec parent of its MemberRef. A MethodSpec
-    // row is checked as the method that it instantiates, then as its own type arguments (Q120, Q121).
+    // row is checked as the method that it instantiates, then as its own type arguments (bytecode.md §3.1).
     private static @Nullable String useProblem(Handle member, Signatures.Scope scope, String module,
             Map<Handle, TypeDef> owners) {
         if (member instanceof MethodSpec spec) {
@@ -318,7 +318,7 @@ final class Code {
      * Lays out the code. A branch takes as many bytes as its offsets need, and they depend on the sizes
      * of the instructions between it and its targets, so the layout repeats until no size changes. It
      * starts from the smallest sizes, and an offset only grows when an instruction that it spans
-     * grows, so the loop ends, and every offset is minimal (README §7.3, BC-24).
+     * grows, so the loop ends, and every offset is minimal (BC-24).
      */
     private static int[] layout(List<Instruction> code, ByteSink out, HeapWriter literals, Tokens tokens)
             throws ModuleFormatException {

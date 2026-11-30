@@ -3,7 +3,7 @@ package reflect.stage0.vm;
 import reflect.stage0.bytecode.SigCode;
 import reflect.stage0.lib.Nullable;
 
-/** The values that locals, fields and boxes hold (BC-17, Q91, Q107). */
+/** The values that locals, fields and boxes hold (BC-17, BC-04, VM-33). */
 final class Values {
     /** The storage of a struct, which VM0 does not run before v0.4. */
     static final int STRUCT = -1;
@@ -13,7 +13,7 @@ final class Values {
 
     /**
      * The zero value of a storage that Vm.storage gives: 0, 0L, 0.0f or 0.0 for a primitive or the backing type of an
-     * enum (Q107), and null for a reference.
+     * enum (VM-33), and null for a reference.
      */
     static @Nullable Object zero(int storage) {
         return switch (storage) {
@@ -26,7 +26,7 @@ final class Values {
     }
 
     /**
-     * The value that a field or a box of a storage keeps of a value of the stack (BC-04, Q104, Q107): one of a boolean,
+     * The value that a field or a box of a storage keeps of a value of the stack (BC-04, VM-33): one of a boolean,
      * a byte, a ubyte, a short, a ushort or a char, or of an enum with such a backing type, keeps the low 8 or 16 bits of
      * the i32, which a load gives back sign-extended for byte and short and zero-extended for the others.
      */
@@ -40,7 +40,7 @@ final class Values {
         };
     }
 
-    /** The bits of a value of the stack, of a float or a double every bit, its NaN payload included (NUM-04, Q92). */
+    /** The bits of a value of the stack, of a float or a double every bit, its NaN payload included (NUM-04). */
     static long bits(Object value) {
         return switch (value) {
             case Float f -> Float.floatToRawIntBits(f);

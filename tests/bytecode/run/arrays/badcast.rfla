@@ -6,7 +6,7 @@
 .requires reflect.io
 
 // Arrays are invariant (NUL-07), so a String[] is no Object[], and castclass throws ClassCastException. Until
-// v0.0.8 the exception is a fault, which ends the run with exit code 1 (Q89).
+// v0.0.8 the exception is a fault, which ends the run with exit code 1 (VM-28).
 .class public final badcast.App {
     .method public static void main(reflect.core.String[] args) {
         ldc.i4   1

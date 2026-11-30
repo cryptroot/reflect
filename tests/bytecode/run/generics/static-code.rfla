@@ -23,9 +23,9 @@
 .requires reflect.core
 .requires reflect.io
 
-// Static code reads VAR from R, the type that a call names (VM-20, Q105), and MVAR from the method arguments
+// Static code reads VAR from R, the type that a call names (VM-20), and MVAR from the method arguments
 // (VM-17). A static initializer runs once for each instantiation, at its first active use (VM-07), and ldtype
-// starts no initializer (Q123). Box<int> and Box<String?> have their own static fields and their own initializer.
+// starts no initializer (VM-34). Box<int> and Box<String?> have their own static fields and their own initializer.
 .class public staticcode.Box<T> {
     .field public static int count
     .method static void static() {

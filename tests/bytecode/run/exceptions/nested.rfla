@@ -9,8 +9,9 @@
 .requires reflect.io
 
 // Regions nest (BC-18). An exception goes to the first region, in the order of BC-18, whose try holds the instruction
-// where it occurs and whose type matches, so the inner region comes first (Q115). An exception in a handler goes to the
-// regions whose try holds the handler, and replaces the exception of the handler; a try in a handler catches its own.
+// where it occurs and whose type matches, so the inner region comes first (VM-06). An exception in a handler goes to
+// the regions whose try holds the handler, and replaces the exception of the handler; a try in a handler catches its
+// own.
 .class public nested.Failure extends reflect.core.RuntimeException {
     .method public void new(reflect.core.String? message) {
         ldarg    0

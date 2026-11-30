@@ -20,7 +20,7 @@
 .requires reflect.io
 
 // Each type has one class object, an object of Class<T> whose name spells the type as GEN-12 does, which
-// ldtype and getclass give (BC-15, Q123). T? has one of its own, int shares the one of its struct, a box
+// ldtype and getclass give (BC-15, VM-34). T? has one of its own, int shares the one of its struct, a box
 // gives the one of its value type, and each instantiation, nullability included, has its own.
 .class public final classes.Box<T> {
     .method public void new() {

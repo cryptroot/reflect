@@ -27,7 +27,7 @@ public final class FieldDef implements FieldHandle {
         return type;
     }
 
-    /** The value of the field's Constant row, which a const field has (Q98), or null. */
+    /** The value of the field's Constant row, which a const field has (bytecode.md §3.1), or null. */
     public @Nullable Constant constant() {
         return constant;
     }

@@ -1,7 +1,7 @@
 package reflect.stage0.bytecode;
 
 /**
- * The codes of the diagnostics of rfla, as bytecode.md §8.2 lists them (Q79): RFA00xx for the
+ * The codes of the diagnostics of rfla, as bytecode.md §8.2 lists them (bytecode.md §8.2): RFA00xx for the
  * characters of the text, RFA01xx for its syntax, RFA02xx for names and RFA03xx for content.
  */
 public final class Diagnostic {

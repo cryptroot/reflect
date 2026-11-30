@@ -15,7 +15,7 @@
 .requires reflect.io
 
 // VM0 raises the exceptions of EXC-05 that R0 code can cause, and reflect.io.IOException, as Reflect objects that it
-// makes with new(String?) and its message, so a catch region of their type catches them (Q112): in the instruction,
+// makes with new(String?) and its message, so a catch region of their type catches them (VM-31): in the instruction,
 // or in a native that it calls.
 .class public abstract raised.Shape {
     .method public void new() {

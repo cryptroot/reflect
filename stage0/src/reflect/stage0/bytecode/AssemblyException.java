@@ -1,7 +1,7 @@
 package reflect.stage0.bytecode;
 
 /**
- * A defect in .rfla text, which rfla reports instead of a module (Q79): a code of bytecode.md
+ * A defect in .rfla text, which rfla reports instead of a module (bytecode.md §8.2): a code of bytecode.md
  * §8.2, and the line and column where the defect starts, which count code points from 1.
  */
 public final class AssemblyException extends Exception {

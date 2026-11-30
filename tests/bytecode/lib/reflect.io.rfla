@@ -1,4 +1,4 @@
-// The stub of reflect.io (Q49), with the Console of ex §2.11.
+// The stub of reflect.io (TST-16), with the Console of ex §2.11.
 .module reflect.io 0.0.0
 .requires reflect.core
 .exports reflect.io
@@ -30,7 +30,7 @@
     }
 }
 
-// What write throws for a file descriptor other than 1 and 2 (Q112).
+// What write throws for a file descriptor other than 1 and 2 (VM-31).
 .class public reflect.io.IOException extends reflect.core.Exception {
     .method public void new() {
         ldarg    0

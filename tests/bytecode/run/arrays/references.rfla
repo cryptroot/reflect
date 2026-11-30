@@ -8,7 +8,7 @@
 .requires reflect.core
 .requires reflect.io
 
-// ldelem.ref and stelem.ref read and write the elements of an array of references (BC-04, Q106). The elements
+// ldelem.ref and stelem.ref read and write the elements of an array of references (BC-04, VM-32). The elements
 // start at null, and a store checks no element type, since arrays are invariant (BC-14, NUL-07). An element type
 // is a class, an interface or an array type, or its nullable form, which the name of the array type shows.
 .class public interface references.Pet {

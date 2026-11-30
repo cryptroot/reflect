@@ -4,7 +4,8 @@ import reflect.stage0.lib.List;
 
 /**
  * A MethodSpec row: a GENERIC method of a Method or MemberRef row, with the type arguments of one
- * instantiation (BC-11, Q121). An instruction names a GENERIC method only through a MethodSpec row.
+ * instantiation (BC-11, bytecode.md §3.1). An instruction names a GENERIC method only through a MethodSpec row
+ * (bytecode.md §8.1).
  */
 public final class MethodSpec implements MethodHandle {
     private final MethodHandle method;

@@ -6,16 +6,16 @@
 .requires reflect.core
 .requires reflect.io
 
-// A slot that stays abstract holds a stub that throws AbstractMemberError (VM-04, Q101): Blob is no
+// A slot that stays abstract holds a stub that throws AbstractMemberError (VM-04, VM-31): Blob is no
 // abstract class, but implements neither abstract method of Shape, so "after" does not print. Until
-// v0.0.8 the error is a fault, which ends the run with exit code 1 (Q89).
+// v0.0.8 the error is a fault, which ends the run with exit code 1 (VM-28).
 .class public abstract unimplemented.Shape {
     .method protected void new() {
         ldarg    0
         call     void reflect.core.Object::new()
         ret
     }
-    // ABSTRACT without VIRTUAL starts a slot too (Q97).
+    // ABSTRACT without VIRTUAL starts a slot too (BC-12).
     .method public abstract int area() {
     }
     // Makes Object::toString abstract again, and fills its slot.

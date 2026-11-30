@@ -20,7 +20,7 @@
 // callvirt calls the method in the slot of the receiver's run-time type (VM-04). Each VIRTUAL or
 // ABSTRACT instance method starts a slot, unless an Override row of its class names a method of a base
 // class; then it fills that method's slot. A row names the method that source overrides, an override
-// included, so Puppy::speak fills the slot of Animal::speak through Dog::speak (Q97).
+// included, so Puppy::speak fills the slot of Animal::speak through Dog::speak (BC-12).
 .class public dispatch.Animal {
     .method public void new() {
         ldarg    0
@@ -130,7 +130,7 @@
         callvirt reflect.core.String dispatch.Animal::speak()
         call     static void reflect.io.Console::println(reflect.core.Object?)
         // Object::toString gives the qualified name of the run-time type, an override its own text, and a
-        // string the string (Q103).
+        // string the string (MEM-07).
         newobj   void dispatch.Animal::new()
         callvirt reflect.core.String reflect.core.Object::toString()
         call     static void reflect.io.Console::println(reflect.core.Object?)
@@ -140,7 +140,7 @@
         ldstr    "text"
         callvirt reflect.core.String reflect.core.Object::toString()
         call     static void reflect.io.Console::println(reflect.core.Object?)
-        // println prints String.valueOf of its argument: the toString() of an object, or "null" (Q103).
+        // println prints String.valueOf of its argument: the toString() of an object, or "null" (MEM-07).
         newobj   void dispatch.Cat::new()
         call     static void reflect.io.Console::println(reflect.core.Object?)
         newobj   void dispatch.Dog::new()

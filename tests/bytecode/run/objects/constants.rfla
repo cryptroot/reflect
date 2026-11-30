@@ -19,7 +19,7 @@
 .requires reflect.core
 .requires reflect.io
 
-// ldconst pushes the Constant of a const field as the stack holds its type (BC-04, Q98): a boolean, a byte,
+// ldconst pushes the Constant of a const field as the stack holds its type (BC-04, VM-07): a boolean, a byte,
 // a ubyte, a short, a ushort, a char and an int as an i32, a uint as the i32 of its bits, a long and a ulong
 // as an i64, a float, a double, and a string as the literal of its text, which VM0 interns as it does those
 // of ldstr.

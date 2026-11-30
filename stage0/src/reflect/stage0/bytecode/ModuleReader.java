@@ -7,7 +7,7 @@ import reflect.stage0.lib.Map;
 import reflect.stage0.lib.Nullable;
 
 /**
- * Reads a module (README §7.3) and checks it: the container (ModuleFile), the heaps, the TABLES
+ * Reads a module (BC-24) and checks it: the container (ModuleFile), the heaps, the TABLES
  * directory, each row, column by column, the bodies in CODE, and DEBUG unless it is stale (BC-20).
  * It resolves the heap references in the canonical order of BC-24, so a heap out of that order is
  * rejected, and last it writes the model again and compares the bytes. Every error names its file
@@ -121,7 +121,8 @@ public final class ModuleReader {
                 type.methods().add(methods.get(method - 1));
             }
         }
-        // A MemberRef whose parent instantiates a type of the module names a member that the type holds (Q133).
+        // A MemberRef whose parent instantiates a type of the module names a member that the type holds (bytecode.md
+        // §3.1).
         for (int row = 1; row <= module.memberRefs().size(); row++) {
             check(tables.offset(TableId.MEMBER_REF, row, 1), ModuleWriter.memberRefProblem(module.memberRefs().get(row - 1)));
         }
@@ -238,7 +239,7 @@ public final class ModuleReader {
             int sealing = flags & ModuleWriter.SEALING;
             if ((sealing & (sealing - 1)) != 0) {
                 throw new ModuleFormatException(tables.offset(TableId.TYPE_DEF, row, 3), "the flags hold more than one of"
-                        + " FINAL, SEALED and UNSEALED (Q95)");
+                        + " FINAL, SEALED and UNSEALED (bytecode.md §3.1)");
             }
             int base = token(TableId.TYPE_DEF, row, 4, TYPE_TOKENS, true, "a TypeDef, TypeRef or TypeSpec row");
             int backing = value(TableId.TYPE_DEF, row, 5);
@@ -297,7 +298,7 @@ public final class ModuleReader {
     }
 
     // Each row holds a bare type whose tokens name TypeDef and TypeRef rows (BC-03), so it is read once
-    // those exist; the rows are sorted by their blobs (BC-11, Q99).
+    // those exist; the rows are sorted by their blobs (BC-11, bytecode.md §3.1).
     private void readTypeSpecs() throws ModuleFormatException {
         byte @Nullable [] previous = null;
         for (int row = 1; row <= tables.rows(TableId.TYPE_SPEC); row++) {
@@ -554,7 +555,7 @@ public final class ModuleReader {
     }
 
     // The MethodSpec rows: the Method or MemberRef row of a GENERIC method, and the type arguments of one
-    // instantiation of it (BC-11, Q121). Their key is the method token, then the blob.
+    // instantiation of it (BC-11, bytecode.md §3.1). Their key is the method token, then the blob.
     private List<MethodSpec> readMethodSpecs(List<MethodDef> methods, List<MemberRef> refs)
             throws ModuleFormatException {
         var specs = new ArrayList<MethodSpec>();
@@ -589,7 +590,7 @@ public final class ModuleReader {
     }
 
     // The type whose run of rows holds each Field and Method row, which a use of a member of a generic type
-    // needs (Q120).
+    // needs (bytecode.md §3.1).
     private Map<Handle, TypeDef> owners(List<FieldDef> fields, int[] fieldRuns, List<MethodDef> methods, int[] methodRuns) {
         Map<Handle, TypeDef> owners = new HashMap<>();
         for (int type = 1; type <= typeDefs.size(); type++) {
@@ -604,7 +605,7 @@ public final class ModuleReader {
     }
 
     // Adds the overridden method of each row to its implementation, in row order. The implementation is
-    // in the run of Method rows of the row's type, and the overridden method outside it (Q97).
+    // in the run of Method rows of the row's type, and the overridden method outside it (BC-12).
     private void readOverrides(int[] methodRuns, List<MethodDef> methods, List<MemberRef> refs,
             Map<Handle, TypeDef> owners) throws ModuleFormatException {
         int previousType = 0;
@@ -661,8 +662,8 @@ public final class ModuleReader {
     }
 
     // Gives each field the value of its Constant row; the rows are sorted by field, and a field has one exactly
-    // when it is const (Q98). A string's value holds a LITERALS offset, and the rows come before the bodies, so
-    // their literals do too (BC-24).
+    // when it is const (bytecode.md §3.1). A string's value holds a LITERALS offset, and the rows come before the
+    // bodies, so their literals do too (BC-24).
     private void readConstants(List<FieldDef> fields, int[] fieldRuns) throws ModuleFormatException {
         int previous = 0;
         for (int row = 1; row <= tables.rows(TableId.CONSTANT); row++) {
@@ -872,7 +873,7 @@ public final class ModuleReader {
         return idents.ident(value(table, row, column), tables.offset(table, row, column));
     }
 
-    // A name in the form that its column takes (Q83), checked at the column.
+    // A name in the form that its column takes (bytecode.md §3.1), checked at the column.
     private String nameOf(int table, int row, int column, String what, boolean dotted, boolean optional)
             throws ModuleFormatException {
         String name = ident(table, row, column);

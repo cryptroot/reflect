@@ -7,7 +7,7 @@
 
 // An exception in a static initializer reaches the first use of the class as
 // ExceptionInInitializerError (MEM-06). Until v0.0.8 the division by zero is a fault, which ends the
-// run with exit code 1 as ExceptionInInitializerError, so this test stays valid then (Q89, Q102).
+// run with exit code 1 as ExceptionInInitializerError, so this test stays valid then (VM-28, VM-07).
 .class public final initfail.Broken {
     .field public static int x
     .method static void static() {

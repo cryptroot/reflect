@@ -1,6 +1,6 @@
 package reflect.stage0.lib;
 
-/** reflect.collections.ArrayList over java.util.ArrayList (Q72). Equal items make equal lists. */
+/** reflect.collections.ArrayList over java.util.ArrayList (BOOT-03). Equal items make equal lists. */
 public final class ArrayList<T> implements List<T> {
     private final java.util.ArrayList<T> items = new java.util.ArrayList<>();
 

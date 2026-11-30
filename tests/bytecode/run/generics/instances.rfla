@@ -21,7 +21,7 @@
 // there (BC-12, MEM-02). Pair<A> implements Face2<A>, which implements Face<A>, and a call of the get of
 // Face<String> runs the get of Pair<String> through the Override rows of each (VM-04). A type test of an
 // instantiation tests its type arguments exactly, their nullability included (TYP-02, NUL-01), and newarr
-// makes an array of an instantiation (Q106).
+// makes an array of an instantiation (VM-32).
 .class public instances.Box<T> {
     .field public !0 item
     .method public void new() {

@@ -10,7 +10,7 @@
 // expect-output: caught integration.app.Failure: bad shape
 // expect-output: numbers 3
 // expect-output: second 20
-// The application module of the integration test (Q127). It uses the generic list of integration.list, which it
+// The application module of the integration test (TST-13). It uses the generic list of integration.list, which it
 // requires, and it has a sealed hierarchy of shapes, virtual calls, string building, a throw, a catch and a finally.
 .module integration.app 0.0.0
 .main integration.app.App
@@ -18,7 +18,7 @@
 .requires reflect.io
 .requires integration.list
 
-// Shape permits the subtypes that this module defines (DAT-06, Q95). Each subtype is final, so the hierarchy is closed.
+// Shape permits the subtypes that this module defines (DAT-06). Each subtype is final, so the hierarchy is closed.
 // A call of area or describe on a Shape runs the code of the subtype of the object (VM-04).
 .class public abstract sealed integration.app.Shape {
     .method public void new() {
@@ -106,7 +106,7 @@
     }
 }
 
-// A failure of this module. Its text is its qualified name, then the message (Q112).
+// A failure of this module. Its text is its qualified name, then the message (VM-31).
 .class public integration.app.Failure extends reflect.core.RuntimeException {
     .method public void new(reflect.core.String? message) {
         ldarg    0
@@ -159,7 +159,7 @@
         call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
         call     static void reflect.io.Console::println(reflect.core.Object?)
         // get with the index 5 is past the count, although the array has room for it. The list throws an
-        // IndexOutOfBoundsException of reflect.core, which this module catches (Q127). The finally runs after the
+        // IndexOutOfBoundsException of reflect.core, which this module catches (TST-13). The finally runs after the
         // catch handler, on the leave out of it (EXC-07, BC-18).
         .try T1 H1 .catch reflect.core.IndexOutOfBoundsException H1 F1
         .try T1 F1 .finally F1 X1
@@ -250,7 +250,7 @@
         ldloc    sum
         ret
     }
-    // Prints the text of an exception that a handler caught (Q112).
+    // Prints the text of an exception that a handler caught (VM-31).
     .method static void caught(reflect.core.Throwable exception) {
         ldstr    "caught "
         ldarg    exception

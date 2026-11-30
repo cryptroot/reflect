@@ -16,8 +16,8 @@
 .requires reflect.core
 .requires reflect.io
 
-// unbox copies the value out of a box of exactly its type (DAT-09, Q107). A box of a small type, or of an enum with
-// such a backing type, keeps the low 8 or 16 bits of the i32, and unbox widens them by its type (Q104), so the byte
+// unbox copies the value out of a box of exactly its type (DAT-09, VM-33). A box of a small type, or of an enum with
+// such a backing type, keeps the low 8 or 16 bits of the i32, and unbox widens them by its type (BC-04), so the byte
 // 200 gives back -56 and the ubyte 300 gives back 44. box int and box [reflect.core]reflect.core.Int32 give one type.
 .class public enum unbox.Level : ubyte {
 }

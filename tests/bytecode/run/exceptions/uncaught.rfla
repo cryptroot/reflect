@@ -6,8 +6,8 @@
 .requires reflect.io
 
 // throw throws the Throwable on the stack (BC-04). Nothing catches it, so it leaves fail and main, and ends the run: VM0
-// prints its text to standard error and exits with 1 (Q89). expect-throws names its exact type, a subclass of
-// RuntimeException (TST-01, Q113).
+// prints its text to standard error and exits with 1 (VM-28). expect-throws names its exact type, a subclass of
+// RuntimeException (TST-01).
 .class public uncaught.Failure extends reflect.core.RuntimeException {
     .method public void new(reflect.core.String? message) {
         ldarg    0

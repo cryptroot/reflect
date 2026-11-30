@@ -9,7 +9,7 @@ import reflect.stage0.bytecode.Disassembler;
 import reflect.stage0.bytecode.ModuleFormatException;
 
 /**
- * The command rfld (README §6.2): prints the canonical text of a module file (BC-25) to standard
+ * The command rfld (development.md §3.2): prints the canonical text of a module file (BC-25) to standard
  * output, or prints why the file has no text after the path of the file and prints no text.
  */
 final class Rfld {

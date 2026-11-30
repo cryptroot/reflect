@@ -16,7 +16,7 @@ public final class Opcode {
     public static final int OPERAND_N_N = 11;
 
     /**
-     * The stack effects that are not numbers (§5.1, Q77): the arguments of the method that the
+     * The stack effects that are not numbers (§5.1, bytecode.md §8.1): the arguments of the method that the
      * operand names, which are its parameters after this unless its signature is STATIC; a class
      * handle, then those arguments; its parameters; a class handle, then its parameters; 1 when it
      * returns a value and 0 for void; 1 when the method that holds the instruction returns a value;

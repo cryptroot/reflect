@@ -1,6 +1,6 @@
 package reflect.stage0.lib;
 
-/** The members of reflect.collections.List that stage0 uses, with Java's names (LIB-04, Q72). */
+/** The members of reflect.collections.List that stage0 uses, with Java's names (LIB-04, BOOT-03). */
 public interface List<T> extends Iterable<T> {
     int size();
 

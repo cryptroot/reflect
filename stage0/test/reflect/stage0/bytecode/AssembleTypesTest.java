@@ -103,7 +103,7 @@ public final class AssembleTypesTest {
         zoo.fields().add(new FieldDef(hidden, "result", new TypeSig.ByRef(SigCode.BYREF_OUT,
                 new TypeSig.Named(false, object))));
         zoo.fields().add(new FieldDef(hidden, "readOnly", new TypeSig.ByRef(SigCode.BYREF_IN, primitive(SigCode.I64))));
-        // A value type of the module needs no valuetype: its kind tells (Q69).
+        // A value type of the module needs no valuetype: its kind tells (BC-08).
         zoo.fields().add(new FieldDef(hidden, "pair", new TypeSig.Named(true, pair)));
         for (ModuleRef ref : new ModuleRef[] {core, collections, other}) {
             expected.requires().add(ref);
@@ -136,7 +136,7 @@ public final class AssembleTypesTest {
 
     @Test
     public static void anAtMakesAWordOfTheGrammarAName() throws Exception {
-        // static, record, int and ref are words of the grammar; after @ each one names a module or a type (Q82).
+        // static, record, int and ref are words of the grammar; after @ each one names a module or a type (BC-08).
         String text = M + ".requires @static\n"
                 + ".class public @record {\n"
                 + "    .field @int x\n"
@@ -172,7 +172,7 @@ public final class AssembleTypesTest {
                 + "        ret\n"
                 + "    }\n";
         var empty = new MethodSig(SigCode.METHOD_STATIC, 0, primitive(SigCode.VOID), list());
-        // In another module the brackets name the TypeRef row of the struct (Q81).
+        // In another module the brackets name the TypeRef row of the struct (BC-03).
         var expected = new ModuleDef("m", 0, 0, 0);
         var core = new ModuleRef("reflect.core", 0);
         var struct = new TypeRef(core, "reflect.core", "Int32");
@@ -203,7 +203,8 @@ public final class AssembleTypesTest {
         String core32 = M + ".requires reflect.core\n.class a.A {\n";
         unassemblable(core32 + ".field [reflect.core]reflect.core.Int32 x\n}",
                 "4:8: RFA0301: the primitive reflect.core.Int32 is its code, not its struct by name (BC-03)");
-        // Without brackets the struct's name is the primitive, which a token names by its TypeSpec row (Q99).
+        // Without brackets the struct's name is the primitive, which a token names by its TypeSpec row (bytecode.md
+        // §3.1).
         ModuleDef boxed = ModuleReader.read(assemble(core32 + ".method static void f() {\nldc.i4 1\n"
                 + "box reflect.core.Int32\npop\nret\n}\n}"));
         TypeHandle box = ((Instruction.Type) boxed.types().get(0).methods().get(0).body().code().get(1)).type();
@@ -265,26 +266,26 @@ public final class AssembleTypesTest {
         assertEquals(Leb128Test.hex(ModuleWriter.write(expected)), Leb128Test.hex(assemble(text)));
         String core32 = M + ".requires reflect.core\n.requires other\n.class a.A {\n}\n";
         unassemblable(core32 + ".typeref a.A", "6:10: RFA0301: the module defines a.A, and .typeref declares a type of"
-                + " another module (Q80)");
+                + " another module (BC-08)");
         unassemblable(core32 + ".typeref reflect.core.Int32", "6:10: RFA0301: reflect.core.Int32 alone is the primitive;"
-                + " brackets name the row of its struct (Q81)");
+                + " brackets name the row of its struct (BC-03)");
         unassemblable(core32 + ".typeref [x]x.Y", "6:11: RFA0203: the module does not require x");
         unassemblable(core32 + ".typeref other.X<int>", "6:17: RFA0101: expected a directive of the module, found <");
         unassemblable(core32 + ".memberref int a.A::x", "6:16: RFA0301: the module defines a.A, and .memberref declares a"
-                + " member of another module or of an instantiation (Q80, Q120)");
+                + " member of another module or of an instantiation (BC-08, bytecode.md §3.1)");
         unassemblable(core32 + ".memberref static int other.X::x", "6:33: RFA0101: expected (, found the end of the file");
         unassemblable(core32 + ".memberref void other.X::x", "6:12: RFA0301: VOID stands outside a return type (BC-03)");
         unassemblable(core32 + ".memberref other.X::x()", "6:19: RFA0101: expected the type that holds the member, found ::");
         unassemblable(core32 + ".memberref void other.X::m<int>()", "6:27: RFA0101: a .memberref or an .override names a"
-                + " method by the count of its type parameters, as in <1> (Q121)");
+                + " method by the count of its type parameters, as in <1> (bytecode.md §8.1)");
         unassemblable(core32 + ".memberref void other.X::m() x", "6:30: RFA0101: expected a directive of the module, found x");
     }
 
     @Test
     public static void typeSpecDeclaresRowsThatNothingNames() throws Exception {
         // The module of TypeSpecTableTest.specs, whose rows of int and long .typespec declares too, although
-        // newarr names int: each spelling of a type gives its one row (Q52), and a row that something names
-        // gains nothing by .typespec (Q99).
+        // newarr names int: each spelling of a type gives its one row (BC-08), and a row that something names
+        // gains nothing by .typespec (bytecode.md §3.1).
         String text = ".module a 0.0.0\n"
                 + ".requires reflect.core\n"
                 + ".requires reflect.collections\n"
@@ -307,19 +308,21 @@ public final class AssembleTypesTest {
                 + ".memberref int reflect.core.Object::hashCode()\n";
         assertEquals(Leb128Test.hex(ModuleWriter.write(TypeSpecTableTest.specs())), Leb128Test.hex(assemble(text)));
         String core = M + ".requires reflect.core\n.class a.A {\n}\n";
-        String byName = "5:11: RFA0301: a type by name is its TypeDef or TypeRef row, never a TypeSpec (Q99)";
+        String byName = "5:11: RFA0301: a type by name is its TypeDef or TypeRef row, never a TypeSpec"
+                + " (bytecode.md §3.1)";
         unassemblable(core + ".typespec reflect.core.Object", byName);
         unassemblable(core + ".typespec [reflect.core]reflect.core.Int32", byName);
         unassemblable(core + ".typespec valuetype a.A", byName);
         unassemblable(core + ".typespec ref int",
-                "5:11: RFA0301: BYREF stands only as a type that a signature lists, never in a TypeSpec (Q99)");
+                "5:11: RFA0301: BYREF stands only as a type that a signature lists, never in a TypeSpec"
+                + " (bytecode.md §3.1)");
         unassemblable(core + ".typespec int?",
                 "5:11: RFA0301: NULLABLE wraps CLASS, a GENERICINST of CLASS, ARRAY, VAR or MVAR (BC-03)");
         unassemblable(core + ".typespec void", "5:11: RFA0101: void stands only as a return type (BC-03)");
         unassemblable(core + ".typespec x.Y[]",
-                "5:11: RFA0202: no required module holds the namespace x of x.Y; name its module in brackets (Q76)");
+                "5:11: RFA0202: no required module holds the namespace x of x.Y; name its module in brackets (BC-08)");
         unassemblable(core + ".typespec int x", "5:15: RFA0101: expected a directive of the module, found x");
-        // A row that .typespec or .memberref declares serves every use, so its VAR and MVAR wait for the uses (Q120).
+        // A row that .typespec or .memberref declares serves every use, so its VAR and MVAR wait for the uses (BC-03).
         assertEquals(".module m 0.0.0\n.requires reflect.core\n\n.class a.A {\n}\n\n.typespec !0\n.typespec !!1\n"
                 + ".memberref reflect.core.Int32 reflect.core.List<!0>::count\n", DisassemblerTest.roundTrip(core
                 + ".typespec !0\n.typespec !!1\n.memberref int reflect.core.List<!0>::count\n"));
@@ -328,7 +331,7 @@ public final class AssembleTypesTest {
     @Test
     public static void constantsTakeTheFormThatTheTypeOfTheirFieldGives() throws Exception {
         // The module of ConstantTableTest.constants, whose values lie at the ends of their ranges, some in
-        // hexadecimal and one float as its bits (Q98).
+        // hexadecimal and one float as its bits (bytecode.md §3.1).
         String text = ".module a 0.0.0\n"
                 + ".requires reflect.core\n"
                 + ".class public a.K {\n"
@@ -378,15 +381,17 @@ public final class AssembleTypesTest {
         unassemblable(field + "reflect.core.String x = 1\n}",
                 "4:45: RFA0101: expected the Constant of a reflect.core.String, found 1");
         unassemblable(field + "reflect.core.Object x = 1\n}", "4:43: RFA0301: field a.A::x: a Constant holds a primitive,"
-                + " a reflect.core.String or an enum until later stages, not reflect.core.Object (Q98, Q109)");
-        unassemblable(field + "int x\n}", "4:25: RFA0301: field a.A::x is const, so it has a Constant row (Q98)");
+                + " a reflect.core.String or an enum until later stages, not reflect.core.Object (bytecode.md §3.1)");
+        unassemblable(field + "int x\n}", "4:25: RFA0301: field a.A::x is const, so it has a Constant row"
+                + " (bytecode.md §3.1)");
         unassemblable(M + ".class a.A {\n.field static int x = 1\n}",
-                "3:21: RFA0301: field a.A::x has a Constant row, but is not const (Q98)");
+                "3:21: RFA0301: field a.A::x has a Constant row, but is not const (bytecode.md §3.1)");
     }
 
     @Test
     public static void theConstantOfAnEnumStatesItsBackingType() throws Exception {
-        // The module of ConstantTableTest.enums, whose text states each backing type by keyword or by struct (Q109).
+        // The module of ConstantTableTest.enums, whose text states each backing type by keyword or by struct
+        // (bytecode.md §3.1).
         String text = ".module a 0.0.0\n"
                 + ".requires reflect.core\n"
                 + ".requires other\n"
@@ -410,7 +415,7 @@ public final class AssembleTypesTest {
         unassemblable(field + "short \"1\"\n}", "6:45: RFA0101: expected the Constant of a reflect.core.Int16, found a"
                 + " string");
         unassemblable(field + "int 1\n}", "6:35: RFA0301: field a.A::x: the Constant states the backing type"
-                + " reflect.core.Int32, but that of a.E is reflect.core.Int16 (Q109)");
+                + " reflect.core.Int32, but that of a.E is reflect.core.Int16 (bytecode.md §3.1)");
     }
 
     @Test
@@ -418,7 +423,7 @@ public final class AssembleTypesTest {
         unassemblable(M + ".class public public a.A {\n}", "2:15: RFA0104: public appears twice");
         unassemblable(M + ".class public private a.A {\n}", "2:23: RFA0301: type A has more than one visibility flag (BC-11)");
         unassemblable(M + ".class final sealed a.A {\n}",
-                "2:21: RFA0301: type A has more than one of FINAL, SEALED and UNSEALED (Q95)");
+                "2:21: RFA0301: type A has more than one of FINAL, SEALED and UNSEALED (bytecode.md §3.1)");
         unassemblable(M + ".class a.A {\n.class b.C {\n}\n}", "3:8: RFA0101: a nested type names only itself (BC-08)");
         unassemblable(M + ".class a.A/B {\n}",
                 "2:8: RFA0101: a nested type is declared inside the type that encloses it (BC-08)");
@@ -438,19 +443,22 @@ public final class AssembleTypesTest {
         unassemblable(M + ".class a.A implements a.I, a.I {\n}\n.class interface a.I {\n}",
                 "2:28: RFA0301: type a.A implements a.I twice (BC-24)");
         unassemblable(M + ".class interface a.I extends a.B {\n}\n.class a.B {\n}",
-                "2:30: RFA0301: type a.I has a base type, but only a class or a class record has one (Q96)");
+                "2:30: RFA0301: type a.I has a base type, but only a class or a class record has one"
+                + " (bytecode.md §3.1)");
         unassemblable(M + ".class a.B extends a.A {\n}\n.class final a.A {\n}",
-                "2:20: RFA0301: type a.B extends a.A, which is final (Q96)");
+                "2:20: RFA0301: type a.B extends a.A, which is final (bytecode.md §3.1)");
         unassemblable(M + ".class a.A extends x.Y {\n}",
-                "2:20: RFA0202: no required module holds the namespace x of x.Y; name its module in brackets (Q76)");
+                "2:20: RFA0202: no required module holds the namespace x of x.Y; name its module in brackets (BC-08)");
         unassemblable(M + ".class a.A extends G {\n}",
-                "2:20: RFA0202: no required module holds the global namespace of G; name its module in brackets (Q76)");
+                "2:20: RFA0202: no required module holds the global namespace of G; name its module in brackets"
+                + " (BC-08)");
         unassemblable(M + ".class a.A extends [x]x.Y {\n}", "2:21: RFA0203: the module does not require x");
         unassemblable(M + ".class a.A", "2:11: RFA0101: expected {, found the end of the file");
         unassemblable(M + ".class a.A {\n", "3:1: RFA0101: expected .field, .method, .class or }, found the end of the file");
         unassemblable(M + ".main a.B\n.class a.A {\n}", "2:7: RFA0201: the module defines no type a.B");
         String field = M + ".class a.A {\n.field ";
-        unassemblable(field + "int x = 1\n}", "3:14: RFA0301: field a.A::x has a Constant row, but is not const (Q98)");
+        unassemblable(field + "int x = 1\n}", "3:14: RFA0301: field a.A::x has a Constant row, but is not const"
+                + " (bytecode.md §3.1)");
         unassemblable(field + "static static int x\n}", "3:15: RFA0104: static appears twice");
         unassemblable(field + "const int x\n}",
                 "3:18: RFA0301: field a.A::x is const but not static; a const field is also STATIC (BC-11)");

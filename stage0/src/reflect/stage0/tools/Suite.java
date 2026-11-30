@@ -30,15 +30,15 @@ import reflect.stage0.vm.ModuleSource;
 import reflect.stage0.vm.Vm;
 
 /**
- * The command test (README §6.2): checks the .rfla files under a directory, in path order. A file in
- * invalid/ must fail with the one expect-error of its leading comments (§6.3); any other file must hold
- * none, assemble into a module that the reader accepts, and round-trip (§7.5). A file in run/ then runs
+ * The command test (development.md §3.4, TST-13): checks the .rfla files under a directory, in path order. A file in
+ * invalid/ must fail with the one expect-error of its leading comments (TST-01); any other file must hold
+ * none, assemble into a module that the reader accepts, and round-trip (TST-13). A file in run/ then runs
  * on VM0, with the modules of lib/ as its module path and the words of its args line as the arguments of
- * main (Q111), and must meet its expect-output, expect-exit and expect-throws (Q90). A directory under run/ that
- * holds a test.rfla is one multi-module test (Q127): its test.rfla runs, with the modules of the directory before
+ * main (TST-18), and must meet its expect-output, expect-exit and expect-throws (TST-18). A directory under run/ that
+ * holds a test.rfla is one multi-module test (TST-13): its test.rfla runs, with the modules of the directory before
  * those of lib/, and each other .rfla file of the directory is one of those modules. After the counts, when run/
  * holds a file, test lists the R0 opcodes that no program executed.
- * With --cover-r0 (Q128), a listed opcode fails the run.
+ * With --cover-r0 (TST-19), a listed opcode fails the run.
  */
 final class Suite {
     private static final String ARGS = "// args:";
@@ -122,8 +122,8 @@ final class Suite {
         }
     }
 
-    // The R0 opcodes that no program executed, in the order of their numbers (README §8). With --cover-r0 a listed
-    // opcode fails the run (Q128); without it, the report fails nothing.
+    // The R0 opcodes that no program executed, in the order of their numbers (TST-19). With --cover-r0 a listed
+    // opcode fails the run (TST-19); without it, the report fails nothing.
     private static List<String> unrun(Set<Integer> executed) {
         var missing = new ArrayList<String>();
         for (int code = 0; code <= ((Opcode.PREFIX << 8) | 0xFF); code++) {
@@ -134,7 +134,7 @@ final class Suite {
         return missing;
     }
 
-    // The line of the report: the count of R0 opcodes, then the ones that no program executed (README §6.2).
+    // The line of the report: the count of R0 opcodes, then the ones that no program executed (TST-19).
     private static String report(Set<Integer> executed) {
         int r0 = 0;
         for (int code = 0; code <= ((Opcode.PREFIX << 8) | 0xFF); code++) {
@@ -147,7 +147,7 @@ final class Suite {
                 : ": " + String.join(" ", missing));
     }
 
-    // The directories under run/ that hold a test.rfla (Q127). The directory of run/ itself is not one, as a
+    // The directories under run/ that hold a test.rfla (TST-13). The directory of run/ itself is not one, as a
     // test.rfla there is a program.
     private static Set<Path> tests(Path root, List<Path> files) {
         var tests = new HashSet<Path>();
@@ -161,7 +161,7 @@ final class Suite {
         return tests;
     }
 
-    // The modules that the files directly in a directory hold (Q88): lib/ for the programs of run/, and a test
+    // The modules that the files directly in a directory hold (TST-13): lib/ for the programs of run/, and a test
     // directory for its test, but not its test.rfla. The module of requires m is the file m.rfla. A file that does not
     // assemble fails in its own check.
     private static ModuleSource modules(Path directory, List<Path> files) throws IOException {
@@ -180,7 +180,7 @@ final class Suite {
         return modules::get;
     }
 
-    // The module path of a test (Q127): its own modules, then the modules of lib/.
+    // The module path of a test (TST-13): its own modules, then the modules of lib/.
     private static ModuleSource path(ModuleSource own, ModuleSource lib) {
         return name -> {
             ModuleData found = own.find(name);
@@ -209,21 +209,21 @@ final class Suite {
         return Place.RUN;
     }
 
-    // The name of the module that a file holds, which is the file name without .rfla (Q127).
+    // The name of the module that a file holds, which is the file name without .rfla (TST-13).
     private static String moduleName(String file) {
         String name = Path.of(file).getFileName().toString();
         return name.substring(0, name.length() - ".rfla".length());
     }
 
     // What a directive of a file that runs no program says: test.rfla alone holds the directives of a multi-module
-    // test (Q127), and only a file in run/ holds them otherwise (Q90).
+    // test (TST-13), and only a file in run/ holds them otherwise (TST-18).
     private static String holder(Place place) {
         return place == Place.MODULE || place == Place.NESTED ? "only test.rfla holds" : "only a file in run/ holds";
     }
 
     // The failure of one file, or null when it passes. The file names the module in messages of VM0, and a
     // program adds the opcodes that it executes to executed. lib holds the modules of lib/, and path the module path
-    // of the program, which for a file of a multi-module test is its own modules before those of lib/ (Q127).
+    // of the program, which for a file of a multi-module test is its own modules before those of lib/ (TST-13).
     static String check(Place place, String file, byte[] text, Assembly assembly, Disassembly disassembly,
             ModuleSource lib, ModuleSource path, Set<Integer> executed) {
         Directives directives = directives(text);
@@ -258,7 +258,7 @@ final class Suite {
             return "a file in run/ holds at most one args line, not " + args.size();
         }
         String uncaught = exceptions.isEmpty() ? null : exceptions.get(0);
-        // Without expect-exit, a program exits with 0, or with 1 after an uncaught exception (Q89).
+        // Without expect-exit, a program exits with 0, or with 1 after an uncaught exception (VM-28).
         int exitCode = !exits.isEmpty() ? exitCode(exits.get(0)) : uncaught == null ? 0 : 1;
         if (exitCode < 0) {
             return "expect-exit takes a number from 0 to 255, not \"" + exits.get(0) + "\"";
@@ -284,7 +284,7 @@ final class Suite {
         }
         if (place == Place.MODULE) {
             // A module of a test holds the name of its file (MOD-03), and no directory of the module path may offer it
-            // twice (Q88): the directory and lib/ are the two directories of the module path.
+            // twice (TST-13): the directory and lib/ are the two directories of the module path.
             String name = moduleName(file);
             if (!definition.name().equals(name)) {
                 return "the file holds the module " + definition.name() + ", not " + name + " (MOD-03)";
@@ -301,7 +301,7 @@ final class Suite {
     }
 
     // The arguments of main that an args line gives: the words of its value, which spaces separate, so an argument is
-    // neither empty nor holds a space (Q111).
+    // neither empty nor holds a space (TST-18).
     private static List<String> words(String value) {
         var words = new ArrayList<String>();
         for (String word : value.split(" ")) {
@@ -312,7 +312,7 @@ final class Suite {
         return words;
     }
 
-    // The round trip of BC-08 (README §7.5): module A gives text T, T assembles to module B, and B gives
+    // The round trip of BC-08 (TST-13): module A gives text T, T assembles to module B, and B gives
     // text T2. It holds when A equals B and T equals T2; the failure, or null when it holds.
     private static String roundTrip(byte[] a, Assembly assembly, Disassembly disassembly) {
         try {
@@ -331,7 +331,7 @@ final class Suite {
         }
     }
 
-    // A program of run/ on a new VM0 in this JVM (Q90), with these arguments of main (Q111): the low 8 bits of its
+    // A program of run/ on a new VM0 in this JVM (TST-18), with these arguments of main (TST-18): the low 8 bits of its
     // exit code, as Linux gives them, equal the expected code, the type of its uncaught exception equals the expected
     // one, or it has none, and its standard output equals the expect-output lines, each followed by LF, byte for
     // byte. Standard error is not compared, but a failure shows its first line.

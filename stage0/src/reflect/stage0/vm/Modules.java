@@ -14,7 +14,7 @@ import reflect.stage0.lib.Nullable;
 
 /**
  * The modules of one run (VM-12): the main module, and each module that its requires reach, read
- * at start-up. A source supplies the module of each name (Q88); one that it lacks is an error,
+ * at start-up. A source supplies the module of each name (VM-12); one that it lacks is an error,
  * except for a requires static, which is optional at run time (MOD-01). A requires cycle is an
  * error (MOD-03).
  */

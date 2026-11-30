@@ -57,33 +57,34 @@ public final class ConstantTableTest {
 
     @Test
     public static void theWriterRejectsInvalidConstants() {
-        unwritable(with(field("x", INT, null)), "field a.K::x is const, so it has a Constant row (Q98)");
+        unwritable(with(field("x", INT, null)), "field a.K::x is const, so it has a Constant row (bytecode.md §3.1)");
         var notConst = new FieldDef(Flags.FIELD_STATIC, "x", INT);
         notConst.setConstant(new Constant.Bits(1));
-        unwritable(with(notConst), "field a.K::x has a Constant row, but is not const (Q98)");
+        unwritable(with(notConst), "field a.K::x has a Constant row, but is not const (bytecode.md §3.1)");
         String types = "a Constant holds a primitive, a reflect.core.String or an enum until later stages, not ";
         unwritable(with(field("x", new TypeSig.Named(false, OBJECT), new Constant.Bits(0))),
-                "field a.K::x: " + types + "reflect.core.Object (Q98, Q109)");
+                "field a.K::x: " + types + "reflect.core.Object (bytecode.md §3.1)");
         unwritable(with(field("x", new TypeSig.NullableRef(new TypeSig.Named(false, STRING)), new Constant.Text("x"))),
-                "field a.K::x: " + types + "reflect.core.String? (Q98, Q109)");
+                "field a.K::x: " + types + "reflect.core.String? (bytecode.md §3.1)");
         unwritable(with(field("x", new TypeSig.ArrayOf(INT), new Constant.Bits(0))),
-                "field a.K::x: " + types + "reflect.core.Int32[] (Q98, Q109)");
-        // A value type of another module may be an enum, which a VM checks (Q109).
+                "field a.K::x: " + types + "reflect.core.Int32[] (bytecode.md §3.1)");
+        // A value type of another module may be an enum, which a VM checks (bytecode.md §3.1).
         unwritable(with(field("x", new TypeSig.Named(true, STRING), new Constant.Text("x"))),
-                "field a.K::x: the Constant of a reflect.core.String is a value of its backing type (Q109)");
+                "field a.K::x: the Constant of a reflect.core.String is a value of its backing type"
+                + " (bytecode.md §3.1)");
         var other = new ModuleRef("other", 0);
         ModuleDef elsewhere = with(field("x", new TypeSig.Named(false, new TypeRef(other, "reflect.core", "String")),
                 new Constant.Text("x")));
         elsewhere.requires().add(other);
-        unwritable(elsewhere, "field a.K::x: " + types + "reflect.core.String (Q98, Q109)");
+        unwritable(elsewhere, "field a.K::x: " + types + "reflect.core.String (bytecode.md §3.1)");
         var ownString = new TypeDef("reflect.core", "String", Flags.KIND_CLASS, 0, 0, null);
         ModuleDef own = with(field("x", new TypeSig.Named(false, ownString), new Constant.Text("x")));
         own.types().add(ownString);
-        unwritable(own, "field a.K::x: " + types + "reflect.core.String (Q98, Q109)");
+        unwritable(own, "field a.K::x: " + types + "reflect.core.String (bytecode.md §3.1)");
         unwritable(with(field("x", INT, new Constant.Text("1"))),
-                "field a.K::x: the Constant of a reflect.core.Int32 is a number (Q98)");
+                "field a.K::x: the Constant of a reflect.core.Int32 is a number (bytecode.md §3.1)");
         unwritable(with(field("x", new TypeSig.Named(false, STRING), new Constant.Bits(1))),
-                "field a.K::x: the Constant of a reflect.core.String is a string (Q98)");
+                "field a.K::x: the Constant of a reflect.core.String is a string (bytecode.md §3.1)");
         unfit(SigCode.BOOLEAN, 2, "Boolean");
         unfit(SigCode.I8, 128, "Int8");
         unfit(SigCode.I8, -129, "Int8");
@@ -106,21 +107,23 @@ public final class ConstantTableTest {
         rejected(patch(file, constant, 1, 0, 3), columnOffset(file, constant, 2, 0),
                 "the Constant rows are not sorted by field (BC-24)");
         rejected(patch(file, constant, 13, 0, 14), columnOffset(file, constant, 13, 0),
-                "field a.K::n has a Constant row, but is not const (Q98)");
+                "field a.K::n has a Constant row, but is not const (bytecode.md §3.1)");
         rejected(patch(file, TableId.FIELD, 14, 0, CONST), columnOffset(file, TableId.FIELD, 14, 0),
-                "field a.K::n is const, so it has a Constant row (Q98)");
+                "field a.K::n is const, so it has a Constant row (bytecode.md §3.1)");
         rejected(patch(file, constant, 1, 0, 0), columnOffset(file, constant, 1, 0), "row 0 of table 0x8 does not exist");
         int z = blobOffset(file, constant, 1, 1);
-        rejected(patchByte(file, z, 2), z, "field a.K::z: the Constant does not fit reflect.core.Boolean (Q98)");
+        rejected(patchByte(file, z, 2), z, "field a.K::z: the Constant does not fit reflect.core.Boolean"
+                + " (bytecode.md §3.1)");
         int ub = blobOffset(file, constant, 3, 1);
-        rejected(patchByte(file, ub + 1, 3), ub, "field a.K::ub: the Constant does not fit reflect.core.UInt8 (Q98)");
+        rejected(patchByte(file, ub + 1, 3), ub, "field a.K::ub: the Constant does not fit reflect.core.UInt8"
+                + " (bytecode.md §3.1)");
         // The FIELD signature of z, 20 02, holds a byte more than a boolean.
         rejected(patch(file, constant, 1, 1, column(file, TableId.FIELD, 1, 2)), blobOffset(file, TableId.FIELD, 1, 2) + 1,
-                "the Constant ends before its blob does (Q98)");
+                "the Constant ends before its blob does (bytecode.md §3.1)");
         // The type of text, reflect.core.String, TypeRef row 2, becomes reflect.core.Object, row 1.
         int text = blobOffset(file, TableId.FIELD, 13, 2);
         rejected(patchByte(file, text + 2, 0x81), blobOffset(file, constant, 13, 1), "a Constant holds a primitive, a"
-                + " reflect.core.String or an enum until later stages, not reflect.core.Object (Q98, Q109)");
+                + " reflect.core.String or an enum until later stages, not reflect.core.Object (bytecode.md §3.1)");
     }
 
     @Test
@@ -145,7 +148,7 @@ public final class ConstantTableTest {
             rows.append(field.name()).append(' ').append(Leb128Test.hex(blobBytes(file, TableId.CONSTANT, row, 1)))
                     .append("; ");
         }
-        // The code of the backing type, then the value in the encoding of that type (Q109).
+        // The code of the backing type, then the value in the encoding of that type (bytecode.md §3.1).
         assertEquals("A 05 01; e 05 80 80 7E; f 0B FF FF FF FF FF FF FF FF FF 01; g 04 FF 01; ", rows.toString());
     }
 
@@ -153,28 +156,30 @@ public final class ConstantTableTest {
     public static void theWriterRejectsInvalidConstantsOfEnums() {
         String backing = "the backing type of the Constant of an enum is one of I8, U8, I16, U16, I32, U32, I64 and U64,"
                 + " not ";
-        unwritableEnum(OWN, new Constant.EnumValue(SigCode.CHAR, 1), backing + "0x7 (Q109)");
-        unwritableEnum(OWN, new Constant.EnumValue(SigCode.F32, 1), backing + "0xC (Q109)");
+        unwritableEnum(OWN, new Constant.EnumValue(SigCode.CHAR, 1), backing + "0x7 (bytecode.md §3.1)");
+        unwritableEnum(OWN, new Constant.EnumValue(SigCode.F32, 1), backing + "0xC (bytecode.md §3.1)");
         unwritableEnum(OWN, new Constant.EnumValue(SigCode.I32, 1), "the Constant states the backing type"
-                + " reflect.core.Int32, but that of a.E is reflect.core.Int16 (Q109)");
+                + " reflect.core.Int32, but that of a.E is reflect.core.Int16 (bytecode.md §3.1)");
         unwritableEnum(OWN, new Constant.EnumValue(SigCode.I16, 32_768), "the Constant does not fit reflect.core.Int16"
-                + " (Q109)");
+                + " (bytecode.md §3.1)");
         // The backing type of an enum of another module is the one that its Constant states, whose range holds the value.
         unwritableEnum(e -> new TypeSig.Named(true, F), new Constant.EnumValue(SigCode.U8, 256), "the Constant does not"
-                + " fit reflect.core.UInt8 (Q109)");
-        unwritableEnum(e -> new TypeSig.Named(true, F), new Constant.EnumValue(SigCode.BOOLEAN, 1), backing + "0x2 (Q109)");
-        unwritableEnum(OWN, new Constant.Bits(1), "the Constant of a a.E is a value of its backing type (Q109)");
+                + " fit reflect.core.UInt8 (bytecode.md §3.1)");
+        unwritableEnum(e -> new TypeSig.Named(true, F), new Constant.EnumValue(SigCode.BOOLEAN, 1),
+                backing + "0x2 (bytecode.md §3.1)");
+        unwritableEnum(OWN, new Constant.Bits(1), "the Constant of a a.E is a value of its backing type"
+                + " (bytecode.md §3.1)");
         unwritableEnum(e -> INT, new Constant.EnumValue(SigCode.I32, 1), "the Constant of a reflect.core.Int32 is a number"
-                + " (Q98)");
+                + " (bytecode.md §3.1)");
         unwritableEnum(e -> new TypeSig.Named(false, STRING), new Constant.EnumValue(SigCode.I32, 1), "the Constant of a"
-                + " reflect.core.String is a string (Q98)");
+                + " reflect.core.String is a string (bytecode.md §3.1)");
         // A struct of the module holds no Constant.
         ModuleDef struct = enumModule();
         var s = new TypeDef("a", "S", Flags.KIND_STRUCT, 0, 0, null);
         struct.types().add(s);
         struct.types().get(1).fields().add(field("x", new TypeSig.Named(true, s), new Constant.EnumValue(SigCode.I32, 1)));
         unwritable(struct, "field a.K::x: a Constant holds a primitive, a reflect.core.String or an enum until later"
-                + " stages, not a.S (Q98, Q109)");
+                + " stages, not a.S (bytecode.md §3.1)");
     }
 
     @Test
@@ -183,18 +188,19 @@ public final class ConstantTableTest {
         int constant = TableId.CONSTANT;
         int e = blobOffset(file, constant, 2, 1);
         rejected(patchByte(file, e, SigCode.CHAR), e, "the backing type of the Constant of an enum is one of I8, U8, I16,"
-                + " U16, I32, U32, I64 and U64, not 0x7 (Q109)");
+                + " U16, I32, U32, I64 and U64, not 0x7 (bytecode.md §3.1)");
         // The reader checks the code before the value, whose 3 bytes a float would outrun.
         rejected(patchByte(file, e, SigCode.F32), e, "the backing type of the Constant of an enum is one of I8, U8, I16,"
-                + " U16, I32, U32, I64 and U64, not 0xC (Q109)");
+                + " U16, I32, U32, I64 and U64, not 0xC (bytecode.md §3.1)");
         // The value -32768 also fits an int.
         rejected(patchByte(file, e, SigCode.I32), e, "field a.K::e: the Constant states the backing type"
-                + " reflect.core.Int32, but that of a.E is reflect.core.Int16 (Q109)");
+                + " reflect.core.Int32, but that of a.E is reflect.core.Int16 (bytecode.md §3.1)");
         // FF 03 is 511, outside the range of a ubyte.
         int g = blobOffset(file, constant, 4, 1);
-        rejected(patchByte(file, g + 2, 0x03), g, "field a.K::g: the Constant does not fit reflect.core.UInt8 (Q109)");
+        rejected(patchByte(file, g + 2, 0x03), g, "field a.K::g: the Constant does not fit reflect.core.UInt8"
+                + " (bytecode.md §3.1)");
         // The value 1 ends at its first byte, before the blob does.
-        rejected(patchByte(file, e + 1, 0x01), e + 2, "the Constant ends before its blob does (Q98)");
+        rejected(patchByte(file, e + 1, 0x01), e + 2, "the Constant ends before its blob does (bytecode.md §3.1)");
     }
 
     // The module of enumModule, whose type a.K holds an a.E and the enums other.F : ulong and other.G : ubyte, each at
@@ -283,7 +289,7 @@ public final class ConstantTableTest {
 
     private static void unfit(int code, long bits, String struct) {
         unwritable(with(field("x", primitive(code), new Constant.Bits(bits))), "field a.K::x: the Constant does not fit"
-                + " reflect.core." + struct + " (Q98)");
+                + " reflect.core." + struct + " (bytecode.md §3.1)");
     }
 
     // A public static const field with the value.

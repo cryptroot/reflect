@@ -11,7 +11,7 @@
 .requires reflect.io
 
 // A box is an instance of its value type, of the interfaces that its value type implements and of reflect.core.Object,
-// though no value type is a subtype of it (DAT-01, TYP-02, Q108): instanceof int is true for a box of int, which a box
+// though no value type is a subtype of it (DAT-01, TYP-02, VM-33): instanceof int is true for a box of int, which a box
 // of its struct is, and false for a box of an enum of int, whose type is the enum (TYP-03). castclass passes a box to
 // reflect.core.Object and to an interface of its value type.
 .class public interface types.Named {

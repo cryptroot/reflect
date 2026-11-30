@@ -30,7 +30,7 @@ import reflect.stage0.bytecode.TypeSpec;
 import reflect.stage0.lib.Nullable;
 
 /**
- * VM0 (BOOT-04, README §7.6): one run of a module. It reads the module graph (VM-12), finds the
+ * VM0 (BOOT-04): one run of a module. It reads the module graph (VM-12), finds the
  * main class and its main method, and runs it. Types load at their first use (VM-13), and an
  * instruction resolves what it names at its first execution (VM-16). VM0 writes the console and its
  * messages as UTF-8 bytes.
@@ -38,21 +38,20 @@ import reflect.stage0.lib.Nullable;
 public final class Vm {
     /**
      * How a run ends: its exit code, the type of an uncaught exception or null, and the count of each opcode
-     * that it started, keyed by number (README §7.6).
+     * that it started, keyed by number (BOOT-04).
      */
     public record Result(int exitCode, @Nullable String uncaught, Map<Integer, Long> counts) {
     }
 
-    // The stack of the thread that runs main (Q93). In the build image a call of VM0 takes about 180 to 310
-    // bytes of it, so 256 MiB holds at least 860,000 calls, and the JVM's default of 1 MiB about 2,000
-    // (sketchpad D.6).
+    // The stack of the thread that runs main (VM-20). In the build image a call of VM0 takes about 180 to 310
+    // bytes of it, so 256 MiB holds at least 860,000 calls, and the JVM's default of 1 MiB about 2,000.
     private static final long STACK_SIZE = 256L << 20;
-    // The most frames that the stack of VM0 holds, natives included, as the limit on the VM stack of VM-20 (Q118): a
+    // The most frames that the stack of VM0 holds, natives included, as the limit on the VM stack (VM-20): a
     // call that would make more throws StackOverflowError at the call, so an overflow occurs at the same depth on every
-    // run. At the 310 bytes of a call that D.6 measured, 200,000 frames take about 60 MiB of the stack of main, which
-    // leaves room for frames four times as large, and for the exception, which VM0 makes past the limit.
+    // run. At the 310 bytes of a call that the build image measured, 200,000 frames take about 60 MiB of the stack of
+    // main, which leaves room for frames four times as large, and for the exception, which VM0 makes past the limit.
     private static final int FRAMES = 200_000;
-    // The most frames that a stack trace records, as HotSpot's default MaxJavaStackTraceDepth (Q117).
+    // The most frames that a stack trace records, as HotSpot's default MaxJavaStackTraceDepth (VM-21).
     private static final int TRACE = 1024;
 
     private static final String CORE = "reflect.core";
@@ -68,10 +67,10 @@ public final class Vm {
     private final long[] counts = new long[0x200];
     private @Nullable Modules modules;
     private @Nullable RuntimeMethod toString;
-    // How many exceptions VM0 is making (Q112), and whether a JVM OutOfMemoryError has passed every frame (Q118).
+    // How many exceptions VM0 is making (VM-31), and whether a JVM OutOfMemoryError has passed every frame (VM-20).
     private int making;
     private boolean exhausted;
-    // The frames on the stack of VM0, natives included (Q118), and the top one, from which a trace starts (Q117).
+    // The frames on the stack of VM0, natives included (VM-20), and the top one, from which a trace starts (VM-21).
     private int frames;
     private @Nullable Frame top;
 
@@ -83,8 +82,8 @@ public final class Vm {
     /**
      * Runs the main module with the modules of the source: the main class is mainClass, a qualified name
      * of GEN-12, or else that of the module (.main). main runs on a new thread with a stack of 256 MiB
-     * (Q93). The run exits with the result of int main, the argument of Runtime.exit, or 0; an uncaught
-     * exception and a fault exit with 1, and a Stop with 2 (Q89).
+     * (VM-20). The run exits with the result of int main, the argument of Runtime.exit, or 0; an uncaught
+     * exception and a fault exit with 1, and a Stop with 2 (VM-28).
      */
     public static Result run(ModuleData main, ModuleSource source, @Nullable String mainClass, List<String> args,
             PrintStream out, PrintStream err) {
@@ -108,7 +107,7 @@ public final class Vm {
             try {
                 Modules graph = resolve(main, source);
                 RuntimeMethod entry = entry(graph.main(), mainClass);
-                // main receives its arguments as a reflect.core.String[] (Q111).
+                // main receives its arguments as a reflect.core.String[] (VM-30).
                 ArrayInstance strings = array(new RuntimeType.Closed(0, core("String", "main"), false))
                         .allocate(args.size());
                 for (int i = 0; i < args.size(); i++) {
@@ -121,11 +120,11 @@ public final class Vm {
             } catch (Thrown e) {
                 uncaught = e.exception();
             } catch (Fault e) {
-                // A fault outside every frame, such as a main class that does not load, is raised there (Q112).
+                // A fault outside every frame, such as a main class that does not load, is raised there (VM-31).
                 uncaught = raise(e);
             }
-            // An exception that leaves main ends the run with exit code 1 (Q89). VM0 reads its fields, so no Reflect
-            // code runs after it leaves main (Q117).
+            // An exception that leaves main ends the run with exit code 1 (VM-28). VM0 reads its fields, so no Reflect
+            // code runs after it leaves main (VM-21).
             report(stackTrace(uncaught));
             return result(1, uncaught.type().name());
         } catch (Exit e) {
@@ -134,9 +133,9 @@ public final class Vm {
             report("vm0: " + e.getMessage());
             return result(2, null);
         } catch (StackOverflowError e) {
-            // The JVM's StackOverflowError, which the limit of frames keeps out of reach of calls, stays the fault of Q94
-            // (Q118), as in VM0's own code, which recurses over a cycle of base types (sketchpad A.2 item 27). The JVM
-            // has unwound the stack to here, so the report has room.
+            // The JVM's StackOverflowError, which the limit of frames keeps out of reach of calls, stays the fault of
+            // VM-20, as in VM0's own code, which recurses over a cycle of base types (BC-26). The JVM has unwound the
+            // stack to here, so the report has room.
             report(Fault.STACK_OVERFLOW_ERROR + ": the calls fill the " + (STACK_SIZE >> 20) + " MiB stack of VM0");
             return result(1, Fault.STACK_OVERFLOW_ERROR);
         } catch (RuntimeException e) {
@@ -148,7 +147,7 @@ public final class Vm {
         }
     }
 
-    /** Reads the modules of the run (VM-12), whose reflect.core gives the base of a class with base 0 (Q96). */
+    /** Reads the modules of the run (VM-12), whose reflect.core gives the base of a class with base 0 (VM-13). */
     Modules resolve(ModuleData main, ModuleSource source) {
         Modules graph = Modules.load(main, source);
         modules = graph;
@@ -175,7 +174,7 @@ public final class Vm {
         }
         if (!type.typeParams().isEmpty()) {
             throw new Stop("the main class " + type.qualifiedName() + " has type parameters, but VM-12 runs main without"
-                    + " type arguments (Q132)");
+                    + " type arguments (VM-30)");
         }
         String wanted = type.qualifiedName() + "::main([reflect.core]reflect.core.String[])";
         MethodDef found = null;
@@ -233,7 +232,7 @@ public final class Vm {
 
     // Why the type arguments do not fit the type parameters of the definition, or null (BC-03): the reader checks those
     // of a type of the module, and VM0 those of another module, whose row of a generic type names no instantiation
-    // (Q120). The given count is that of the arguments, and spelled is their name, as GEN-12 spells it.
+    // (VM-13). The given count is that of the arguments, and spelled is their name, as GEN-12 spells it.
     private static @Nullable String arity(TypeDef definition, int given, String spelled) {
         int count = definition.typeParams().size();
         if (given == count) {
@@ -241,14 +240,14 @@ public final class Vm {
         }
         String name = definition.qualifiedName();
         if (given == 0) {
-            return name + " has type parameters, so only an instantiation names it (Q120)";
+            return name + " has type parameters, so only an instantiation names it (VM-13)";
         }
         return count == 0 ? spelled + " instantiates " + name + ", which has no type parameters (BC-03)"
                 : spelled + " gives " + name + " " + given + " type arguments, but it has " + count
                 + " type parameters (BC-03)";
     }
 
-    // The base class (Q96): the type that the base names, or reflect.core.Object for a class or a class
+    // The base class (VM-13): the type that the base names, or reflect.core.Object for a class or a class
     // record with base 0. reflect.core.Object, an interface, an annotation type and a value type have none.
     // The base is a class that is not final and not a record; the reader checks a base of the module, and
     // the load one of another module. The base of an instantiation names its type arguments as VAR (BC-03).
@@ -264,13 +263,13 @@ public final class Vm {
                     : (base.definition().flags() & Flags.TYPE_FINAL) != 0 ? "final" : null;
             if (what != null) {
                 throw new Fault(Fault.TYPE_LOAD_ERROR, definition.qualifiedName() + " extends " + base.name()
-                        + ", which is " + what + " (Q96)");
+                        + ", which is " + what + " (VM-13)");
             }
         }
         return base;
     }
 
-    // A type of the module reflect.core, which a base of 0 names without a TypeRef (Q96).
+    // A type of the module reflect.core, which a base of 0 names without a TypeRef (VM-13).
     private RuntimeType core(String name, String user) {
         @Nullable Modules graph = modules;
         @Nullable RuntimeModule core = graph == null ? null : graph.named(CORE);
@@ -282,8 +281,8 @@ public final class Vm {
         return type(core, definition);
     }
 
-    // A class of reflect.core that VM0 needs to throw exceptions (Q112), as it needs reflect.core.Object: without it, VM0
-    // cannot run the module.
+    // A class of reflect.core that VM0 needs to throw exceptions (VM-31), as it needs reflect.core.Object: without it,
+    // VM0 cannot run the module.
     private RuntimeType needed(String name, String user) {
         @Nullable Modules graph = modules;
         @Nullable RuntimeModule core = graph == null ? null : graph.named(CORE);
@@ -293,19 +292,20 @@ public final class Vm {
         return core(name, user);
     }
 
-    /** Whether an object is a reflect.core.Throwable, which throw takes (BC-04, Q116). */
+    /** Whether an object is a reflect.core.Throwable, which throw takes (BC-04, VM-06). */
     boolean isThrowable(Instance object) {
         return object.type().isSubtypeOf(needed("Throwable", "throw"));
     }
 
-    /** Whether an exception is a reflect.core.Error, which reaches the first use of a failed class unchanged (Q102). */
+    /** Whether an exception is a reflect.core.Error, which reaches the first use of a failed class unchanged
+     * (VM-07). */
     boolean isError(Instance exception) {
         return exception.type().isSubtypeOf(needed("Error", "a static initializer"));
     }
 
     /**
      * The text of an exception, as Throwable.toString gives it: the qualified name of its run-time type, then ": " and
-     * its message when that is not null (Q112). VM0 reads the field, so no Reflect code runs (Q117).
+     * its message when that is not null (VM-31). VM0 reads the field, so no Reflect code runs (VM-21).
      */
     String describe(Instance exception) {
         @Nullable Object message = exception.fields()[throwableField("reflect.core.String?", "message").slot()];
@@ -313,9 +313,9 @@ public final class Vm {
     }
 
     /**
-     * The report of an uncaught exception, as Java prints it (MOD-09, Q117): its text, then a line for each frame of its
-     * trace, then each cause after "Caused by: " in the same form. A cause that the report holds already ends it, as
-     * Java marks a circular reference. VM0 reads the fields, so no Reflect code runs.
+     * The report of an uncaught exception, as Java prints it (MOD-09, VM-21): its text, then a line for each frame of
+     * its trace, then each cause after "Caused by: " in the same form. A cause that the report holds already ends it,
+     * as Java marks a circular reference. VM0 reads the fields, so no Reflect code runs.
      */
     String stackTrace(Instance exception) {
         var text = new StringBuilder(describe(exception));
@@ -339,7 +339,7 @@ public final class Vm {
     }
 
     /**
-     * The exception that VM0 raises for a fault (Q112): a new object of the class that the fault names, of
+     * The exception that VM0 raises for a fault (VM-31): a new object of the class that the fault names, of
      * reflect.core or reflect.io, made with the constructor new(String?) and the message of the fault. VM0 needs these
      * classes and constructors as it needs reflect.core.Object, so without one, or when making the exception fails,
      * VM0 cannot run the module.
@@ -353,9 +353,9 @@ public final class Vm {
     }
 
     /**
-     * The ExceptionInInitializerError of a use of a class whose initialization has failed with this cause (VM-07, Q119):
+     * The ExceptionInInitializerError of a use of a class whose initialization has failed with this cause (VM-07):
      * VM0 makes it as it makes its other exceptions, but with the constructor new(String?, Throwable?), the text of the
-     * cause as its message, as Java's Throwable(Throwable) gives it, and the cause (Q112).
+     * cause as its message, as Java's Throwable(Throwable) gives it, and the cause (VM-31).
      */
     Instance initializerError(Instance cause) {
         return make(Fault.EXCEPTION_IN_INITIALIZER_ERROR, describe(cause), cause);
@@ -381,7 +381,7 @@ public final class Vm {
                 if (constructor.isConstructor() && !constructor.isStatic() && constructor.signature().equals(wanted)) {
                     exception.initialize(this);
                     Instance object = exception.allocate();
-                    // VM0 records the frames at the instruction that raises the exception (Q117).
+                    // VM0 records the frames at the instruction that raises the exception (VM-21).
                     object.setTrace(trace());
                     Interpreter.invoke(this, constructor, cause == null ? new Object[] {object, message}
                             : new Object[] {object, message, cause});
@@ -399,7 +399,7 @@ public final class Vm {
     }
 
     /**
-     * The exception that VM0 raises for an OutOfMemoryError of the JVM in an instruction (Q118): the Reflect
+     * The exception that VM0 raises for an OutOfMemoryError of the JVM in an instruction (VM-20): the Reflect
      * OutOfMemoryError, made as VM0 makes its other exceptions. One that occurs while VM0 makes an exception, or that it
      * cannot make, reaches the caller of run, past every frame.
      */
@@ -416,7 +416,7 @@ public final class Vm {
         }
     }
 
-    // An instance field of reflect.core.Throwable that VM0 reads (Q112, Q117), which it needs as it needs the class.
+    // An instance field of reflect.core.Throwable that VM0 reads (VM-31, VM-21), which it needs as it needs the class.
     private RuntimeField throwableField(String type, String name) {
         RuntimeType throwable = needed("Throwable", "an exception");
         String wanted = type + " " + throwable.name() + "::" + name;
@@ -448,7 +448,7 @@ public final class Vm {
 
     /**
      * The run-time type of the boxes of a primitive: its struct of reflect.core (NUM-01, TYP-03), which VM0 needs as it
-     * needs reflect.core.Object (Q107).
+     * needs reflect.core.Object (VM-33).
      */
     RuntimeType struct(int code, String user) {
         return core(Spelling.struct(code).substring(CORE.length() + 1), user);
@@ -466,13 +466,13 @@ public final class Vm {
         return 0;
     }
 
-    /** Whether the type is reflect.core.Object, of which a box is an instance, though no value type is a subtype (Q108). */
+    /** Whether the type is reflect.core.Object, of which a box is an instance, though no value type is a subtype (VM-33). */
     static boolean isObject(RuntimeType type) {
         return type.module().name().equals(CORE) && type.name().equals(CORE + ".Object");
     }
 
     /**
-     * The run-time type of the arrays of an element type (VM-03, Q106): one per element type, its nullability
+     * The run-time type of the arrays of an element type (VM-03, VM-32): one per element type, its nullability
      * included, which extends reflect.core.Array.
      */
     RuntimeType array(RuntimeType.Closed element) {
@@ -485,7 +485,7 @@ public final class Vm {
     }
 
     /**
-     * The class object of a closed type (BC-15, Q123): an object of reflect.core.Class<T> whose type argument is the
+     * The class object of a closed type (BC-15, VM-34): an object of reflect.core.Class<T> whose type argument is the
      * type, made at its first use, so each type has one. T? has one of its own, a primitive shares the one of its struct
      * (NUM-01), and VM0 needs reflect.core.Class as it needs reflect.core.Object.
      */
@@ -507,13 +507,13 @@ public final class Vm {
         return object;
     }
 
-    /** The class object of a run-time type, such as that of an object, or the value type of a box (Q123). */
+    /** The class object of a run-time type, such as that of an object, or the value type of a box (VM-34). */
     Instance classObject(RuntimeType type, String user) {
         return classObject(closed(type), user);
     }
 
     /**
-     * The element type that the token of a newarr of the module names (Q106): a primitive, a class, an interface, an
+     * The element type that the token of a newarr of the module names (VM-32): a primitive, a class, an interface, an
      * enum, an instantiation or an array type, or the nullable form of a class, an interface, an instantiation or an
      * array type (NUL-01).
      */
@@ -529,13 +529,13 @@ public final class Vm {
         return handle instanceof TypeSpec spec ? closed(from, spec.type(), context) : closed(type(from, handle));
     }
 
-    /** The element type of arrays of a type that a signature of the module holds (Q106), in the context. */
+    /** The element type of arrays of a type that a signature of the module holds (VM-32), in the context. */
     RuntimeType.Closed element(RuntimeModule from, TypeSig type, @Nullable Context context) {
         return element(closed(from, type, context));
     }
 
     // The element type of arrays of a closed type; the arrays of an enum take the storage kind of its backing type
-    // (Q106, Q107), and arrays of structs wait for v0.4.
+    // (VM-32, VM-33), and arrays of structs wait for v0.4.
     private static RuntimeType.Closed element(RuntimeType.Closed type) {
         if (type.storage() == Values.STRUCT) {
             throw new Stop("VM0 does not run arrays of structs yet, such as " + type.name());
@@ -563,13 +563,13 @@ public final class Vm {
     }
 
     // The closed type of a run-time type, with the storage kind of its values: that of the backing type of an enum
-    // (Q107), Values.STRUCT for a struct, and 0 for a reference.
+    // (VM-33), Values.STRUCT for a struct, and 0 for a reference.
     private static RuntimeType.Closed closed(RuntimeType type) {
         int storage = !type.isValueType() ? 0 : type.backing() != 0 ? type.backing() : Values.STRUCT;
         return new RuntimeType.Closed(storage, type, false);
     }
 
-    // The type argument that VAR n or MVAR n names in the context (BC-03, README §7.10): VAR n names the type argument n
+    // The type argument that VAR n or MVAR n names in the context (BC-03, VM-35): VAR n names the type argument n
     // of R, and MVAR n the method argument n. MVAR needs a method argument in the context, which an open generic virtual
     // method lacks. The null context stays a guard for a type token with no type parameter (type(from, handle)).
     private static RuntimeType.Closed argument(TypeSig.TypeVar variable, @Nullable Context context) {
@@ -597,7 +597,7 @@ public final class Vm {
     }
 
     /**
-     * How a field or a local of a type that a signature of the module holds keeps its values (BC-04, Q107): the
+     * How a field or a local of a type that a signature of the module holds keeps its values (BC-04, VM-33): the
      * signature code of a primitive, or of the backing type of an enum (DAT-05), 0 for a reference, or Values.STRUCT
      * for a struct, which VM0 does not run before v0.4. VM0 reads the TypeDef row of an enum without loading it,
      * since an enum lists fields of its own type. VAR n keeps the values of the type argument n of the context, as
@@ -624,7 +624,7 @@ public final class Vm {
         return definition.kind() == Flags.KIND_ENUM ? definition.backing() : Values.STRUCT;
     }
 
-    /** The text of an object: what the toString() in the slot of its run-time type gives (Q103). */
+    /** The text of an object: what the toString() in the slot of its run-time type gives (MEM-07). */
     @Nullable Object text(Object value) {
         RuntimeMethod method = toString;
         if (method == null) {
@@ -643,9 +643,9 @@ public final class Vm {
     }
 
     /**
-     * The run-time field that a field token of the module names: a Field row, or a MemberRef (Q69), whose parent names
-     * VAR n as the type argument n of the context: a field of the instantiation, by the type that its definition holds
-     * (Q120).
+     * The run-time field that a field token of the module names: a Field row, or a MemberRef (BC-08), whose parent
+     * names VAR n as the type argument n of the context: a field of the instantiation, by the type that its definition
+     * holds (VM-13).
      */
     RuntimeField field(RuntimeModule from, FieldHandle handle, @Nullable Context context) {
         if (handle instanceof FieldDef definition) {
@@ -674,7 +674,7 @@ public final class Vm {
      * The run-time type that a type token or a signature of the module names, where VAR n names the type argument n of
      * the context, which closed takes: a class, an interface or a value type, or an instantiation (GEN-02). Until their
      * stages, VM0 runs the other TypeSpec rows only as the nullable forms and the array types that type tests and newarr
-     * name (Q99, Q106).
+     * name (bytecode.md §3.1, VM-32).
      */
     RuntimeType type(RuntimeModule from, TypeHandle handle, @Nullable Context context) {
         if (handle instanceof TypeDef definition) {
@@ -709,9 +709,9 @@ public final class Vm {
     }
 
     /**
-     * The pattern that a type test names, for an instantiation with a wildcard among its type arguments (GEN-04, Q125). The
-     * generic type loads as a type does, but no instantiation is made: each argument closes in the context of the test, and
-     * so does the bound of a wildcard, so VAR n names the type argument n of R (BC-03).
+     * The pattern that a type test names, for an instantiation with a wildcard among its type arguments (GEN-04,
+     * VM-36). The generic type loads as a type does, but no instantiation is made: each argument closes in the context
+     * of the test, and so does the bound of a wildcard, so VAR n names the type argument n of R (BC-03).
      */
     RuntimeType.Pattern pattern(RuntimeModule from, TypeSig.GenericInst instance, @Nullable Context context) {
         RuntimeModule module = from;
@@ -735,7 +735,7 @@ public final class Vm {
         return pattern;
     }
 
-    // Whether an instantiation has a wildcard among its type arguments, which a type test names as a pattern (Q125).
+    // Whether an instantiation has a wildcard among its type arguments, which a type test names as a pattern (VM-36).
     static boolean wildcards(TypeSig.GenericInst instance) {
         for (TypeSig argument : instance.arguments()) {
             if (argument instanceof TypeSig.Wildcard) {
@@ -781,9 +781,10 @@ public final class Vm {
 
     /**
      * The run-time method that a method token of the module names, where the parent of a MemberRef names VAR n as the
-     * type argument n of the context: a method of the instantiation, by the signature that its definition holds (Q120).
-     * A MethodSpec names one instantiation of a generic method (Q121): its arguments close in the context, where VAR n
-     * and MVAR n name the arguments of the caller, and the run-time method of that instantiation is returned.
+     * type argument n of the context: a method of the instantiation, by the signature that its definition holds
+     * (VM-13). A MethodSpec names one instantiation of a generic method (VM-35): its arguments close in the context,
+     * where VAR n and MVAR n name the arguments of the caller, and the run-time method of that instantiation is
+     * returned.
      */
     RuntimeMethod method(RuntimeModule from, MethodHandle handle, @Nullable Context context) {
         if (handle instanceof MethodSpec spec) {
@@ -822,7 +823,7 @@ public final class Vm {
 
     /**
      * Enters the frame of a method or a native that a call runs, with the receiver class R that the call passes
-     * (VM-20, Q105, Q118). A call that would make more than FRAMES frames throws StackOverflowError at the call, but
+     * (VM-20). A call that would make more than FRAMES frames throws StackOverflowError at the call, but
      * VM0 makes its exceptions past the limit, where the stack has room for them.
      */
     Frame enter(RuntimeMethod method, RuntimeType receiver) {
@@ -841,7 +842,7 @@ public final class Vm {
     }
 
     /**
-     * The stack trace of an exception that the top frame makes (EXC-06, VM-21, Q117): the frames from the top outward,
+     * The stack trace of an exception that the top frame makes (EXC-06, VM-21): the frames from the top outward,
      * at most TRACE, each with the code offset of its current instruction.
      */
     Frame.Site[] trace() {
@@ -854,7 +855,7 @@ public final class Vm {
         return sites;
     }
 
-    /** Counts an instruction that the run starts to execute (README §7.6). */
+    /** Counts an instruction that the run starts to execute (BOOT-04). */
     void count(int opcode) {
         counts[opcode < 0x100 ? opcode : 0x100 | (opcode & 0xFF)]++;
     }

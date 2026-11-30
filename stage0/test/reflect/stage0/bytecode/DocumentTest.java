@@ -25,7 +25,7 @@ import reflect.stage0.test.Test;
 
 import static reflect.stage0.test.Assertions.assertEquals;
 
-/** The document test of README §7.2: docs/bytecode.md states the numbers that the code declares. */
+/** The document test (TST-15): docs/bytecode.md states the numbers that the code declares. */
 public final class DocumentTest {
     private static final Path BYTECODE = Path.of("docs", "bytecode.md");
     private static final Pattern OPCODE_RANGE = Pattern.compile(

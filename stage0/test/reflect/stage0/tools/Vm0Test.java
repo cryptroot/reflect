@@ -66,7 +66,7 @@ public final class Vm0Test {
         Path root = Files.createTempDirectory("reflect-vm0-");
         try {
             Path lib = stubs(root);
-            // The main class does not load, so VM0 raises a TypeLoadError before main runs (Q112).
+            // The main class does not load, so VM0 raises a TypeLoadError before main runs (development.md §3.3).
             Path hello = module(root, "hello", HELLO.replace("@C4@", "x").replace("        ret\n    }\n",
                     "        ret\n    }\n    .method static native void f() {\n    }\n"));
             assertEquals(new Result(1, "", "reflect.core.TypeLoadError: the module hello declares the native static"

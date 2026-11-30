@@ -44,8 +44,8 @@ public final class AssembleTypeParamsTest {
     @Test
     public static void aNameMeansATypeParamOfTheMethodThenOfTheTypeThenAType() throws Exception {
         // The type T in the global namespace is hidden where a type parameter T is in scope, and brackets name it
-        // there (Q52, Q81). A nested type has type parameters of its own only, and a bound may name a type parameter
-        // that follows it. Outside the types, no type parameter is in scope.
+        // there (BC-08, BC-03). A nested type has type parameters of its own only, and a bound may name a type
+        // parameter that follows it. Outside the types, no type parameter is in scope.
         String text = M
                 + ".class public T {\n"
                 + "}\n"
@@ -85,9 +85,10 @@ public final class AssembleTypeParamsTest {
 
     @Test
     public static void typeParamsHaveTheDiagnosticsOfTheWriter() {
-        unassemblable(M + ".class a.Box<T, T> {\n}", "3:17: RFA0301: type a.Box has two type parameters T (Q130)");
+        unassemblable(M + ".class a.Box<T, T> {\n}", "3:17: RFA0301: type a.Box has two type parameters T"
+                + " (bytecode.md §3.1)");
         unassemblable(M + ".class a.Box {\n.method public abstract void m<U, U>() {\n}\n}",
-                "4:35: RFA0301: method a.Box::m has two type parameters U (Q130)");
+                "4:35: RFA0301: method a.Box::m has two type parameters U (bytecode.md §3.1)");
         unassemblable(M + ".class a.Box<T extends reflect.core.Object & class> {\n}",
                 "3:46: RFA0101: a type parameter has one kind, which comes before its bound types (GEN-01)");
         unassemblable(M + ".class a.Box<T extends class & struct> {\n}",
@@ -95,20 +96,22 @@ public final class AssembleTypeParamsTest {
         unassemblable(M + ".class a.Box<T extends reflect.core.Object & reflect.core.Object> {\n}",
                 "3:46: RFA0301: type parameter T of type a.Box has the bound reflect.core.Object twice (BC-24)");
         unassemblable(M + ".class a.Box<T extends a.Missing> {\n}", "3:24: RFA0202: no required module holds the namespace a of a.Missing;"
-                + " name its module in brackets (Q76)");
+                + " name its module in brackets (BC-08)");
         unassemblable(M + ".class a.Box<T, 1> {\n}", "3:17: RFA0101: expected the name of a type parameter, found 1");
         unassemblable(M + ".class a.Box<T {\n}", "3:16: RFA0101: expected >, found {");
         unassemblable(M + ".class a.Box<T> {\n.field !1 x\n}", "4:8: RFA0301: VAR 1 names no type parameter of the type (BC-03)");
-        // A bound of the type may name its type parameters, and one of a method those of the method too (Q120).
+        // A bound of the type may name its type parameters, and one of a method those of the method too (bytecode.md
+        // §3.1).
         unassemblable(M + ".class a.Box<T extends reflect.core.Comparable<U>> {\n}",
-                "3:48: RFA0202: no required module holds the global namespace of U; name its module in brackets (Q76)");
+                "3:48: RFA0202: no required module holds the global namespace of U; name its module in brackets"
+                + " (BC-08)");
         unassemblable(M + ".class a.Box<T extends reflect.core.Comparable<!!0>> {\n}",
                 "3:24: RFA0301: MVAR 0 names no type parameter of the method (BC-03)");
     }
 
     @Test
     public static void theRowsOfAGenericTypeAndItsMembersNameNoInstantiation() throws Exception {
-        // Each use names an instantiation, and a member of one through a MemberRef (Q120, Q132).
+        // Each use names an instantiation, and a member of one through a MemberRef (bytecode.md §3.1).
         String box = ".class public m.Box<T> {\n"
                 + "    .field public static int count\n"
                 + "    .method public static void make() {\n"
@@ -144,13 +147,13 @@ public final class AssembleTypeParamsTest {
         ModuleDef module = ModuleReader.read(assemble(M + ".main m.Main\n" + box + plain
                 + ".class public m.Main {\n}\n"));
         assertEquals(3, module.memberRefs().size());
-        String message = ": RFA0301: m.Box has type parameters, so only an instantiation names it (Q120)";
-        String member = " belongs to a type with type parameters, so only a MemberRef of an instantiation names it (Q120)";
+        String message = ": RFA0301: m.Box has type parameters, so only an instantiation names it (bytecode.md §3.1)";
+        String member = " belongs to a type with type parameters, so only a MemberRef of an instantiation names it (bytecode.md §3.1)";
         unassemblable(M + box + plain.replace("extends m.Box<int>", "extends m.Box"), "13:63" + message);
         unassemblable(M + box + plain.replace("implements m.Face<int>", "implements m.Face"),
-                "13:85: RFA0301: m.Face has type parameters, so only an instantiation names it (Q120)");
+                "13:85: RFA0301: m.Face has type parameters, so only an instantiation names it (bytecode.md §3.1)");
         unassemblable(M + box + plain.replace("W extends m.Face<int>", "W extends m.Face"),
-                "13:42: RFA0301: m.Face has type parameters, so only an instantiation names it (Q120)");
+                "13:42: RFA0301: m.Face has type parameters, so only an instantiation names it (bytecode.md §3.1)");
         unassemblable(M + box + plain.replace("castclass m.Box<int>", "castclass m.Box"), "17:19" + message);
         unassemblable(M + box + plain.replace("(ref m.Box<int>)", "(ref m.Box)"), "24:27" + message);
         unassemblable(M + box + plain.replace(".catch m.Box<int>", ".catch m.Box"), "29:27" + message);
@@ -161,14 +164,14 @@ public final class AssembleTypeParamsTest {
         unassemblable(M + box + plain.replace("void m.Box<int>::v()", "void m.Box::v()"),
                 "32:24: RFA0301: method m.Box::v" + member);
         unassemblable(M + ".main m.Box\n" + box, "3:7: RFA0301: the main class m.Box has type parameters, but VM-12"
-                + " runs main without type arguments (Q132)");
+                + " runs main without type arguments (bytecode.md §3.1)");
     }
 
     @Test
     public static void aMemberOfAnInstantiationHasTheSignatureThatItDeclares() throws Exception {
         // The short form finds the member of an instantiation of a type of the module, and gives its MemberRef the
         // signature that the member declares, as the full form states it; .memberref declares one that nothing
-        // names (Q120, Q133).
+        // names (bytecode.md §3.1).
         String box = ".class public m.Box<T> {\n"
                 + "    .field public static int count\n"
                 + "    .method public static void make() {\n"
@@ -219,7 +222,8 @@ public final class AssembleTypeParamsTest {
     public static void aReferenceNamesTheTypeParamsOfItsSignatureByNumber() throws Exception {
         // The signature of a reference is the one that the member declares: in m.Pair<A, B>, !0 of m.Box<B>::item is
         // the T of m.Box, and B would be !1, so a name of a type parameter in scope is an error there; the type that
-        // holds the member keeps the names, and T, which names no type parameter of m.Pair, is the type T (Q131).
+        // holds the member keeps the names, and T, which names no type parameter of m.Pair, is the type T (bytecode.md
+        // §8.1).
         String text = M
                 + ".class public T {\n"
                 + "}\n"
@@ -255,7 +259,7 @@ public final class AssembleTypeParamsTest {
         assertEquals("m.Box<!1>::get !0; m.Box<!1>::item !0; m.Box<!1>::plain T; m.Pair<!0, !1>::second m.Box<!1>; ",
                 described.toString());
         String message = ": RFA0301: a reference states the signature that the member declares, so it names type"
-                + " parameters by number (Q131)";
+                + " parameters by number (bytecode.md §8.1)";
         unassemblable(text.replace("ldfld !0 m.Box<B>::item", "ldfld B m.Box<B>::item"), "24:15" + message);
         unassemblable(text.replace("ldfld m.Box<!1> m.Pair", "ldfld m.Box<B> m.Pair"), "17:21" + message);
         unassemblable(text.replace("call !0 m.Box<B>::get()", "call B m.Box<B>::get()"), "22:14" + message);

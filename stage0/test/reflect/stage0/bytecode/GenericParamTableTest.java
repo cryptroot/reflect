@@ -65,16 +65,16 @@ public final class GenericParamTableTest {
         unwritable(box(new GenericParamDef("a.T", Flags.GENERIC_NONE)),
                 "the GenericParam name is \"a.T\", not an identifier (BC-11)");
         unwritable(box(new GenericParamDef("T", Flags.GENERIC_NONE), new GenericParamDef("T", Flags.GENERIC_CLASS)),
-                "type a.Box has two type parameters T (Q130)");
+                "type a.Box has two type parameters T (bytecode.md §3.1)");
         var t = new GenericParamDef("T", Flags.GENERIC_NONE);
         unwritable(box(t, t), "type parameter T of type a.Box belongs to two owners or appears twice");
         ModuleDef methodTwice = box();
         method(methodTwice, new GenericParamDef("U", 0), new GenericParamDef("U", 0));
-        unwritable(methodTwice, "method a.Box::m has two type parameters U (Q130)");
+        unwritable(methodTwice, "method a.Box::m has two type parameters U (bytecode.md §3.1)");
         ModuleDef shared = box(t);
         method(shared, t);
         unwritable(shared, "type parameter T of method a.Box::m belongs to two owners or appears twice");
-        // A type parameter of a method may share the name of one of its type (Q130).
+        // A type parameter of a method may share the name of one of its type (bytecode.md §3.1).
         ModuleDef hidden = box(new GenericParamDef("T", Flags.GENERIC_NONE));
         method(hidden, new GenericParamDef("T", Flags.GENERIC_NONE));
         roundTrip(hidden);
@@ -144,7 +144,8 @@ public final class GenericParamTableTest {
                 + " is 0x9000002 (BC-11)");
         reject(file, PARAM, 3, 1, 0, "the GenericParam row is type parameter 1 of type a.Pair, so its index is 1 (BC-11)");
         reject(file, PARAM, 5, 3, 3, "GenericParam kind 0x3 is not defined (BC-20)");
-        reject(file, PARAM, 3, 2, column(file, PARAM, 2, 2), "type a.Pair has two type parameters K (Q130)");
+        reject(file, PARAM, 3, 2, column(file, PARAM, 2, 2), "type a.Pair has two type parameters K"
+                + " (bytecode.md §3.1)");
         reject(file, PARAM, 1, 2, 0, "the GenericParam name is \"\", not an identifier (BC-11)");
         // The runs of the methods follow those of the types: with the run of a.Plain at row 3, V is in it.
         reject(file, TableId.TYPE_DEF, 3, 9, 3, "the GenericParam row is in the run of type a.Plain, so its owner is"

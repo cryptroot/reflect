@@ -59,7 +59,7 @@ public final class VmTest {
                 + ".class public final m.App {\n    .method public static int main(reflect.core.String[] args) {\n"
                 + "        ldstr \"x\"\n" + PRINTLN + "        ldc.i4 %d\n        ret\n    }\n}\n";
         assertEquals(new Run(3, null, "x\n", ""), run(main.formatted(3)));
-        // The run gives the whole int (README §6.2).
+        // The run gives the whole int (VM-28).
         assertEquals(new Run(-1, null, "x\n", ""), run(main.formatted(-1)));
     }
 
@@ -106,14 +106,14 @@ public final class VmTest {
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "before\n", TYPE_LOAD_ERROR + ": the module reflect.io defines no method"
                 + " static void reflect.io.Console::missing()\n"), run(program(before
                 + "        call static void reflect.io.Console::missing()\n        ret\n", "")));
-        // A method of the name with another signature is another method (Q69).
+        // A method of the name with another signature is another method (BC-08).
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": the module reflect.io defines no method"
                 + " static void reflect.io.Console::println(reflect.core.String)\n"), run(program("        ldstr \"x\"\n"
                 + "        call static void reflect.io.Console::println(reflect.core.String)\n        ret\n", "")));
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": the module reflect.io defines no type"
                 + " reflect.io.Missing\n"), run(program("        call static void reflect.io.Missing::f()\n        ret\n",
                 "")));
-        // A field of another module resolves by its name and its type (Q69), when the instruction links.
+        // A field of another module resolves by its name and its type (BC-08), when the instruction links.
         String core = Files.readString(Path.of("tests/bytecode/lib/reflect.core.rfla")).replace(
                 ".class public reflect.core.Object {\n", ".class public reflect.core.Object {\n    .field public int count\n");
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": the module reflect.core defines no field long"
@@ -130,7 +130,7 @@ public final class VmTest {
                 + "        call static void x.T::f()\n        ret\n    }\n}\n";
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": the module x of x.T is absent, which m requires"
                 + " static\n"), run(absent));
-        // String.valueOf(Object?) calls Object::toString through the slot of the value's run-time type (Q103). The
+        // String.valueOf(Object?) calls Object::toString through the slot of the value's run-time type (MEM-07). The
         // text of a Throwable starts with the one of Object, which this reflect.core does not have.
         String plain = Files.readString(Path.of("tests/bytecode/lib/reflect.core.rfla"))
                 .replace("    .method public virtual native reflect.core.String toString() {\n    }\n", "")
@@ -167,7 +167,7 @@ public final class VmTest {
         assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 2: VM0 runs the instructions of R0 only, and"
                 + " div.u32 is not one\n"), run(program("        ldc.i4 1\n        ldc.i4 2\n        div.u32\n"
                 + "        ret\n", "")));
-        // A pointer from ldloca is a use when an instruction pops it, as pop does (Q68, Q126).
+        // A pointer from ldloca is a use when an instruction pops it, as pop does (BC-04, BC-16).
         assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 1: VM0 does not run pop with a reference to an"
                 + " argument or a local; only the receiver of call.constrained takes one\n"),
                 run(program("        .locals (int x)\n        ldloca 0\n        pop\n        ret\n", "")));
@@ -189,17 +189,17 @@ public final class VmTest {
                 + " reference to an argument or a local as its receiver\n"), run(program("        ldc.i4 1\n"
                 + "        call.constrained reflect.core.Int32 reflect.core.String"
                 + " reflect.core.Object::toString()\n        ret\n", "")));
-        // call.constrained on a struct waits for v0.4, as the box of a struct does (Q126).
+        // call.constrained on a struct waits for v0.4, as the box of a struct does (BC-16).
         assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 1: VM0 does not run call.constrained on structs"
                 + " yet, such as m.S\n"), run(program("        ldarga 0\n        call.constrained m.S void m.S::f()\n"
                         + "        ret\n", "")
                 + ".class public struct m.S {\n    .method public void f() {\n        ret\n    }\n}\n"));
-        // Fixed-count instructions check each operand, not only the top one (Q126).
+        // Fixed-count instructions check each operand, not only the top one (BC-16).
         assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 2: VM0 does not run add.i32 with a reference to"
                 + " an argument or a local; only the receiver of call.constrained takes one\n"),
                 run(program("        .locals (int x)\n        ldloca 0\n        ldc.i4 1\n        add.i32\n        pop\n"
                         + "        ret\n", "")));
-        // newobj and callvirt take a variable number of operands, so each one is checked (Q126).
+        // newobj and callvirt take a variable number of operands, so each one is checked (BC-16).
         assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 1: VM0 does not run newobj with a reference to"
                 + " an argument or a local; only the receiver of call.constrained takes one\n"),
                 run(program("        .locals (int x)\n        ldloca 0\n        newobj void"
@@ -246,7 +246,7 @@ public final class VmTest {
         assertEquals(new Run(0, null, "", "e"), run(program("        ldc.i4 2\n        ldstr \"e\"\n" + write, "")));
         assertEquals(new Run(1, "reflect.io.IOException", "", "reflect.io.IOException: VM0 writes to file descriptors 1"
                 + " and 2 only, not 3\n"), run(program("        ldc.i4 3\n        ldstr \"x\"\n" + write, "")));
-        // A character outside ASCII, which the container's charset would change (sketchpad D.5), and an unpaired
+        // A character outside ASCII, which the container's charset would change (VM-38), and an unpaired
         // surrogate, which UTF-8 cannot hold, so U+FFFD replaces it.
         assertEquals(new Run(0, null, "" + (char) 0xC4 + (char) 0xFFFD + "\n", ""),
                 run(program("        ldstr \"\\u00C4\\uD800\"\n" + PRINTLN + "        ret\n", "")));
@@ -254,7 +254,7 @@ public final class VmTest {
 
     @Test
     public static void anIntegerDivisionByZeroIsAnArithmeticException() throws Exception {
-        // Nothing catches it, so each one ends the run, after the line before it (Q89).
+        // Nothing catches it, so each one ends the run, after the line before it (VM-28).
         for (String division : List.of("ldc.i4 div.i32", "ldc.i4 rem.i32", "ldc.i8 div.i64", "ldc.i8 rem.i64")) {
             String load = division.split(" ")[0];
             String mnemonic = division.split(" ")[1];
@@ -267,15 +267,15 @@ public final class VmTest {
     @Test
     public static void aCallBeyondTheLimitOfFramesThrowsStackOverflowError() throws Exception {
         // An unbounded recursion throws StackOverflowError at the call that would make frame 200,001, and nothing catches
-        // it here, so it ends the run, after the line before it (Q118).
+        // it here, so it ends the run, after the line before it (VM-20).
         String down = "    .method static void down() {\n        call static void m.App::down()\n        ret\n    }\n";
         assertEquals(new Run(1, STACK_OVERFLOW_ERROR, "before\n", STACK_OVERFLOW_ERROR + ": the calls fill the 200000"
                 + " frames of the stack of VM0\n"), run(program("        ldstr \"before\"\n" + PRINTLN
                 + "        call static void m.App::down()\n        ret\n", down)));
         // The call of a static initializer is a call too: here the deepest frame catches the error of its call, then uses
         // m.B for the first time, and the error of the initializer's call fails m.B and passes to that use unchanged
-        // (Q102), which the frame below catches; then its own use of m.B gets an ExceptionInInitializerError with that
-        // cause (Q119), which nothing catches.
+        // (VM-07), which the frame below catches; then its own use of m.B gets an ExceptionInInitializerError with that
+        // cause (VM-07), which nothing catches.
         String deepest = "    .method static void down() {\n        .try T H .catch reflect.core.StackOverflowError H X\n"
                 + "    T:  call static void m.App::down()\n        leave X\n    H:  pop\n        ldsfld int m.B::x\n"
                 + "        pop\n        leave X\n    X:  ret\n    }\n";
@@ -288,7 +288,7 @@ public final class VmTest {
     @Test
     public static void anOverflowOfTheStackOfTheJvmStaysAFault() throws Exception {
         // The limit of frames keeps the JVM's StackOverflowError out of reach of calls, but not of VM0's own code, which
-        // recurses over a cycle of base types (sketchpad A.2 item 27): that error stays the fault of Q94 (Q118).
+        // recurses over a cycle of base types (BC-26): that error stays the fault of VM-20.
         String cycle = ".class public m.A extends m.B {\n}\n.class public m.B extends m.A {\n}\n";
         assertEquals(new Run(1, STACK_OVERFLOW_ERROR, "before\n", STACK_OVERFLOW_ERROR + ": the calls fill the 256 MiB"
                 + " stack of VM0\n"), run(program("        ldstr \"before\"\n" + PRINTLN + "        ldnull\n"
@@ -298,8 +298,8 @@ public final class VmTest {
     @Test
     public static void aBaseThatNamesItsClassAsATypeArgumentOverflowsTheStack() throws Exception {
         // When VM0 loads a class (VM-13), it loads the base before it keeps the class. So a valid class whose base
-        // names it as a type argument recurses, as the cycle of base types does (sketchpad A.2 item 46). This test
-        // changes when item 46 is settled.
+        // names it as a type argument recurses, as the cycle of base types does (VM-26). This test
+        // changes when VM-26 is settled.
         String types = ".class public m.Base<T> {\n}\n.class public m.Foo extends m.Base<m.Foo> {\n}\n";
         assertEquals(new Run(1, STACK_OVERFLOW_ERROR, "before\n", STACK_OVERFLOW_ERROR + ": the calls fill the 256 MiB"
                 + " stack of VM0\n"), run(program("        ldstr \"before\"\n" + PRINTLN + "        ldnull\n"
@@ -322,7 +322,7 @@ public final class VmTest {
 
     @Test
     public static void anErrorOfTheRunReachesTheCaller() throws Exception {
-        // main runs on a thread of its own (Q93); an error that ends it, such as OutOfMemoryError, reaches the
+        // main runs on a thread of its own (VM-20); an error that ends it, such as OutOfMemoryError, reaches the
         // caller of run unchanged.
         var error = new AssertionError("from the module source");
         byte[] module = assemble(program("        ret\n", ""));
@@ -336,7 +336,7 @@ public final class VmTest {
     @Test
     public static void aNullReceiverIsANullPointerException() throws Exception {
         // A local of a class type starts at null (BC-17). ldfld and stfld check their object (BC-14), and call
-        // of an instance method its receiver (Q100).
+        // of an instance method its receiver (BC-14).
         String point = ".class public m.P {\n    .field public int x\n    .method public void f() {\n        ret\n    }\n}\n";
         String load = "        .locals (m.P p)\n        ldloc p\n";
         assertEquals(new Run(1, NULL_POINTER_EXCEPTION, "", NULL_POINTER_EXCEPTION + ": ldfld int m.P::x: the receiver is"
@@ -345,7 +345,7 @@ public final class VmTest {
                 + " null\n"), run(program(load + "        ldc.i4 1\n        stfld int m.P::x\n        ret\n", "") + point));
         assertEquals(new Run(1, NULL_POINTER_EXCEPTION, "", NULL_POINTER_EXCEPTION + ": call void m.P::f(): the receiver"
                 + " is null\n"), run(program(load + "        call void m.P::f()\n        ret\n", "") + point));
-        // getclass reads the run-time type of its object (Q123).
+        // getclass reads the run-time type of its object (VM-34).
         assertEquals(new Run(1, NULL_POINTER_EXCEPTION, "", NULL_POINTER_EXCEPTION + ": getclass: the object is null\n"),
                 run(program(load + "        getclass\n        pop\n        ret\n", "") + point));
     }
@@ -353,7 +353,7 @@ public final class VmTest {
     @Test
     public static void ldtypeAndGetclassNeedReflectCoreClass() throws Exception {
         // VM0 needs reflect.core.Class, whose objects are the class objects of the types, as it needs
-        // reflect.core.Object (BC-15, Q123).
+        // reflect.core.Object (BC-15, VM-34).
         String lib = Files.readString(Path.of("tests/bytecode/lib/reflect.core.rfla"));
         int start = lib.indexOf(".class public final reflect.core.Class<T>");
         Map<String, String> core = Map.of("reflect.core", lib.substring(0, start) + lib.substring(lib.indexOf("\n}\n", start)
@@ -366,7 +366,7 @@ public final class VmTest {
 
     @Test
     public static void newobjNamesAConstructorOfAClass() throws Exception {
-        // What newobj names is checked when it links (VM-16); a violation is a TypeLoadError (Q101).
+        // What newobj names is checked when it links (VM-16); a violation is a TypeLoadError (VM-16).
         String types = ".class public abstract m.Shape {\n    .method public void new() {\n        ret\n    }\n}\n"
                 + ".class public interface m.I {\n    .method public void new() {\n        ret\n    }\n}\n";
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": newobj names static void m.App::f(), which is"
@@ -380,7 +380,7 @@ public final class VmTest {
 
     @Test
     public static void ldfldAndStfldNameInstanceFields() throws Exception {
-        // A static field there is a link error (Q101), found before the object.
+        // A static field there is a link error (VM-16), found before the object.
         String count = "    .field static int count\n";
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": ldfld names the static field int m.App::count\n"),
                 run(program("        ldstr \"x\"\n        ldfld int m.App::count\n        pop\n        ret\n", count)));
@@ -390,7 +390,7 @@ public final class VmTest {
 
     @Test
     public static void ldsfldAndStsfldNameStaticFields() throws Exception {
-        // An instance field there is a link error (Q101).
+        // An instance field there is a link error (VM-16).
         String x = "    .field int x\n";
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": ldsfld names the instance field int m.App::x\n"),
                 run(program("        ldsfld int m.App::x\n        pop\n        ret\n", x)));
@@ -401,7 +401,7 @@ public final class VmTest {
     @Test
     public static void ldconstNamesAConstFieldAndLdsfldAndStsfldTheOthers() throws Exception {
         // ldconst reads the Constant row of a const field, and ldsfld and stsfld the storage of a static field that
-        // is not const; a violation is a link error (Q98, Q101).
+        // is not const; a violation is a link error (VM-07, VM-16).
         String fields = "    .field static const int K = 1\n    .field static int count\n    .field int x\n";
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": ldconst names int m.App::count, which is not"
                 + " const\n"), run(program("        ldconst int m.App::count\n        pop\n        ret\n", fields)));
@@ -417,7 +417,7 @@ public final class VmTest {
     public static void theFirstUseOfAFailedClassGetsWhatEndedItsInitializer() throws Exception {
         // An exception, raised or thrown, or an error ends the initializer, and the class fails with it as the cause: the
         // first use gets an ExceptionInInitializerError with the text of the cause as its message, or the error unchanged
-        // (Q102, Q119). Runtime.exit ends the run (Q114).
+        // (VM-07). Runtime.exit ends the run (EXC-07).
         String use = "        ldstr \"before\"\n" + PRINTLN + "        ldsfld int m.B::x\n        pop\n        ret\n";
         String eiie = EXCEPTION_IN_INITIALIZER_ERROR;
         assertEquals(new Run(1, eiie, "before\n", eiie + ": " + ARITHMETIC_EXCEPTION + ": division by zero\n"),
@@ -456,7 +456,7 @@ public final class VmTest {
     @Test
     public static void everyLaterUseOfAFailedClassGetsANewExceptionInInitializerError() throws Exception {
         // The initializer of a failed class does not run again, and every later use gets an ExceptionInInitializerError
-        // with the same cause, after an error too (VM-07, Q119); here main catches the first use, and not the second.
+        // with the same cause, after an error too (VM-07); here main catches the first use, and not the second.
         String twice = "        .try T H .catch reflect.core.Throwable H X\n    T:  ldsfld int m.%1$s\n        pop\n"
                 + "        leave X\n    H:  " + PRINTLN.strip() + "\n        leave X\n    X:  ldsfld int m.%1$s\n        pop\n"
                 + "        ret\n";
@@ -483,7 +483,7 @@ public final class VmTest {
 
     @Test
     public static void aReceiverOfAnotherClassIsInvalidCode() throws Exception {
-        // A verifier rejects these (BC-07), and VM0, which has none, stops when it meets them (Q101).
+        // A verifier rejects these (BC-07), and VM0, which has none, stops when it meets them (VM-29).
         String classes = ".class public m.A {\n    .field public int x\n    .method public void f() {\n        ret\n    }\n}\n"
                 + ".class public m.B {\n    .method public void new() {\n        ldarg 0\n"
                 + "        call void reflect.core.Object::new()\n        ret\n    }\n}\n";
@@ -497,7 +497,7 @@ public final class VmTest {
 
     @Test
     public static void aNumberWhereAReferenceStandsIsInvalidCode() throws Exception {
-        // A verifier rejects these (BC-07), and VM0 stops when it meets them (Q101).
+        // A verifier rejects these (BC-07), and VM0 stops when it meets them (VM-29).
         String invalid = "vm0: m.App::main: instruction %d: the code is invalid: a number stands where a reference does\n";
         assertEquals(new Run(2, null, "", invalid.formatted(1)), run(program("        ldc.i4 0\n        brnull L\n"
                 + "    L:\n        ret\n", "")));
@@ -545,7 +545,8 @@ public final class VmTest {
     @Test
     public static void typeTestsOfOtherTypesWaitForTheirStages() throws Exception {
         // VM0 tests classes, interfaces, instantiations, type parameters and array types, and their nullable forms; the
-        // structs arrive in v0.4 (Q99, Q106, Q124). A type parameter names the struct of its type argument in the test.
+        // structs arrive in v0.4 (bytecode.md §3.1, VM-32, BC-04). A type parameter names the struct of its type
+        // argument in the test.
         assertEquals(new Run(2, null, "", "vm0: m.Box<m.S>::test: instruction 1: VM0 does not run type tests of structs yet,"
                 + " such as m.S\n"), run(program("        call static void m.Box<m.S>::test()\n        ret\n", "")
                 + ".class public m.Box<T> {\n    .method public static void test() {\n"
@@ -558,9 +559,9 @@ public final class VmTest {
 
     @Test
     public static void aTypeTestWithWildcardsWaitsForItsStages() throws Exception {
-        // A type test with wildcards is a pattern (GEN-04, Q125). VM0 runs its test of a class, but newobj and member
-        // access through a type with wildcards wait for v0.1 (A.2 item 38), and a test of a struct waits for v0.4.
-        // A wildcard inside a type argument, such as m.Box<m.Box<?>>, waits for v0.1 too (A.2 item 47).
+        // A type test with wildcards is a pattern (GEN-04, VM-36). VM0 runs its test of a class, but newobj and member
+        // access through a type with wildcards wait for v0.1 (GEN-13), and a test of a struct waits for v0.4.
+        // A wildcard inside a type argument, such as m.Box<m.Box<?>>, waits for v0.1 too (VM-27).
         String box = type("m.Box<T>", "");
         assertEquals(new Run(2, null, "", "vm0: VM0 does not run ? yet\n"),
                 run(program("        newobj void m.Box<?>::new()\n        pop\n        ret\n", "") + box));
@@ -576,7 +577,7 @@ public final class VmTest {
                 + " such as m.S<?>\n"), run(program("        ldnull\n        instanceof m.S<?>\n        pop\n"
                 + "        ret\n", "") + struct));
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": castclass names m.S<?>, which is a value"
-                + " type, to which unbox casts (TYP-03, Q108)\n"), run(program("        ldnull\n"
+                + " type, to which unbox casts (TYP-03, VM-33)\n"), run(program("        ldnull\n"
                 + "        castclass m.S<?>\n        pop\n        ret\n", "") + struct));
         assertEquals(new Run(1, NULL_POINTER_EXCEPTION, "", NULL_POINTER_EXCEPTION
                 + ": null cannot be cast to m.Box<?>\n"), run(program("        ldnull\n        castclass m.Box<?>\n"
@@ -596,7 +597,7 @@ public final class VmTest {
                 + " m.N::f(), but only trusted modules declare natives (LIB-03)\n"), run(program("        ldnull\n"
                 + "        instanceof m.N<?>\n        pop\n        ret\n", "")
                 + type("m.N<T>", "    .method public native void f() {\n    }\n")));
-        // VM0 checks the arity of a type of another module (BC-03, Q120), so this test replaces reflect.io with a copy
+        // VM0 checks the arity of a type of another module (BC-03, VM-13), so this test replaces reflect.io with a copy
         // that holds a class with one type parameter.
         String io = Files.readString(Path.of("tests/bytecode/lib/reflect.io.rfla")) + type("reflect.io.Pair<T>", "");
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": reflect.io.Pair<?, ?> gives reflect.io.Pair 2"
@@ -606,21 +607,21 @@ public final class VmTest {
 
     @Test
     public static void castclassOfAValueTypeIsALinkError() throws Exception {
-        // unbox is the cast to a value type (TYP-03), so castclass of one is a link error (Q108).
+        // unbox is the cast to a value type (TYP-03), so castclass of one is a link error (VM-33).
         String castclass = TYPE_LOAD_ERROR + ": castclass names %s, which is a value type, to which unbox casts (TYP-03,"
-                + " Q108)\n";
+                + " VM-33)\n";
         String types = ".class public enum m.E : int {\n}\n.class public struct m.S {\n}\n";
         for (String type : List.of("int", "[reflect.core]reflect.core.Int32", "valuetype m.E", "m.S")) {
             String name = type.equals("int") || type.startsWith("[") ? "reflect.core.Int32" : type.replace("valuetype ", "");
             assertEquals(new Run(1, TYPE_LOAD_ERROR, "", castclass.formatted(name)), run(program("        ldnull\n"
                     + "        castclass " + type + "\n        pop\n        ret\n", "") + types));
         }
-        // A type parameter is a link error too, when its type argument is a value type (Q124).
+        // A type parameter is a link error too, when its type argument is a value type (BC-04).
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", castclass.formatted("reflect.core.Int32")), run(program(
                 "        call static void m.Box<int>::test()\n        ret\n", "") + ".class public m.Box<T> {\n"
                 + "    .method public static void test() {\n        ldnull\n        castclass !0\n        pop\n        ret\n"
                 + "    }\n}\n"));
-        // A failed cast of a box names its value type, and an interface call on a box stops VM0 until v0.4 (Q108).
+        // A failed cast of a box names its value type, and an interface call on a box stops VM0 until v0.4 (VM-33).
         assertEquals(new Run(1, CLASS_CAST_EXCEPTION, "", CLASS_CAST_EXCEPTION + ": m.E cannot be cast to"
                 + " reflect.core.String\n"), run(program("        ldc.i4 7\n        box valuetype m.E\n"
                 + "        castclass reflect.core.String\n        pop\n        ret\n", "") + types));
@@ -634,7 +635,7 @@ public final class VmTest {
     @Test
     public static void parameterCastsAndElementsCheckTheirTypeArguments() throws Exception {
         // A type parameter checks like its type argument: null is a NullPointerException for a type that is not nullable,
-        // and a value of another type is a ClassCastException (NUL-05, Q107, Q124).
+        // and a value of another type is a ClassCastException (NUL-05, VM-33, BC-04).
         String box = ".class public m.Box<T> {\n    .method public static void unbox(reflect.core.Object? value) {\n"
                 + "        ldarg value\n        unbox !0\n        pop\n        ret\n    }\n"
                 + "    .method public static void cast(reflect.core.Object? value) {\n"
@@ -657,12 +658,12 @@ public final class VmTest {
                 + " reflect.core.String\n"), run(program("        ldc.i4 7\n        box int\n"
                 + "        call static void m.Box<reflect.core.String>::cast(reflect.core.Object?)\n        ret\n", "")
                 + box));
-        // null passes to a nullable type argument (NUL-05, Q124).
+        // null passes to a nullable type argument (NUL-05, BC-04).
         assertEquals(new Run(0, null, "", ""), run(program("        ldnull\n"
                 + "        call static void m.Box<reflect.core.String?>::cast(reflect.core.Object?)\n        ret\n", "")
                 + box));
         // An element of a type parameter has the storage of its type argument. An index outside the array is an
-        // IndexOutOfBoundsException, and a null array is a NullPointerException (BC-14, Q106, Q124).
+        // IndexOutOfBoundsException, and a null array is a NullPointerException (BC-14, VM-32, BC-04).
         String elements = ".class public m.Box<T> {\n    .method public static void load() {\n        ldc.i4 2\n"
                 + "        newarr !0\n        ldc.i4 2\n        ldelem !0\n        pop\n        ret\n    }\n"
                 + "    .method public static void store() {\n        ldnull\n        ldc.i4 0\n        ldc.i4 7\n"
@@ -673,7 +674,7 @@ public final class VmTest {
         assertEquals(new Run(1, NULL_POINTER_EXCEPTION, "", NULL_POINTER_EXCEPTION + ": stelem: the array is null\n"),
                 run(program("        call static void m.Box<int>::store()\n        ret\n", "") + elements));
         // The nullable form of a value type argument waits for the nullable wrapper, at box, unbox, a type test, a cast
-        // and an element (Q124). The stop comes from closed, so its message has no instruction prefix.
+        // and an element (BC-04). The stop comes from closed, so its message has no instruction prefix.
         String nullable = "vm0: VM0 does not run the nullable form of a value type yet, such as reflect.core.Int32?\n";
         for (String use : List.of("box !0?", "unbox !0?", "instanceof !0?", "castclass !0?")) {
             assertEquals(new Run(2, null, "", nullable), run(program("        call static void m.Box<int>::test()\n"
@@ -698,8 +699,8 @@ public final class VmTest {
                 run(program(none + "        ldc.i4 0\n        ldelem.i32\n        pop\n        ret\n", "")));
         assertEquals(new Run(1, NULL_POINTER_EXCEPTION, "", NULL_POINTER_EXCEPTION + ": stelem.f64: the array is null\n"),
                 run(program(none + "        ldc.i4 0\n        ldc.r8 1\n        stelem.f64\n        ret\n", "")));
-        // An element instruction names the storage kind of the elements (Q106); another kind, and a value that is no
-        // array, are code that a verifier would reject (Q101).
+        // An element instruction names the storage kind of the elements (VM-32); another kind, and a value that is no
+        // array, are code that a verifier would reject (VM-29).
         String invalid = "vm0: m.App::main: instruction %d: the code is invalid: %s\n";
         assertEquals(new Run(2, null, "", invalid.formatted(3, "ldelem.i32 does not take a reflect.core.Int64[]")),
                 run(program("        ldc.i4 1\n        newarr long\n        ldc.i4 0\n        ldelem.i32\n        pop\n"
@@ -734,7 +735,7 @@ public final class VmTest {
 
     @Test
     public static void anIndexOutsideTheArrayIsAnIndexOutOfBoundsException() throws Exception {
-        // ldelem and stelem check the index against the length (BC-14, Q106).
+        // ldelem and stelem check the index against the length (BC-14, VM-32).
         String fault = INDEX_OUT_OF_BOUNDS_EXCEPTION + ": %s: index %d out of bounds for length %d\n";
         assertEquals(new Run(1, INDEX_OUT_OF_BOUNDS_EXCEPTION, "", fault.formatted("ldelem.i32", 2, 2)),
                 run(program("        ldc.i4 2\n        newarr int\n        ldc.i4 2\n        ldelem.i32\n        pop\n"
@@ -759,7 +760,7 @@ public final class VmTest {
 
     @Test
     public static void aNegativeLengthIsANegativeArraySizeException() throws Exception {
-        // newarr links its element type, then checks its length (BC-14, Q106).
+        // newarr links its element type, then checks its length (BC-14, VM-32).
         assertEquals(new Run(1, NEGATIVE_ARRAY_SIZE_EXCEPTION, "", NEGATIVE_ARRAY_SIZE_EXCEPTION + ": newarr: the length -1"
                 + " is negative\n"), run(program("        ldc.i4 -1\n        newarr int\n        pop\n        ret\n", "")));
         assertEquals(new Run(1, NEGATIVE_ARRAY_SIZE_EXCEPTION, "", NEGATIVE_ARRAY_SIZE_EXCEPTION + ": newarr: the length"
@@ -772,7 +773,7 @@ public final class VmTest {
 
     @Test
     public static void anEnumOfAnotherModuleKeepsTheValuesOfItsBackingType() throws Exception {
-        // A field or a local of an enum keeps the values of its backing type (DAT-05, Q107), which VM0 reads from the
+        // A field or a local of an enum keeps the values of its backing type (DAT-05, VM-33), which VM0 reads from the
         // module that defines the enum, when the class of the field loads or the method of the local first runs.
         String io = Files.readString(Path.of("tests/bytecode/lib/reflect.io.rfla"))
                 + "\n.class public enum reflect.io.Mode : short {\n}\n\n.class public enum reflect.io.Size : ulong {\n}\n";
@@ -789,8 +790,8 @@ public final class VmTest {
                 "        .locals (valuetype reflect.io.Missing m)\n        ret\n", "")));
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", missing), run(program("        ret\n",
                 "    .field static valuetype reflect.io.Missing m\n")));
-        // The arrays of an enum take the storage kind of its backing type (Q106), and an element instruction of
-        // another kind is code that a verifier would reject (Q101).
+        // The arrays of an enum take the storage kind of its backing type (VM-32), and an element instruction of
+        // another kind is code that a verifier would reject (VM-29).
         assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 3: the code is invalid: ldelem.i32 does not take"
                 + " a m.E[]\n"), run(program("        ldc.i4 1\n        newarr valuetype m.E\n        ldc.i4 0\n"
                 + "        ldelem.i32\n        pop\n        ret\n", "") + ".class public enum m.E : byte {\n}\n"));
@@ -799,7 +800,7 @@ public final class VmTest {
     @Test
     public static void ldconstChecksTheBackingTypeOfAnEnumOfAnotherModule() throws Exception {
         // A reader knows the backing type of the enums of its module only, so VM0 checks that of an enum of another
-        // module when ldconst links (Q109), and pushes the backing integer.
+        // module when ldconst links (bytecode.md §3.1), and pushes the backing integer.
         String io = Files.readString(Path.of("tests/bytecode/lib/reflect.io.rfla"))
                 + "\n.class public enum reflect.io.Mode : short {\n"
                 + "    .field public static const valuetype reflect.io.Mode RAW = short -2\n}\n";
@@ -811,15 +812,16 @@ public final class VmTest {
                 + "        ret\n", fields), null, Map.of("reflect.io", io)));
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": ldconst names valuetype reflect.io.Mode"
                 + " m.App::WIDE, whose Constant states the backing type reflect.core.Int32, but that of reflect.io.Mode is"
-                + " reflect.core.Int16 (Q109)\n"), run(program("        ldconst valuetype reflect.io.Mode m.App::WIDE\n"
+                + " reflect.core.Int16 (bytecode.md §3.1)\n"),
+                run(program("        ldconst valuetype reflect.io.Mode m.App::WIDE\n"
                 + "        pop\n        ret\n", fields), null, Map.of("reflect.io", io)));
     }
 
     @Test
     public static void boxAndUnboxNameAValueType() throws Exception {
-        // box and unbox name a primitive, its struct or an enum (Q107); another type is a link error, and other structs
-        // wait for v0.4.
-        String notValue = TYPE_LOAD_ERROR + ": %s names %s, which is not a value type (Q107)\n";
+        // box and unbox name a primitive, its struct or an enum (VM-33); another type is a link error, and other
+        // structs wait for v0.4.
+        String notValue = TYPE_LOAD_ERROR + ": %s names %s, which is not a value type (VM-33)\n";
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", notValue.formatted("box", "reflect.core.String")), run(program(
                 "        ldstr \"x\"\n        box reflect.core.String\n        pop\n        ret\n", "")));
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", notValue.formatted("unbox", "reflect.core.Int32[]")), run(program(
@@ -840,7 +842,7 @@ public final class VmTest {
     @Test
     public static void unboxTakesABoxOfExactlyItsType() throws Exception {
         // unbox throws NullPointerException for null and ClassCastException for any reference but a box of exactly
-        // its type (Q107).
+        // its type (VM-33).
         assertEquals(new Run(1, NULL_POINTER_EXCEPTION, "", NULL_POINTER_EXCEPTION + ": null cannot be cast to"
                 + " reflect.core.Int32\n"), run(program("        ldnull\n        unbox int\n        pop\n        ret\n", "")));
         String cast = CLASS_CAST_EXCEPTION + ": %s cannot be cast to %s\n";
@@ -853,14 +855,14 @@ public final class VmTest {
                 "        ldc.i4 7\n        box valuetype m.E\n        unbox int\n        pop\n        ret\n", "") + level));
         assertEquals(new Run(1, CLASS_CAST_EXCEPTION, "", cast.formatted("reflect.core.Int32", "m.E")), run(program(
                 "        ldc.i4 7\n        box int\n        unbox valuetype m.E\n        pop\n        ret\n", "") + level));
-        // A number is code that a verifier would reject (Q101).
+        // A number is code that a verifier would reject (VM-29).
         assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 1: the code is invalid: a number stands where a"
                 + " reference does\n"), run(program("        ldc.i4 7\n        unbox int\n        pop\n        ret\n", "")));
     }
 
     @Test
     public static void charAtChecksItsIndex() throws Exception {
-        // An index outside the string is an IndexOutOfBoundsException (Q110).
+        // An index outside the string is an IndexOutOfBoundsException (NUM-05).
         String fault = INDEX_OUT_OF_BOUNDS_EXCEPTION + ": charAt: index %d out of bounds for length %d\n";
         for (String text : List.of("abc -1 3", "abc 3 3", "_ 0 0")) {
             String[] parts = text.split(" ");
@@ -873,7 +875,7 @@ public final class VmTest {
 
     @Test
     public static void anArrayTypeIsOneRunTimeTypeInEveryModule() throws Exception {
-        // VM0 makes one run-time type per array type (Q106), so the array that reflect.io makes is the
+        // VM0 makes one run-time type per array type (VM-32), so the array that reflect.io makes is the
         // reflect.core.String[] of m, and arrays are invariant, so it is no reflect.core.Object[] (NUL-07).
         String io = Files.readString(Path.of("tests/bytecode/lib/reflect.io.rfla")).replace(
                 "extends reflect.core.Object {\n", "extends reflect.core.Object {\n"
@@ -902,8 +904,8 @@ public final class VmTest {
 
     @Test
     public static void anArrayTypeNeedsReflectCoreArray() throws Exception {
-        // Every array type extends reflect.core.Array (NUL-07, Q106), which VM0 needs before main runs, for the
-        // reflect.core.String[] of its arguments (Q111).
+        // Every array type extends reflect.core.Array (NUL-07, VM-32), which VM0 needs before main runs, for the
+        // reflect.core.String[] of its arguments (VM-30).
         String core = Files.readString(Path.of("tests/bytecode/lib/reflect.core.rfla")).replace(
                 ".class public abstract reflect.core.Array", ".class public abstract reflect.core.Arrays");
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": reflect.core.String[] needs reflect.core.Array,"
@@ -914,7 +916,7 @@ public final class VmTest {
     @Test
     public static void mainReceivesItsArgumentsAsAStringArray() throws Exception {
         // vm0 run gives main the words after the module, and test those of the args line, as a reflect.core.String[]
-        // (Q111); an argument may hold a space when vm0 run gets it as one word.
+        // (VM-30); an argument may hold a space when vm0 run gets it as one word.
         String text = "        call static reflect.core.String reflect.core.String::valueOf(int)\n" + PRINTLN;
         String main = "        ldarg 0\n" + PRINTLN + "        ldarg 0\n        ldlen\n" + text
                 + "        ldarg 0\n        ldc.i4 1\n        ldelem.ref\n" + PRINTLN
@@ -927,11 +929,11 @@ public final class VmTest {
 
     @Test
     public static void callConstrainedNamesAnInstanceMethodAndRunsOnNullReceiver() throws Exception {
-        // call.constrained names an instance method, and the link checks it as callvirt does (VM-16, Q101, Q126).
+        // call.constrained names an instance method, and the link checks it as callvirt does (VM-16, BC-16).
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": call.constrained names static void m.App::f(),"
                 + " which is static\n"), run(program("        ldarga 0\n        call.constrained reflect.core.Int32"
                         + " static void m.App::f()\n        ret\n", "    .method static void f() {\n        ret\n    }\n")));
-        // A null reference is a null receiver, as callvirt makes it (BC-14, Q126).
+        // A null reference is a null receiver, as callvirt makes it (BC-14, BC-16).
         assertEquals(new Run(1, NULL_POINTER_EXCEPTION, "", NULL_POINTER_EXCEPTION + ": call.constrained"
                 + " reflect.core.String reflect.core.Object::toString(): the receiver is null\n"),
                 run(program("        .locals (reflect.core.String? s)\n        ldloca 0\n"
@@ -941,7 +943,7 @@ public final class VmTest {
 
     @Test
     public static void callConstrainedTakesOnlyItsReceiverAsAPointer() throws Exception {
-        // An argument after the receiver is a value, so a pointer there stops VM0 (Q126).
+        // An argument after the receiver is a value, so a pointer there stops VM0 (BC-16).
         assertEquals(new Run(2, null, "", "vm0: m.App::main: instruction 2: VM0 does not run call.constrained with a"
                 + " reference to an argument or a local; only the receiver of call.constrained takes one\n"),
                 run(program("        .locals (int x)\n        ldloca 0\n        ldloca 0\n        call.constrained"
@@ -958,7 +960,7 @@ public final class VmTest {
 
     @Test
     public static void callvirtNamesAnInstanceMethodOfAClass() throws Exception {
-        // What callvirt names is checked when it links (VM-16, Q101), and its receiver when it runs (BC-14).
+        // What callvirt names is checked when it links (VM-16), and its receiver when it runs (BC-14).
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": callvirt names static void m.App::f(), which is"
                 + " static\n"), run(program("        callvirt static void m.App::f()\n        ret\n",
                 "    .method static void f() {\n        ret\n    }\n")));
@@ -976,7 +978,7 @@ public final class VmTest {
 
     @Test
     public static void anInterfaceMethodWithoutOneImplementationIsAnError() throws Exception {
-        // I::f has a default, which A and B override with defaults of their own; J makes it abstract again (Q97).
+        // I::f has a default, which A and B override with defaults of their own; J makes it abstract again (BC-12).
         String types = ".class public interface m.I {\n    .method public virtual void f() {\n        ret\n    }\n}\n"
                 + ".class public interface m.A implements m.I {\n    .method public virtual void f() {\n"
                 + "        .override void m.I::f()\n        ret\n    }\n}\n"
@@ -986,7 +988,8 @@ public final class VmTest {
                 + "        .override void m.I::f()\n    }\n}\n"
                 + ".class public interface m.K {\n    .method public abstract void g() {\n    }\n}\n";
         String call = "        callvirt void m.I::f()\n        ret\n";
-        // Two most specific defaults conflict, a TypeLoadError at the call (Q101), unless a class member wins (MEM-03).
+        // Two most specific defaults conflict, a TypeLoadError at the call (VM-16), unless a class member wins
+        // (MEM-03).
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": the defaults void m.A::f() and void m.B::f() of"
                 + " void m.I::f() conflict in m.C\n"), run(program("        newobj void m.C::new()\n" + call, "") + types
                 + type("m.C implements m.A, m.B", "")));
@@ -1010,7 +1013,7 @@ public final class VmTest {
     @Test
     public static void anInterfaceCallTakesTheSlotOfTheClassMethodThatImplementsIt() throws Exception {
         // K::m implements I::m and fills the slot of B::m. S::m names B::m, not K::m, and fills the same slot, so
-        // a call of I::m on an S runs S::m, as a call of K::m does (Q97).
+        // a call of I::m on an S runs S::m, as a call of K::m does (BC-12).
         String print = "        ldstr \"%s\"\n" + PRINTLN + "        ret\n    }\n";
         String types = ".class public interface m.I {\n    .method public abstract void m() {\n    }\n}\n"
                 + type("m.B", "    .method public virtual void m() {\n" + print.formatted("B"))
@@ -1026,7 +1029,7 @@ public final class VmTest {
     @Test
     public static void aCallThatReachesAnAbstractMethodIsAnAbstractMemberError() throws Exception {
         // A slot that stays abstract holds a stub that throws (VM-04), and call of an abstract method throws too
-        // (Q101).
+        // (VM-31).
         String shapes = ".class public abstract m.Shape {\n    .method public void new() {\n        ldarg 0\n"
                 + "        call void reflect.core.Object::new()\n        ret\n    }\n"
                 + "    .method public virtual abstract int area() {\n    }\n"
@@ -1037,7 +1040,7 @@ public final class VmTest {
         assertEquals(new Run(1, ABSTRACT_MEMBER_ERROR, "", ABSTRACT_MEMBER_ERROR + ": m.Blob does not implement int"
                 + " m.Shape::area()\n"), run(program("        newobj void m.Blob::new()\n        callvirt int m.Shape::area()\n"
                 + "        pop\n        ret\n", "") + shapes));
-        // String.valueOf, which println calls, takes toString() from the slot of the object's run-time type (Q103).
+        // String.valueOf, which println calls, takes toString() from the slot of the object's run-time type (MEM-07).
         assertEquals(new Run(1, ABSTRACT_MEMBER_ERROR, "", ABSTRACT_MEMBER_ERROR + ": m.Blob does not implement"
                 + " reflect.core.String m.Shape::toString()\n"), run(program("        newobj void m.Blob::new()\n" + PRINTLN
                 + "        ret\n", "") + shapes));
@@ -1049,7 +1052,7 @@ public final class VmTest {
     @Test
     public static void loadingChecksTheSubtypesOfASealedType() throws Exception {
         // A direct supertype that is sealed belongs to the module of the type, which is final, sealed or unsealed;
-        // unsealed stands only on a type with a sealed direct supertype (DAT-06, Q95). A violation is a
+        // unsealed stands only on a type with a sealed direct supertype (DAT-06). A violation is a
         // TypeLoadError when the type loads, here when the instanceof that names it links (VM-13).
         String load = "        ldnull\n        instanceof m.B\n        pop\n        ret\n";
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": m.B has the sealed supertype m.A, so it is final,"
@@ -1059,7 +1062,7 @@ public final class VmTest {
                 + " sealed or unsealed (DAT-06)\n"), run(program(load, "") + ".class public sealed interface m.I {\n}\n"
                 + ".class public interface m.B implements m.I {\n}\n"));
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": m.B is unsealed, but no direct supertype of it is"
-                + " sealed (Q95)\n"), run(program(load, "") + ".class public unsealed m.B {\n}\n"));
+                + " sealed (DAT-06)\n"), run(program(load, "") + ".class public unsealed m.B {\n}\n"));
         // The sealed type of reflect.core permits only the types of reflect.core.
         String core = Files.readString(Path.of("tests/bytecode/lib/reflect.core.rfla"))
                 + "\n.class public sealed reflect.core.Sealed {\n}\n";
@@ -1071,26 +1074,26 @@ public final class VmTest {
     @Test
     public static void loadingChecksTheSupertypesThatAnotherModuleDefines() throws Exception {
         // The base of a class is a class that is not final and not a record, and an InterfaceImpl row names an
-        // interface; the reader checks those that the module defines, and the load those of another module (Q96).
+        // interface; the reader checks those that the module defines, and the load those of another module (VM-13).
         String load = "        ldnull\n        instanceof m.B\n        pop\n        ret\n";
         String lib = Files.readString(Path.of("tests/bytecode/lib/reflect.core.rfla"));
         Map<String, String> core = Map.of("reflect.core", lib + "\n.class public record reflect.core.Pair {\n}\n"
                 + ".class public interface reflect.core.Face {\n}\n");
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": m.B extends reflect.core.String, which is final"
-                + " (Q96)\n"), run(program(load, "") + ".class public m.B extends reflect.core.String {\n}\n"));
+                + " (VM-13)\n"), run(program(load, "") + ".class public m.B extends reflect.core.String {\n}\n"));
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": m.B extends reflect.core.Pair, which is a record"
-                + " (Q96)\n"), run(program(load, "") + ".class public m.B extends reflect.core.Pair {\n}\n", null, core));
+                + " (VM-13)\n"), run(program(load, "") + ".class public m.B extends reflect.core.Pair {\n}\n", null, core));
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": m.B extends reflect.core.Face, which is not a"
-                + " class (Q96)\n"), run(program(load, "") + ".class public m.B extends reflect.core.Face {\n}\n", null, core));
+                + " class (VM-13)\n"), run(program(load, "") + ".class public m.B extends reflect.core.Face {\n}\n", null, core));
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": m.B implements reflect.core.Object, which is not"
-                + " an interface (Q96)\n"), run(program(load, "") + ".class public m.B implements reflect.core.Object {\n}\n"));
+                + " an interface (VM-13)\n"), run(program(load, "") + ".class public m.B implements reflect.core.Object {\n}\n"));
         // A class with base 0 extends reflect.core.Object, which the load checks too, before main runs. The exception
-        // classes extend it too, so VM0 cannot make the TypeLoadError, and stops (Q112).
+        // classes extend it too, so VM0 cannot make the TypeLoadError, and stops (VM-31).
         String finalObject = lib.replace(".class public reflect.core.Object {", ".class public final reflect.core.Object {")
                 .replace(" extends reflect.core.Object ", " ");
         assertEquals(new Run(2, null, "", "vm0: " + TYPE_LOAD_ERROR + ": m.App extends reflect.core.Object, which is final"
-                + " (Q96), and VM0 cannot make the exception: " + TYPE_LOAD_ERROR + ": reflect.core.Throwable extends"
-                + " reflect.core.Object, which is final (Q96)\n"), run(program("        ret\n", ""), null,
+                + " (VM-13), and VM0 cannot make the exception: " + TYPE_LOAD_ERROR + ": reflect.core.Throwable extends"
+                + " reflect.core.Object, which is final (VM-13)\n"), run(program("        ret\n", ""), null,
                 Map.of("reflect.core", finalObject)));
     }
 
@@ -1099,7 +1102,7 @@ public final class VmTest {
         // A row names an existing method of a supertype that has a slot, is not final and takes the parameter
         // types of the override; a class method fills one slot of its base classes; and the override's return
         // type converts, without a bridge, to that of the method that the slot held, or of the interface method
-        // (BC-12, MEM-02, Q97). A violation is a TypeLoadError when the type loads.
+        // (BC-12, MEM-02). A violation is a TypeLoadError when the type loads.
         String load = "        ldnull\n        instanceof m.B\n        pop\n        ret\n";
         String a = type("m.A", "    .method public virtual void f() {\n        ret\n    }\n"
                 + "    .method public virtual void e() {\n        ret\n    }\n"
@@ -1125,7 +1128,7 @@ public final class VmTest {
                 + " whose parameter types differ (MEM-02)\n"), run(program(load, "") + a + overriding("void p(long x)",
                 "void m.A::p(int)", body)));
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": void m.B::f() fills a second slot, that of void"
-                + " m.A::e() (Q97)\n"), run(program(load, "") + a + overriding("void f()", "void m.A::f()\n"
+                + " m.A::e() (BC-12)\n"), run(program(load, "") + a + overriding("void f()", "void m.A::f()\n"
                 + "        .override void m.A::e()", body)));
         // An override never widens its return type, its nullability included, and a value that needs a box needs
         // a bridge too.
@@ -1164,16 +1167,16 @@ public final class VmTest {
     public static void anInstantiationNamesItsTypeArgumentsInItsSupertypesAndOverrides() throws Exception {
         // VAR n of the base type, an interface and an Override row of an instantiation is its type argument n (BC-03), so
         // the checks of the load meet the instantiations, and an override of a method of an instantiation keeps its
-        // parameter types and narrows its return type as the type arguments give them (BC-12, MEM-02, Q96).
+        // parameter types and narrows its return type as the type arguments give them (BC-12, MEM-02, VM-13).
         String box = ".class public abstract m.Box<T> {\n    .method public virtual abstract !0 get() {\n    }\n"
                 + "    .method public virtual abstract void set(!0 item) {\n    }\n}\n.class public final m.Fin<T> {\n}\n"
                 + ".class public interface m.I {\n}\n.class public enum m.E : int {\n}\n";
         String load = "        ldnull\n        instanceof m.Sub%s\n        pop\n        ret\n";
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": m.Sub extends m.Fin<reflect.core.Int32>, which is"
-                + " final (Q96)\n"), run(program(load.formatted("<int>"), "") + box
+                + " final (VM-13)\n"), run(program(load.formatted("<int>"), "") + box
                 + ".class public m.Sub<X> extends m.Fin<X> {\n}\n"));
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": m.Sub<reflect.core.Int32> implements"
-                + " m.Fin<reflect.core.Int32>, which is not an interface (Q96)\n"), run(program(load.formatted("<int>"), "")
+                + " m.Fin<reflect.core.Int32>, which is not an interface (VM-13)\n"), run(program(load.formatted("<int>"), "")
                 + box + ".class public m.Sub<X> implements m.Fin<X> {\n}\n"));
         assertEquals(new Run(0, null, "", ""), run(program(load.formatted("<reflect.core.String>"), "") + box
                 + ".class public abstract m.Sub<X> extends m.Box<X> {\n    .method public virtual abstract !0 get() {\n"
@@ -1214,14 +1217,14 @@ public final class VmTest {
     @Test
     public static void anInstantiationOfAnotherModuleTakesOneArgumentPerTypeParameter() throws Exception {
         // The reader checks the instantiations of the types of the module, and VM0 those of another module, whose row of
-        // a generic type names no instantiation (BC-03, Q120).
+        // a generic type names no instantiation (BC-03, VM-13).
         String lib = Files.readString(Path.of("tests/bytecode/lib/reflect.core.rfla"))
                 + "\n.class public reflect.core.Gen<T> {\n    .field public static int count\n}\n";
         Map<String, String> core = Map.of("reflect.core", lib);
         String read = "        ldsfld int %s::count\n        pop\n        ret\n";
         assertEquals(new Run(0, null, "", ""), run(program(read.formatted("reflect.core.Gen<int>"), ""), null, core));
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": reflect.core.Gen has type parameters, so only an"
-                + " instantiation names it (Q120)\n"), run(program(read.formatted("reflect.core.Gen"), ""), null, core));
+                + " instantiation names it (VM-13)\n"), run(program(read.formatted("reflect.core.Gen"), ""), null, core));
         assertEquals(new Run(1, TYPE_LOAD_ERROR, "", TYPE_LOAD_ERROR + ": reflect.core.Gen<reflect.core.Int32,"
                 + " reflect.core.Int32> gives reflect.core.Gen 2 type arguments, but it has 1 type parameters (BC-03)\n"),
                 run(program(read.formatted("reflect.core.Gen<int, int>"), ""), null, core));
@@ -1232,7 +1235,7 @@ public final class VmTest {
 
     @Test
     public static void typeParamsInStaticCodeReadTheirContext() throws Exception {
-        // Static code reads VAR from R, the type that the call names (VM-20, Q105), and MVAR from the method arguments
+        // Static code reads VAR from R, the type that the call names (VM-20), and MVAR from the method arguments
         // (VM-17). The static field and the local of m.Box<int> have the type of its argument int.
         String box = ".class public m.Box<T> {\n    .field public static int count\n"
                 + "    .method public static void read() {\n        ldsfld int m.Box<!0>::count\n        pop\n        ret\n"
@@ -1251,7 +1254,7 @@ public final class VmTest {
 
     @Test
     public static void typeParamsInStaticCodeStopAtTheirStages() throws Exception {
-        // A main class has no type parameters, since VM-12 runs main without type arguments (Q132).
+        // A main class has no type parameters, since VM-12 runs main without type arguments (VM-30).
         String box = ".class public m.Box<T> {\n"
                 + "    .method public static void main(reflect.core.String[] args) {\n        ret\n    }\n}\n";
         // T? of a value type is the nullable wrapper, which waits for structs.
@@ -1259,13 +1262,13 @@ public final class VmTest {
                 + " reflect.core.Int32?\n"), run(program("        ldsfld int m.Maybe<int>::count\n        pop\n        ret\n", "")
                 + ".class public m.Maybe<T> {\n    .field public static int count\n    .field public !0? item\n}\n"));
         assertEquals(new Run(2, null, "", "vm0: the main class m.Box has type parameters, but VM-12 runs main without type"
-                + " arguments (Q132)\n"), run(program("        ret\n", "") + box, "m.Box", Map.of()));
+                + " arguments (VM-30)\n"), run(program("        ret\n", "") + box, "m.Box", Map.of()));
     }
 
     @Test
     public static void aGenericVirtualMethodWaitsForItsStage() throws Exception {
         // A call of an instantiation of a generic virtual method stops when it links, since its dispatch
-        // waits for GEN-07 (README §7.10). The receiver is null, which the link does not read.
+        // waits for GEN-07. The receiver is null, which the link does not read.
         String shape = ".class public m.Shape {\n    .method public virtual void pick<U>(U item) {\n"
                 + "        ret\n    }\n}\n";
         assertEquals(new Run(2, null, "",
@@ -1346,8 +1349,8 @@ public final class VmTest {
 
     @Test
     public static void aClassWithoutABaseNeedsReflectCoreObject() throws Exception {
-        // A class with base 0 extends reflect.core.Object (Q96), which loads before it; here no module holds it, nor the
-        // TypeLoadError that VM0 would raise, so VM0 stops (Q112).
+        // A class with base 0 extends reflect.core.Object (VM-13), which loads before it; here no module holds it, nor
+        // the TypeLoadError that VM0 would raise, so VM0 stops (VM-31).
         String main = ".module m 0.0.0\n.main m.App\n.requires static reflect.core\n\n.class public final m.App {\n"
                 + "    .method public static void main(reflect.core.String[] args) {\n        ret\n    }\n}\n";
         var out = new ByteArrayOutputStream();
@@ -1364,7 +1367,7 @@ public final class VmTest {
     public static void anExceptionThatNothingCatchesEndsTheRun() throws Exception {
         // The exception leaves each frame, and the run ends with exit code 1. VM0 prints the text of the exception, the
         // qualified name of its run-time type, then ": " and its message when there is one, and gives the exact type as
-        // the uncaught one (Q89, Q112, Q113).
+        // the uncaught one (VM-28, development.md §3.3, TST-01).
         String fail = "    .method static void fail(reflect.core.Throwable exception) {\n        ldarg 0\n        throw\n"
                 + "    }\n";
         String call = "        call static void m.App::fail(reflect.core.Throwable)\n";
@@ -1390,8 +1393,8 @@ public final class VmTest {
     @Test
     public static void anUncaughtExceptionPrintsTheFramesOfItsTrace() throws Exception {
         // newobj of a Throwable records the frames from its own outward, each with the code offset of its current
-        // instruction (EXC-06, Q117): fail makes the exception at offset 2, after ldstr, and main calls fail at offset 1.
-        // Without DEBUG, or with a stale one (BC-20), the frames show their offsets (VM-21).
+        // instruction (EXC-06, VM-21): fail makes the exception at offset 2, after ldstr, and main calls fail at offset
+        // 1. Without DEBUG, or with a stale one (BC-20), the frames show their offsets (VM-21).
         String main = "        nop\n        call static void m.App::fail()\n        ret\n";
         String boom = "reflect.core.Error: boom\n\tat m.App::fail(offset 2)\n\tat m.App::main(offset 1)\n";
         assertEquals(boom, trace(program(main, FAIL)));
@@ -1421,8 +1424,7 @@ public final class VmTest {
 
     @Test
     public static void aTraceNamesTheInstantiationOfAGenericMethod() throws Exception {
-        // A frame of a generic method names its instantiation, with the closed type arguments of its MVAR
-        // (README §7.10).
+        // A frame of a generic method names its instantiation, with the closed type arguments of its MVAR (VM-21).
         String boom = "    .method public static void boom<U>() {\n        ldstr \"boom\"\n"
                 + "        newobj void reflect.core.Error::new(reflect.core.String?)\n        throw\n    }\n";
         assertEquals("reflect.core.Error: boom\n\tat m.App::boom<reflect.core.Int32>(offset 2)\n"
@@ -1434,8 +1436,8 @@ public final class VmTest {
     @Test
     public static void aTraceShowsTheLinesOfDebugAndTheCauses() throws Exception {
         // A frame shows the file and the line of the DEBUG entry that holds its offset, from the offset of the entry to
-        // that of the next, or else its offset (VM-21, Q117); each cause follows after "Caused by: ", in the same form.
-        // This is the example of Q117.
+        // that of the next, or else its offset (VM-21); each cause follows after "Caused by: ", in the same form.
+        // This is the example of VM-21.
         String source = ".source \"m/App.rfl\" hex \"" + "ab".repeat(32) + "\"\n";
         String broken = ".class public m.Broken {\n    .field static int x\n    .method static void static() {\n"
                 + "        ldc.i4 1\n        ldc.i4 0\n        nop\n        nop\n        nop\n        div.i32\n        pop\n"
@@ -1462,7 +1464,7 @@ public final class VmTest {
 
     @Test
     public static void aTraceRecordsAtMost1024Frames() throws Exception {
-        // The innermost 1,024 frames (Q117): here those of down, of the 199,999 that the limit of frames lets it make,
+        // The innermost 1,024 frames (VM-21): here those of down, of the 199,999 that the limit of frames lets it make,
         // each at its call.
         String down = "    .method static void down() {\n        call static void m.App::down()\n        ret\n    }\n";
         assertEquals(STACK_OVERFLOW_ERROR + ": the calls fill the 200000 frames of the stack of VM0\n"
@@ -1472,10 +1474,10 @@ public final class VmTest {
 
     @Test
     public static void throwTakesAThrowable() throws Exception {
-        // throw of null throws NullPointerException (BC-14, Q116).
+        // throw of null throws NullPointerException (BC-14, VM-06).
         assertEquals(new Run(1, NULL_POINTER_EXCEPTION, "", NULL_POINTER_EXCEPTION + ": throw: the exception is null\n"),
                 run(program("        ldnull\n        throw\n", "")));
-        // Another value is code that a verifier would reject (BC-07), and VM0 stops (Q116).
+        // Another value is code that a verifier would reject (BC-07), and VM0 stops (VM-06).
         String invalid = "vm0: m.App::main: instruction %d: the code is invalid: ";
         String takes = invalid + "throw takes a reflect.core.Throwable, not a %s\n";
         assertEquals(new Run(2, null, "", takes.formatted(1, "reflect.core.String")), run(program("        ldstr \"x\"\n"
@@ -1486,7 +1488,7 @@ public final class VmTest {
                 + "        box int\n        throw\n", "")));
         assertEquals(new Run(2, null, "", invalid.formatted(1) + "a number stands where a reference does\n"), run(program(
                 "        ldc.i4 1\n        throw\n", "")));
-        // VM0 needs reflect.core.Throwable as it needs reflect.core.Object (Q112).
+        // VM0 needs reflect.core.Throwable as it needs reflect.core.Object (VM-31).
         String core = ".module reflect.core 0.0.0\n.exports reflect.core\n.class public reflect.core.Object {\n"
                 + "    .method public void new() {\n        ret\n    }\n}\n.class public final reflect.core.String {\n}\n"
                 + ".class public abstract reflect.core.Array {\n}\n";
@@ -1497,8 +1499,9 @@ public final class VmTest {
 
     @Test
     public static void aCatchHandlerStartsWithTheExceptionAlone() throws Exception {
-        // The handler of a catch region starts with the exception alone on the stack (Q115), and leave empties the stack
-        // (Q116). rfla computes maxStack from the depths that these rules give, so a value left over would not fit.
+        // The handler of a catch region starts with the exception alone on the stack (VM-06), and leave empties the
+        // stack (VM-06). rfla computes maxStack from the depths that these rules give, so a value left over would not
+        // fit.
         String main = "        .try T H .catch reflect.core.Error H X\n    T:  ldc.i4 1\n        ldc.i4 2\n"
                 + "        call static void m.App::fail()\n        pop\n        pop\n        leave X\n    H:  " + PRINTLN.strip()
                 + "\n        ldc.i4 3\n        leave X\n    X:  ldstr \"x\"\n        ldstr \"y\"\n"
@@ -1509,7 +1512,7 @@ public final class VmTest {
 
     @Test
     public static void controlEntersAndLeavesRegionsByTheirRules() throws Exception {
-        // A verifier rejects these (BC-07), and VM0 stops when it meets them (Q116): ret in a try or a handler, and
+        // A verifier rejects these (BC-07), and VM0 stops when it meets them (VM-06): ret in a try or a handler, and
         // rethrow outside a catch handler that caught an exception, such as one that a branch reaches.
         String invalid = "vm0: m.App::main: instruction %d: the code is invalid: %s\n";
         String ret = "ret stands in a try or a handler";
@@ -1551,8 +1554,8 @@ public final class VmTest {
     @Test
     public static void aCatchTypeLinksWhenAnExceptionFirstReachesItsRegion() throws Exception {
         // Without an exception, the region links nothing (VM-16). A catch type that does not resolve is a TypeLoadError,
-        // which replaces the exception, and the search goes on at the next region (Q115), here an outer one that catches
-        // it.
+        // which replaces the exception, and the search goes on at the next region (VM-06), here an outer one that
+        // catches it.
         String region = "        .try T H .catch reflect.core.Missing H X\n    T:  %s\n        leave X\n    H:  pop\n"
                 + "        leave X\n    X:  ldstr \"end\"\n" + PRINTLN + "        ret\n";
         assertEquals(new Run(0, null, "end\n", ""), run(program(region.formatted("nop"), "")));
@@ -1568,7 +1571,7 @@ public final class VmTest {
     @Test
     public static void vm0NeedsTheClassesAndConstructorsOfItsExceptions() throws Exception {
         // VM0 makes each exception that it raises with new(String?) of its class, which it needs as it needs
-        // reflect.core.Object; without them, or when making the exception fails, it stops (Q112).
+        // reflect.core.Object; without them, or when making the exception fails, it stops (VM-31).
         String lib = Files.readString(Path.of("tests/bytecode/lib/reflect.core.rfla"));
         String npe = ".class public reflect.core.NullPointerException extends reflect.core.RuntimeException {\n";
         String constructor = "    .method public void new(reflect.core.String? message) {\n";
@@ -1589,7 +1592,7 @@ public final class VmTest {
         assertEquals(new Run(2, null, "", cannot + "reflect.core.Error\n"), run(main, null, Map.of("reflect.core",
                 replaceAfter(lib, npe, constructor, constructor + "        newobj void reflect.core.Error::new()\n"
                 + "        throw\n"))));
-        // An ExceptionInInitializerError takes its cause with new(String?, Throwable?) (Q119).
+        // An ExceptionInInitializerError takes its cause with new(String?, Throwable?) (VM-07).
         String eiie = ".class public reflect.core.ExceptionInInitializerError extends reflect.core.Error {\n";
         String withCause = "    .method public void new(reflect.core.String? message, reflect.core.Throwable? cause) {\n";
         assertEquals(new Run(2, null, "", "vm0: " + EXCEPTION_IN_INITIALIZER_ERROR + ": " + ARITHMETIC_EXCEPTION
@@ -1603,7 +1606,7 @@ public final class VmTest {
     @Test
     public static void anOutOfMemoryErrorThatVm0CannotMakeReachesTheCaller() throws Exception {
         // Here the constructor of reflect.core.OutOfMemoryError runs out of memory too, so the error of the JVM passes
-        // every frame, and reaches the caller of run (Q118).
+        // every frame, and reaches the caller of run (VM-20).
         String lib = Files.readString(Path.of("tests/bytecode/lib/reflect.core.rfla"));
         String constructor = "    .method public void new(reflect.core.String? message) {\n";
         String core = replaceAfter(lib, ".class public reflect.core.OutOfMemoryError ", constructor, constructor
@@ -1615,7 +1618,7 @@ public final class VmTest {
     @Test
     public static void aTypeWhoseLoadFailsIsNotKept() throws Exception {
         // The load of m.A fails at the row of b, after the row of a has loaded m.B to check its return type, so neither
-        // is kept, and each later use loads them again and fails again (JVMS §5.4.3, Q112).
+        // is kept, and each later use loads them again and fails again (JVMS §5.4.3, VM-31).
         String types = type("m.Base", "    .method public virtual m.Base a() {\n        ldnull\n        ret\n    }\n"
                 + "    .method public virtual int b() {\n        ldc.i4 0\n        ret\n    }\n")
                 + ".class public m.A extends m.Base {\n    .method public virtual m.B a() {\n"
@@ -1640,7 +1643,7 @@ public final class VmTest {
     @Test
     public static void aFinallyHandlerStartsWithAnEmptyStack() throws Exception {
         // A finally handler starts with an empty stack, whether an exception or a leave runs it, and endfinally empties
-        // the stack (Q115, Q116). rfla computes maxStack from these depths, so a value left over would not fit.
+        // the stack (VM-06). rfla computes maxStack from these depths, so a value left over would not fit.
         String concat = "        call static reflect.core.String reflect.core.String::concat(reflect.core.String,"
                 + " reflect.core.String)\n";
         String main = "        .try T F .finally F H\n        .try T H .catch reflect.core.Error H X\n    T:  ldc.i4 1\n"
@@ -1654,7 +1657,7 @@ public final class VmTest {
 
     @Test
     public static void endfinallyResumesTheSearchAtTheNextRegion() throws Exception {
-        // The search goes on at the region after the finally, for the instruction where the exception occurred (Q115),
+        // The search goes on at the region after the finally, for the instruction where the exception occurred (VM-06),
         // so a region whose try holds only the finally handler does not catch the exception.
         assertEquals(new Run(1, "reflect.core.Error", "", "reflect.core.Error: boom\n"), run(program(
                 "        .try T F .finally F E\n        .try F E .catch reflect.core.Error E H\n"
@@ -1699,12 +1702,12 @@ public final class VmTest {
     }
 
     // Standard error without the frames and the causes of an uncaught exception, which the tests of stack traces check
-    // whole (Q117), so the other tests state only the text of the exception.
+    // whole (VM-21), so the other tests state only the text of the exception.
     private static String withoutTraces(String err) {
         return err.replaceAll("(?m)^(\tat |Caused by: ).*\n", "");
     }
 
-    // The standard error of a run of the module on VM0: here the report of an uncaught exception, whole (Q117).
+    // The standard error of a run of the module on VM0: here the report of an uncaught exception, whole (VM-21).
     private static String trace(String main) throws Exception {
         var err = new ByteArrayOutputStream();
         execute(main, null, Map.of(), List.of(), new ByteArrayOutputStream(), err);

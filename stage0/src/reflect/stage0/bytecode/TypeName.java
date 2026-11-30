@@ -4,7 +4,7 @@ import reflect.stage0.lib.List;
 
 /**
  * A TypeName of §8.1: a top-level type by its qualified name, whose last dotted segment is the
- * name, then each nested type after "/" (GEN-12, Q70).
+ * name, then each nested type after "/" (GEN-12).
  */
 record TypeName(Token token, List<String> nested) {
     String namespace() {

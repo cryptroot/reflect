@@ -1,7 +1,7 @@
 package reflect.stage0.lib;
 
 /**
- * The members of reflect.collections.Map that stage0 uses, with Java's names (LIB-04, Q72). It has
+ * The members of reflect.collections.Map that stage0 uses, with Java's names (LIB-04, BOOT-03). It has
  * no iteration, so no result depends on hash order (BOOT-05).
  */
 public interface Map<K, V> {

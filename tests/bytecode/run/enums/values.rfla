@@ -10,11 +10,11 @@
 .requires reflect.core
 .requires reflect.io
 
-// An enum value is its backing integer (DAT-05, Q107): on the stack, and in fields, locals and array elements, which
+// An enum value is its backing integer (DAT-05, VM-33): on the stack, and in fields, locals and array elements, which
 // keep it as those of the backing type do. A field of an enum with a small backing type keeps the low 8 or 16 bits of
-// the i32 that a store gives, and a load widens them by the backing type (Q104); a local starts at the zero of the
+// the i32 that a store gives, and a load widens them by the backing type (BC-04); a local starts at the zero of the
 // backing type; and the arrays of an enum are an array type of their own, with the storage kind of the backing type
-// (Q106), so a values.Small[] is no byte[].
+// (VM-32), so a values.Small[] is no byte[].
 .class public enum values.Small : byte {
 }
 

@@ -6,7 +6,7 @@
 .requires reflect.core
 .requires reflect.io
 
-// The search takes one pass, as on the JVM (Q115): each finally handler runs as the exception leaves its frame, even
+// The search takes one pass, as on the JVM (VM-06): each finally handler runs as the exception leaves its frame, even
 // though nothing catches it, and the exception then leaves main (EXC-07).
 .class public unwind.Failure extends reflect.core.RuntimeException {
     .method public void new(reflect.core.String? message) {

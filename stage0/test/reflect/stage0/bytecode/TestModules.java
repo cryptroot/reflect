@@ -12,7 +12,7 @@ final class TestModules {
     private TestModules() {
     }
 
-    /** Writes, reads and writes again; both writes must give the same bytes (README §7.3 exit check). */
+    /** Writes, reads and writes again; both writes must give the same bytes (BC-24). */
     static byte[] roundTrip(ModuleDef module) throws ModuleFormatException {
         byte[] first = ModuleWriter.write(module);
         byte[] second = ModuleWriter.write(ModuleReader.read(first));

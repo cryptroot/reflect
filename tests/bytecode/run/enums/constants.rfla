@@ -6,8 +6,8 @@
 .requires reflect.io
 
 // ldconst pushes the value of the Constant of an enum as its backing integer, with the stack type of the backing type
-// (DAT-05, Q109), and starts no class initialization, so "Level init" does not print (Q98). The Constant states its
-// backing type before the value, for every enum.
+// (DAT-05, bytecode.md §3.1), and starts no class initialization, so "Level init" does not print (VM-07). The Constant
+// states its backing type before the value, for every enum.
 .class public enum constants.Level : ubyte {
     .field public static const valuetype constants.Level LOW = ubyte 1
     .field public static const valuetype constants.Level HIGH = ubyte 200

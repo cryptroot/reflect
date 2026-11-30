@@ -6,7 +6,7 @@
 .requires reflect.io
 
 // The property length, whose getter is get_length, counts the UTF-16 code units of a string, so a character outside
-// the BMP counts 2 (NUM-05, MEM-13, Q110), and charAt gives the code unit at an index as a char.
+// the BMP counts 2 (NUM-05, MEM-13), and charAt gives the code unit at an index as a char.
 .class public final characters.App {
     .method public static void main(reflect.core.String[] args) {
         ldstr    "lengths:"

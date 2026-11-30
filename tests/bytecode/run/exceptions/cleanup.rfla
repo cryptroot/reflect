@@ -22,7 +22,7 @@
 // A finally region runs its handler on every exit from its try (EXC-07): a leave runs the finally handler of each region
 // whose try holds it but not its target, innermost first, and then goes to the target; an exception runs it, and its
 // endfinally resumes the search at the next region, so it runs even when nothing in its frame catches the exception
-// (BC-18, Q115, Q116).
+// (BC-18, VM-06).
 .class public cleanup.Failure extends reflect.core.RuntimeException {
     .method public void new(reflect.core.String? message) {
         ldarg    0

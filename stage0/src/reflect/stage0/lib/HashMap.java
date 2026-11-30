@@ -1,6 +1,6 @@
 package reflect.stage0.lib;
 
-/** reflect.collections.HashMap over java.util.HashMap (Q72). Keys compare with equals. */
+/** reflect.collections.HashMap over java.util.HashMap (BOOT-03). Keys compare with equals. */
 public final class HashMap<K, V> implements Map<K, V> {
     private final java.util.HashMap<K, V> entries = new java.util.HashMap<>();
 

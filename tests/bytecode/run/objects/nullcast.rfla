@@ -6,7 +6,7 @@
 .requires reflect.io
 
 // castclass of null to a non-null type throws NullPointerException, while castclass to the nullable form
-// passes null on (NUL-05). Until v0.0.8 the exception is a fault, which ends the run with exit code 1 (Q89).
+// passes null on (NUL-05). Until v0.0.8 the exception is a fault, which ends the run with exit code 1 (VM-28).
 .class public final nullcast.App {
     .method public static void main(reflect.core.String[] args) {
         ldnull

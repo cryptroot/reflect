@@ -5,7 +5,7 @@
 .requires reflect.core
 .requires reflect.io
 
-// Runtime.exit ends the run at the call: no finally handler runs, and no catch handler sees it (EXC-07, Q114).
+// Runtime.exit ends the run at the call: no finally handler runs, and no catch handler sees it (EXC-07).
 .class public final quit.App {
     .method public static void main(reflect.core.String[] args) {
         .try T H .catch reflect.core.Throwable H F

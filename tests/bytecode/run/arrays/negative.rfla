@@ -6,8 +6,8 @@
 .requires reflect.io
 
 // newarr makes an empty array for the length 0, and throws NegativeArraySizeException for a negative length, as the
-// JVM's newarray does (BC-14, Q106). Until v0.0.8 the exception is a fault, which ends the run with exit code 1
-// (Q89), so the line "after" does not print.
+// JVM's newarray does (BC-14, VM-32). Until v0.0.8 the exception is a fault, which ends the run with exit code 1
+// (VM-28), so the line "after" does not print.
 .class public final negative.App {
     .method public static void main(reflect.core.String[] args) {
         ldstr    "empty: "

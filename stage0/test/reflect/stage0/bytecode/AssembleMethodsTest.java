@@ -115,7 +115,7 @@ public final class AssembleMethodsTest {
     @Test
     public static void overridesGiveTheRowsThatTheyState() throws Exception {
         // The module of OverrideTableTest.animals, whose .override lines stand in any order and at any place in
-        // the braces of a method, with a body or without one, in the short form for a method of the module (Q69).
+        // the braces of a method, with a body or without one, in the short form for a method of the module (BC-08).
         String text = ".module a 0.0.0\n"
                 + ".requires reflect.core\n"
                 + ".class public interface a.Pet implements a.Loud {\n"

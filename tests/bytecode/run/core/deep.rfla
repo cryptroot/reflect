@@ -5,7 +5,7 @@
 .requires reflect.io
 
 // A recursion 100,000 calls deep. main runs on a thread with a stack of 256 MiB, and the JVM's
-// default stack of 1 MiB holds about 2,000 calls of VM0 (README §7.6, Q93).
+// default stack of 1 MiB holds about 2,000 calls of VM0 (BOOT-17, VM-20).
 .class public final deep.App {
     .method public static void main(reflect.core.String[] args) {
         ldstr    "sum(100000) = "

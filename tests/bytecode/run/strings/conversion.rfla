@@ -7,7 +7,7 @@
 .requires reflect.io
 
 // String.valueOf(char) gives the string of a code unit, and String.valueOf(boolean) true or false, of a constant or of
-// the result of a comparison (Q110).
+// the result of a comparison (NUM-05).
 .class public final conversion.App {
     .method public static void main(reflect.core.String[] args) {
         ldc.i4   65

@@ -1,4 +1,4 @@
-// The stub of reflect.core (Q49): what the programs of run/ need until v0.1 compiles the stdlib.
+// The stub of reflect.core (TST-16): what the programs of run/ need until v0.1 compiles the stdlib.
 .module reflect.core 0.0.0
 .exports reflect.core
 
@@ -6,10 +6,10 @@
     .method public void new() {
         ret
     }
-    // The qualified name of the run-time type (MEM-07, Q103).
+    // The qualified name of the run-time type (MEM-07).
     .method public virtual native reflect.core.String toString() {
     }
-    // Identity, or the class and the contents of two boxes (OPR-04, DAT-09, Q110).
+    // Identity, or the class and the contents of two boxes (OPR-04, DAT-09, NUM-05).
     .method public virtual boolean equals(reflect.core.Object? other) {
         ldarg    0
         ldarg    other
@@ -18,9 +18,9 @@
     }
 }
 
-// A type that compares a value of its type with the other (Q126). T is the type of the other.
+// A type that compares a value of its type with the other (BC-16). T is the type of the other.
 .class public interface reflect.core.Comparable<T> {
-    // The order of this and the other: below zero, zero or above zero (Q126).
+    // The order of this and the other: below zero, zero or above zero (BC-16).
     .method public abstract int compareTo(!0 other) {
     }
 }
@@ -31,17 +31,17 @@
         ldarg    0
         ret
     }
-    // Whether the other is a string of the same code units (NUM-05, Q110).
+    // Whether the other is a string of the same code units (NUM-05).
     .method public virtual native boolean equals(reflect.core.Object? other) {
         .override boolean reflect.core.Object::equals(reflect.core.Object?)
     }
-    // The property length, in UTF-16 code units (NUM-05, MEM-13, Q110).
+    // The property length, in UTF-16 code units (NUM-05, MEM-13).
     .method public native int get_length() {
     }
-    // The code unit at the index, which throws IndexOutOfBoundsException outside the string (Q110).
+    // The code unit at the index, which throws IndexOutOfBoundsException outside the string (NUM-05).
     .method public native char charAt(int index) {
     }
-    // Java's result: the difference of the first two code units that differ, or else of the lengths (Q110).
+    // Java's result: the difference of the first two code units that differ, or else of the lengths (NUM-05).
     .method public virtual native int compareTo(reflect.core.String other) {
         .override int reflect.core.Comparable<reflect.core.String>::compareTo(!0)
     }
@@ -55,10 +55,10 @@
     }
     .method public static native reflect.core.String valueOf(double value) {
     }
-    // The string of the code unit (Q110).
+    // The string of the code unit (NUM-05).
     .method public static native reflect.core.String valueOf(char value) {
     }
-    // true or false (Q110).
+    // true or false (NUM-05).
     .method public static native reflect.core.String valueOf(boolean value) {
     }
     .method public static native reflect.core.String concat(reflect.core.String first,
@@ -71,23 +71,23 @@
     }
 }
 
-// Every array type extends it (NUL-07, Q106).
+// Every array type extends it (NUL-07, VM-32).
 .class public abstract reflect.core.Array extends reflect.core.Object {
 }
 
-// The class object of a type, whose type argument is the type (BC-15, Q123): ldtype and getclass give it, and
+// The class object of a type, whose type argument is the type (BC-15, VM-34): ldtype and getclass give it, and
 // VM0 makes one per type, T? and each instantiation included.
 .class public final reflect.core.Class<T> extends reflect.core.Object {
-    // The property name: the type as GEN-12 spells it (MEM-13, Q123).
+    // The property name: the type as GEN-12 spells it (MEM-13, VM-34).
     .method public native reflect.core.String get_name() {
     }
-    // The name, as .NET's Type.ToString() gives it (Q123).
+    // The name, as .NET's Type.ToString() gives it (VM-34).
     .method public virtual native reflect.core.String toString() {
         .override reflect.core.String reflect.core.Object::toString()
     }
 }
 
-// The exception classes (EXC-01, EXC-05, Q112). Only the constructors of Throwable set its fields.
+// The exception classes (EXC-01, EXC-05, VM-31). Only the constructors of Throwable set its fields.
 .class public reflect.core.Throwable {
     .field private final reflect.core.String? message
     .field private final reflect.core.Throwable? cause
@@ -125,7 +125,7 @@
         ldfld    reflect.core.Throwable? reflect.core.Throwable::cause
         ret
     }
-    // The qualified name of the run-time type, then ": " and the message when there is one (Q112).
+    // The qualified name of the run-time type, then ": " and the message when there is one (VM-21).
     .method public virtual reflect.core.String toString() {
         .override reflect.core.String reflect.core.Object::toString()
         .locals (reflect.core.String? message)
@@ -208,7 +208,7 @@
     }
 }
 
-// The exceptions that VM0 raises (EXC-05, Q112).
+// The exceptions that VM0 raises (EXC-05, VM-31).
 .class public reflect.core.NullPointerException extends reflect.core.RuntimeException {
     .method public void new() {
         ldarg    0
@@ -356,7 +356,7 @@
     }
 }
 
-// The structs of the primitives (NUM-01), which are the run-time types of their boxes (TYP-03, Q107).
+// The structs of the primitives (NUM-01), which are the run-time types of their boxes (TYP-03, VM-33).
 .class public struct reflect.core.Boolean {
 }
 
@@ -375,7 +375,7 @@
 .class public struct reflect.core.Char {
 }
 
-// Java's Integer.compare: -1, 0 or 1, so the result differs from String.compareTo (Q126).
+// Java's Integer.compare: -1, 0 or 1, so the result differs from String.compareTo (BC-16).
 .class public struct reflect.core.Int32 implements reflect.core.Comparable<int> {
     .method public virtual native int compareTo(int other) {
         .override int reflect.core.Comparable<int>::compareTo(!0)

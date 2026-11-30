@@ -3,11 +3,11 @@ package reflect.stage0.bytecode;
 import reflect.stage0.lib.Nullable;
 
 /**
- * Encodes, decodes and checks the values of Constant rows (BC-11, Q98), and states their rules once, for the
- * writer and the reader: a field has a Constant row exactly when it is const, and the row holds a value that
- * fits the field's type, in the encoding of §3.1. That type is a primitive, reflect.core.String or an enum, whose
- * blob states the code of its backing type, since a reader does not know the backing type of an enum of another
- * module (Q109); class references and read-only arrays come with later stages.
+ * Encodes, decodes and checks the values of Constant rows (BC-11, bytecode.md §3.1), and states their rules once, for
+ * the writer and the reader: a field has a Constant row exactly when it is const, and the row holds a value that fits
+ * the field's type, in the encoding of §3.1. That type is a primitive, reflect.core.String or an enum, whose blob
+ * states the code of its backing type, since a reader does not know the backing type of an enum of another module
+ * (bytecode.md §3.1); class references and read-only arrays come with later stages.
  */
 final class Constants {
     private static final String CORE = "reflect.core";
@@ -19,7 +19,7 @@ final class Constants {
     static @Nullable String problem(FieldDef field, String owner, String module) {
         @Nullable Constant value = field.constant();
         if (value == null) {
-            return (field.flags() & Flags.FIELD_CONST) != 0 ? owner + " is const, so it has a Constant row (Q98)" : null;
+            return (field.flags() & Flags.FIELD_CONST) != 0 ? owner + " is const, so it has a Constant row (bytecode.md §3.1)" : null;
         }
         String problem = rowProblem(field, owner, module);
         if (problem != null) {
@@ -32,7 +32,7 @@ final class Constants {
     /** The first rule that a Constant row of the field breaks whatever its value, or null. */
     static @Nullable String rowProblem(FieldDef field, String owner, String module) {
         if ((field.flags() & Flags.FIELD_CONST) == 0) {
-            return owner + " has a Constant row, but is not const (Q98)";
+            return owner + " has a Constant row, but is not const (bytecode.md §3.1)";
         }
         String problem = typeProblem(field.type(), module);
         return problem == null ? null : owner + ": " + problem;
@@ -49,10 +49,11 @@ final class Constants {
         }
         boolean text = string(type, module);
         if (text ? !(value instanceof Constant.Text) : !(value instanceof Constant.Bits)) {
-            return "the Constant of a " + Signatures.name(type) + " is " + (text ? "a string" : "a number") + " (Q98)";
+            return "the Constant of a " + Signatures.name(type) + " is " + (text ? "a string" : "a number")
+                    + " (bytecode.md §3.1)";
         }
         return text || fits(((TypeSig.Primitive) type).code(), ((Constant.Bits) value).bits()) ? null
-                : "the Constant does not fit " + Signatures.name(type) + " (Q98)";
+                : "the Constant does not fit " + Signatures.name(type) + " (bytecode.md §3.1)";
     }
 
     /** The blob of the value of a field of the type, which breaks no rule: a string holds the offset of its literal. */
@@ -71,7 +72,7 @@ final class Constants {
 
     /**
      * Decodes the value of a field of the type from its blob, which it fills; a string reads its literal, and the
-     * value of an enum the code of its backing type first (Q109).
+     * value of an enum the code of its backing type first (bytecode.md §3.1).
      */
     static Constant decode(ByteSource in, TypeSig type, HeapReader literals, String module) throws ModuleFormatException {
         int at = in.position();
@@ -93,7 +94,7 @@ final class Constants {
             value = new Constant.EnumValue(backing, number(in, backing));
         }
         if (!in.atEnd()) {
-            throw new ModuleFormatException(in.position(), "the Constant ends before its blob does (Q98)");
+            throw new ModuleFormatException(in.position(), "the Constant ends before its blob does (bytecode.md §3.1)");
         }
         return value;
     }
@@ -119,21 +120,22 @@ final class Constants {
     }
 
     // Why no Constant holds a value of the type yet, or null: a Constant holds a primitive, a reflect.core.String or
-    // an enum (Q98, Q109). A reader knows the kind of a type of the module only, so a value type of another module
-    // counts as an enum, which a VM checks when it links the field (Q109).
+    // an enum (bytecode.md §3.1). A reader knows the kind of a type of the module only, so a value type of another
+    // module counts as an enum, which a VM checks when it links the field (bytecode.md §3.1).
     private static @Nullable String typeProblem(TypeSig type, String module) {
         boolean primitive = type instanceof TypeSig.Primitive p && p.code() >= SigCode.BOOLEAN && p.code() <= SigCode.F64;
         boolean enumeration = type instanceof TypeSig.Named named && named.valueType()
                 && (named.type() instanceof TypeRef || named.type() instanceof TypeDef def && def.kind() == Flags.KIND_ENUM);
         return primitive || enumeration || string(type, module) ? null : "a Constant holds a primitive, a"
-                + " reflect.core.String or an enum until later stages, not " + Signatures.name(type) + " (Q98, Q109)";
+                + " reflect.core.String or an enum until later stages, not " + Signatures.name(type)
+                + " (bytecode.md §3.1)";
     }
 
-    // The first rule that the value of an enum breaks, or null (Q109): a value with a backing type, I8 to U64, which
-    // is that of the enum when the module defines it, and whose range holds the value.
+    // The first rule that the value of an enum breaks, or null (bytecode.md §3.1): a value with a backing type, I8 to
+    // U64, which is that of the enum when the module defines it, and whose range holds the value.
     private static @Nullable String enumProblem(TypeSig.Named type, Constant value) {
         if (!(value instanceof Constant.EnumValue enumValue)) {
-            return "the Constant of a " + Signatures.name(type) + " is a value of its backing type (Q109)";
+            return "the Constant of a " + Signatures.name(type) + " is a value of its backing type (bytecode.md §3.1)";
         }
         String problem = backingProblem(enumValue.backing());
         if (problem != null) {
@@ -142,15 +144,16 @@ final class Constants {
         String backing = Signatures.primitiveName(enumValue.backing());
         if (type.type() instanceof TypeDef definition && definition.backing() != enumValue.backing()) {
             return "the Constant states the backing type " + backing + ", but that of " + definition.qualifiedName()
-                    + " is " + Signatures.primitiveName(definition.backing()) + " (Q109)";
+                    + " is " + Signatures.primitiveName(definition.backing()) + " (bytecode.md §3.1)";
         }
-        return fits(enumValue.backing(), enumValue.bits()) ? null : "the Constant does not fit " + backing + " (Q109)";
+        return fits(enumValue.backing(), enumValue.bits()) ? null : "the Constant does not fit " + backing
+                + " (bytecode.md §3.1)";
     }
 
-    // Why the Constant of an enum cannot state the code as its backing type, or null (DAT-05, Q109).
+    // Why the Constant of an enum cannot state the code as its backing type, or null (DAT-05, bytecode.md §3.1).
     private static @Nullable String backingProblem(int code) {
         return ModuleWriter.integral(code) ? null : "the backing type of the Constant of an enum is one of I8, U8, I16,"
-                + " U16, I32, U32, I64 and U64, not " + ModuleFormatException.hex(code) + " (Q109)";
+                + " U16, I32, U32, I64 and U64, not " + ModuleFormatException.hex(code) + " (bytecode.md §3.1)";
     }
 
     // Whether the type is the class reflect.core.String of the module reflect.core, by name.

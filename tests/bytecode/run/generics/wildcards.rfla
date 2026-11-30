@@ -33,12 +33,12 @@
 .requires reflect.core
 .requires reflect.io
 
-// A type test with wildcards checks each type argument by TYP-02 (GEN-04, Q125): ? admits every argument, ? extends U
+// A type test with wildcards checks each type argument by TYP-02 (GEN-04, VM-36): ? admits every argument, ? extends U
 // a subtype of U, and ? super L a supertype of L, nullability included, and a value type is a subtype only of itself.
 // The test finds the instantiation of the tested definition among the supertypes of the run-time type, so IntBox,
 // which extends Box<int>, is a Box<?>, and Pair<String>, which implements Source<String>, is a Source<?>.
 // A castclass of a type with wildcards throws ClassCastException for a value that fails the test, and null passes
-// only to a nullable type (NUL-05). A type parameter in a bound names its type argument (Q124).
+// only to a nullable type (NUL-05). A type parameter in a bound names its type argument (BC-04).
 .class public wildcards.Box<T> {
     .field public !0 item
     .method public void new() {

@@ -13,7 +13,7 @@ import reflect.stage0.test.Test;
 
 import static reflect.stage0.test.Assertions.assertEquals;
 
-// The canonical NaN (NUM-04, MA-01, Q92). Reflect code cannot see the bits of a NaN before boxes arrive in
+// The canonical NaN (NUM-04, MA-01). Reflect code cannot see the bits of a NaN before boxes arrive in
 // v0.0.7, so these tests read the bits of the results that the interpreter returns.
 public final class NanTest {
     @Test
@@ -55,10 +55,10 @@ public final class NanTest {
                 + "dup\npop"));
         assertEquals("7ff0000000000001", f64("ldc.r8 bits 0x7FF0000000000001\ncall static double m.N::pass(double)"));
         assertEquals("7f800001", f32("ldc.r4 bits 0x7F800001\nstarg 0\nldarg 0", "float spare"));
-        // ldconst loads the bits of a Constant (Q98).
+        // ldconst loads the bits of a Constant (VM-07).
         assertEquals("7ff0000000000001", f64("ldconst double m.N::SIGNAL64"));
         assertEquals("7f800001", f32("ldconst float m.N::SIGNAL32"));
-        // An array element keeps them too (Q106).
+        // An array element keeps them too (VM-32).
         assertEquals("7ff0000000000001", f64("ldc.i4 1\nnewarr double\ndup\nldc.i4 0\nldc.r8 bits 0x7FF0000000000001\n"
                 + "stelem.f64\nldc.i4 0\nldelem.f64"));
         assertEquals("7f800001", f32("ldc.i4 1\nnewarr float\ndup\nldc.i4 0\nldc.r4 bits 0x7F800001\nstelem.f32\n"
@@ -84,7 +84,7 @@ public final class NanTest {
                 + "    .field static const double SIGNAL64 = bits 0x7FF0000000000001\n    .method public static " + type
                 + " f(" + params + ") {\n" + body + "\nret\n    }\n    .method public static double pass(double value) {\n"
                 + "        ldarg 0\n        ret\n    }\n}\n";
-        // m.N extends reflect.core.Object (Q96), which the stub module gives.
+        // m.N extends reflect.core.Object (VM-13), which the stub module gives.
         String file = "tests/bytecode/lib/reflect.core.rfla";
         var core = new ModuleData(file, Assembler.assemble(Files.readAllBytes(Path.of(file))));
         var vm = new Vm(new PrintStream(new ByteArrayOutputStream()), new PrintStream(new ByteArrayOutputStream()));

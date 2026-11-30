@@ -49,7 +49,8 @@
 .requires reflect.io
 
 // A type parameter names the type argument of the class in the code of its instance methods and of its static code
-// (VAR n, Q124). Each test below has a box or a reference for each type argument, and each prints true or false, or a value.
+// (VAR n, BC-04). Each test below has a box or a reference for each type argument, and each prints true or false, or a
+// value.
 .class public parameters.Box<T> {
     .field public T item
     .method public void new() {
@@ -57,14 +58,14 @@
         call     void reflect.core.Object::new()
         ret
     }
-    // A type test of !0 (NUL-05, Q124): a box of int is an int, and null is no instance of any type.
+    // A type test of !0 (NUL-05, BC-04): a box of int is an int, and null is no instance of any type.
     .method public static void test(reflect.core.Object? value) {
         ldarg    value
         instanceof !0
         call     static void parameters.App::show(boolean)
         ret
     }
-    // unbox of !0 (Q124) gives the value of a box of int, and the reference itself for a reference. box of !0 then
+    // unbox of !0 (BC-04) gives the value of a box of int, and the reference itself for a reference. box of !0 then
     // gives an equal value, so ceq.ref finds it equal.
     .method public static void unbox(reflect.core.Object? value) {
         ldarg    value
@@ -84,7 +85,7 @@
         call     static void parameters.App::show(boolean)
         ret
     }
-    // box of !0 makes a box of an int (Q107, Q124), and leaves a reference as it is.
+    // box of !0 makes a box of an int (VM-33, BC-04), and leaves a reference as it is.
     .method public static void boxed(!0 item) {
         ldarg    item
         box      !0
@@ -100,7 +101,7 @@
         call     static void parameters.App::show(boolean)
         ret
     }
-    // castclass of !0 passes an instance of the type argument, and null to a nullable one (NUL-05, Q124).
+    // castclass of !0 passes an instance of the type argument, and null to a nullable one (NUL-05, BC-04).
     .method public static void cast(reflect.core.Object? value) {
         ldarg    value
         castclass !0
@@ -109,7 +110,7 @@
         call     static void parameters.App::show(boolean)
         ret
     }
-    // An array of !0 (Q106, Q124): stelem stores the value by the storage kind of !0, and ldelem loads it back.
+    // An array of !0 (VM-32, BC-04): stelem stores the value by the storage kind of !0, and ldelem loads it back.
     .method public static !0 slot(!0 item) {
         ldc.i4   2
         newarr   !0
@@ -121,7 +122,7 @@
         ldelem   !0
         ret
     }
-    // A field of type !0 keeps the value that a store gives it (MEM-02, Q124).
+    // A field of type !0 keeps the value that a store gives it (MEM-02, BC-04).
     .method public static !0 field(!0 item) {
         newobj   void parameters.Box<!0>::new()
         dup
@@ -130,7 +131,7 @@
         ldfld    !0 parameters.Box<!0>::item
         ret
     }
-    // box of !0? (BC-03, Q124): a reference stays as it is, and null stays null.
+    // box of !0? (BC-03, BC-04): a reference stays as it is, and null stays null.
     .method public static void boxNullable(!0? item) {
         ldarg    item
         box      !0?
@@ -139,7 +140,7 @@
         call     static void parameters.App::show(boolean)
         ret
     }
-    // unbox of !0? (NUL-05, Q124): null passes, and a String is cast to the type argument.
+    // unbox of !0? (NUL-05, BC-04): null passes, and a String is cast to the type argument.
     .method public static void unboxNullable(reflect.core.Object? value) {
         ldarg    value
         unbox    !0?
@@ -148,7 +149,7 @@
         call     static void parameters.App::show(boolean)
         ret
     }
-    // castclass of !0? passes null (NUL-05, Q124).
+    // castclass of !0? passes null (NUL-05, BC-04).
     .method public static void castNullable(reflect.core.Object? value) {
         ldarg    value
         castclass !0?
@@ -157,14 +158,14 @@
         call     static void parameters.App::show(boolean)
         ret
     }
-    // A type test of !0? (Q124): null is no instance, and a String is an instance of String?.
+    // A type test of !0? (BC-04): null is no instance, and a String is an instance of String?.
     .method public static void testNullable(reflect.core.Object? value) {
         ldarg    value
         instanceof !0?
         call     static void parameters.App::show(boolean)
         ret
     }
-    // An array of !0? (Q106, Q124): stelem and ldelem keep null and a String as they are.
+    // An array of !0? (VM-32, BC-04): stelem and ldelem keep null and a String as they are.
     .method public static void slotNullable(!0? item) {
         ldc.i4   2
         newarr   !0?
@@ -296,7 +297,7 @@
         call     static void reflect.io.Console::println(reflect.core.Object?)
         ret
     }
-    // A nullable MVAR, !!0? (BC-03, Q124): the tests of Box for the type argument of a generic method.
+    // A nullable MVAR, !!0? (BC-03, BC-04): the tests of Box for the type argument of a generic method.
     .method public static void methodBox<U>(!!0? item) {
         ldarg    item
         box      !!0?

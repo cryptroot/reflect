@@ -1,4 +1,4 @@
-// The library module of the integration test (Q127). It holds a generic list, the interface of its iterators and the
+// The library module of the integration test (TST-13). It holds a generic list, the interface of its iterators and the
 // iterator class of the list. The module exports its namespace (MOD-08). VM0 does not check exports.
 .module integration.list 0.0.0
 .exports integration.list
@@ -58,7 +58,7 @@
     }
 }
 
-// A list of items of type T. The items fill the first count places of an array of !0 (Q106). The array holds
+// A list of items of type T. The items fill the first count places of an array of !0 (VM-32). The array holds
 // more places than the count, so the count, not the length of the array, gives the number of items.
 .class public integration.list.List<T> {
     .field private !0[] items
@@ -78,7 +78,7 @@
         ret
     }
     // add stores the item in the next place. When the array is full, the items go to a new array of twice the
-    // length (Q106), and the new array replaces the old one. The copy loop runs for the count of items.
+    // length (VM-32), and the new array replaces the old one. The copy loop runs for the count of items.
     .method public void add(!0 item) {
         .locals (!0[] grown, int i)
         ldarg    0

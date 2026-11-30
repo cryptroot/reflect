@@ -23,7 +23,7 @@ final class RuntimeMethod {
     private final RuntimeType type;
     private final MethodDef definition;
     private final int arguments;
-    // The closed type arguments of the method instantiation, empty for a method without type parameters (README §7.10).
+    // The closed type arguments of the method instantiation, empty for a method without type parameters (VM-35).
     private final List<RuntimeType.Closed> typeArguments;
     private final Context context;
     private final boolean returnsValue;
@@ -97,7 +97,7 @@ final class RuntimeMethod {
         return (definition.flags() & Flags.METHOD_CONSTRUCTOR) != 0;
     }
 
-    /** Whether the method starts or fills a vtable slot: a VIRTUAL or ABSTRACT instance method (Q97). */
+    /** Whether the method starts or fills a vtable slot: a VIRTUAL or ABSTRACT instance method (BC-12). */
     boolean hasSlot() {
         return !isStatic() && (definition.flags() & (Flags.METHOD_VIRTUAL | Flags.METHOD_ABSTRACT)) != 0;
     }
@@ -113,7 +113,7 @@ final class RuntimeMethod {
 
     /**
      * Whether the method is the other one, or overrides it: an Override row of the method names the other
-     * one, or a method that overrides it (Q97).
+     * one, or a method that overrides it (BC-12).
      */
     boolean overrides(Vm vm, RuntimeMethod other) {
         if (this == other) {
@@ -149,13 +149,13 @@ final class RuntimeMethod {
         return code;
     }
 
-    /** The code offset of the instruction with this index, which the reader keeps (Q117). */
+    /** The code offset of the instruction with this index, which the reader keeps (VM-21). */
     int offset(int pc) {
         return offsets[pc];
     }
 
     /**
-     * Where the instruction at the code offset comes from, as a stack trace shows it (VM-21, Q117): the file and the
+     * Where the instruction at the code offset comes from, as a stack trace shows it (VM-21): the file and the
      * line of the DEBUG entry that holds the offset, such as m/App.rfl:12, or else the offset, such as offset 7; or
      * native for a native, which has no offset. An entry holds from its offset to that of the next (§6.1), and the
      * reader gives the entries by increasing offset.
@@ -177,7 +177,7 @@ final class RuntimeMethod {
 
     /**
      * The exception regions, in the order of BC-18, which the reader checks: innermost first, so the regions whose try
-     * holds an instruction come in the order in which an exception there reaches them (Q115).
+     * holds an instruction come in the order in which an exception there reaches them (VM-06).
      */
     Region[] regions() {
         return regions;
@@ -198,7 +198,7 @@ final class RuntimeMethod {
 
     /**
      * The values of the locals at the start of the body, which each call copies: the zero value of each type
-     * (BC-17, Q91), that of its backing type for an enum (Q107). VM0 finds them when the method first runs,
+     * (BC-17, BC-04), that of its backing type for an enum (VM-33). VM0 finds them when the method first runs,
      * since the backing type of an enum may come from another module, and locals of structs stop it then. The
      * context is that of the frame that runs first (see Frame).
      */
@@ -225,7 +225,7 @@ final class RuntimeMethod {
      * The type arguments that VAR n names in the code of the method, and the method arguments that MVAR n
      * names (GEN-09, VM-17): the type arguments of the instantiation that the method belongs to, whose links
      * are its dictionary, for an instance method, the code of a constructor included. A static method has the
-     * same context, since its type is its R (README §7.10). Its code reads the context of its frame (Frame).
+     * same context, since its type is its R (VM-20). Its code reads the context of its frame (Frame).
      */
     Context context() {
         return context;
@@ -243,13 +243,13 @@ final class RuntimeMethod {
 
     /**
      * The name that messages give: the type, then the method after "::", with the method arguments in angle brackets,
-     * such as m.Util::pick&lt;reflect.core.Int32&gt; (README §7.10).
+     * such as m.Util::pick&lt;reflect.core.Int32&gt; (VM-21).
      */
     String name() {
         return type.name() + "::" + RuntimeType.spell(definition.name(), typeArguments);
     }
 
-    /** The method in the full form of a MethodRef, as messages about a call give it (Q69). */
+    /** The method in the full form of a MethodRef, as messages about a call give it (BC-08). */
     String signature() {
         return Spelling.method(type.name(), definition.name(), definition.signature(), type.module().name(), false);
     }

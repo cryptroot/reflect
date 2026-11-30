@@ -1,7 +1,7 @@
 package reflect.stage0.bytecode;
 
 /**
- * UTF-16LE code units for LITERALS (BC-02), in R0-shaped Java (Q47). Each unit is two bytes, and
+ * UTF-16LE code units for LITERALS (BC-02), in R0-shaped Java (BOOT-03). Each unit is two bytes, and
  * an unpaired surrogate stays as it is, so every string has exactly one encoding.
  */
 public final class Utf16 {

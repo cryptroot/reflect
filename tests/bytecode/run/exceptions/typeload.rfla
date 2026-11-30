@@ -1,5 +1,5 @@
-// expect-output: caught reflect.core.TypeLoadError: typeload.Broken implements reflect.core.String, which is not an interface (Q96)
-// expect-output: caught reflect.core.TypeLoadError: typeload.Broken implements reflect.core.String, which is not an interface (Q96)
+// expect-output: caught reflect.core.TypeLoadError: typeload.Broken implements reflect.core.String, which is not an interface (VM-13)
+// expect-output: caught reflect.core.TypeLoadError: typeload.Broken implements reflect.core.String, which is not an interface (VM-13)
 // expect-output: caught reflect.core.TypeLoadError: the module reflect.io defines no method static void reflect.io.Console::missing()
 // expect-output: caught reflect.core.TypeLoadError: the module reflect.io defines no method static void reflect.io.Console::missing()
 .module typeload 0.0.0
@@ -8,7 +8,7 @@
 .requires reflect.io
 
 // A type whose load fails is not kept, so each later use loads it again and fails again, as each later resolution fails
-// on the JVM (JVMS §5.4.3); and an instruction whose link fails links again at its next execution (Q112).
+// on the JVM (JVMS §5.4.3); and an instruction whose link fails links again at its next execution (VM-16).
 .class public typeload.Broken implements reflect.core.String {
     .method public void new() {
         ldarg    0

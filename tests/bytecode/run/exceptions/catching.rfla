@@ -8,9 +8,9 @@
 .requires reflect.core
 .requires reflect.io
 
-// A catch region catches an exception of its type, or of a subtype of it, that occurs in its try (BC-18, Q115): one that
-// throw throws there, or that leaves a call there. Its handler starts with the exception on the stack, and leave empties
-// the stack and goes to its target (Q116). The regions of a multi-catch share their try and their handler.
+// A catch region catches an exception of its type, or of a subtype of it, that occurs in its try (BC-18, VM-06): one
+// that throw throws there, or that leaves a call there. Its handler starts with the exception on the stack, and leave
+// empties the stack and goes to its target (VM-06). The regions of a multi-catch share their try and their handler.
 .class public catching.Failure extends reflect.core.RuntimeException {
     .method public void new(reflect.core.String? message) {
         ldarg    0

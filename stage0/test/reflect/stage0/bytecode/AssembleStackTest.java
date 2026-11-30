@@ -44,14 +44,14 @@ public final class AssembleStackTest {
 
     @Test
     public static void aDepthThatCannotBeComputedHasItsDiagnostic() {
-        unassemblable(B + ".method static void m() {\npop\n}\n}", "4:1: RFA0304: pop needs a stack depth of 1, but it is 0 (Q77)");
-        unassemblable(B + ".method static int m() {\nret\n}\n}", "4:1: RFA0304: ret needs a stack depth of 1, but it is 0 (Q77)");
+        unassemblable(B + ".method static void m() {\npop\n}\n}", "4:1: RFA0304: pop needs a stack depth of 1, but it is 0 (bytecode.md §8.1)");
+        unassemblable(B + ".method static int m() {\nret\n}\n}", "4:1: RFA0304: ret needs a stack depth of 1, but it is 0 (bytecode.md §8.1)");
         unassemblable(B + ".method int f(int x) {\nldarg x\ncall int a.A::f(int)\nret\n}\n}",
-                "5:1: RFA0304: call needs a stack depth of 2, but it is 1 (Q77)");
+                "5:1: RFA0304: call needs a stack depth of 2, but it is 1 (bytecode.md §8.1)");
         unassemblable(B + ".method static void m() {\nsyscall 0 4294967295\n}\n}",
-                "4:1: RFA0304: syscall needs a stack depth of 4294967295, but it is 0 (Q77)");
+                "4:1: RFA0304: syscall needs a stack depth of 4294967295, but it is 0 (bytecode.md §8.1)");
         unassemblable(B + ".method static void m(int x) {\nldarg x\nbrtrue L\nldc.i4 1\nL: ret\n}\n}",
-                "7:4: RFA0304: two paths reach ret with stack depths 0 and 1 (Q77)");
+                "7:4: RFA0304: two paths reach ret with stack depths 0 and 1 (bytecode.md §8.1)");
     }
 
     @Test

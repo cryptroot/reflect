@@ -13,7 +13,7 @@
 .requires reflect.io
 
 // Arrays are invariant, nullability included (NUL-07): instanceof and castclass of an array type pass only that
-// exact type, while every array is a reflect.core.Array and an Object (Q106). instanceof is false for null, even
+// exact type, while every array is a reflect.core.Array and an Object (VM-32). instanceof is false for null, even
 // against a nullable type, and castclass passes null to a nullable type (NUL-05).
 .class public final casts.App {
     .method public static void main(reflect.core.String[] args) {

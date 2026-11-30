@@ -8,7 +8,7 @@
 .requires reflect.io
 
 // String.equals overrides Object.equals and compares the code units of two strings, so two strings of the same code
-// units are equal although they are two objects, and no other value equals a string (NUM-05, Q110). Object.equals is
+// units are equal although they are two objects, and no other value equals a string (NUM-05). Object.equals is
 // ceq.ref: identity, or the class and the contents of two boxes (OPR-04, DAT-09). compareTo gives Java's result: the
 // difference of the first two code units that differ, or else of the lengths.
 .class public final comparison.App {

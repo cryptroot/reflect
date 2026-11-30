@@ -14,7 +14,7 @@
 
 // A call of an interface method goes to the nearest class, the receiver's class first, with an Override
 // row for the method or for an interface method that overrides it, and takes the slot of that class's
-// method; else to the one most specific default of the receiver's interfaces (VM-04, Q97).
+// method; else to the one most specific default of the receiver's interfaces (VM-04, BC-12).
 .class public interface interfaces.Named {
     .method public abstract reflect.core.String name() {
     }

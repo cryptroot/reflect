@@ -239,7 +239,7 @@ public final class CodeTest {
 
     @Test
     public static void theReaderKeepsTheCodeOffsetOfEachInstruction() throws Exception {
-        // A stack trace names the instruction where a frame stands by its code offset (VM-21, Q117): here ldc.i4 64
+        // A stack trace names the instruction where a frame stands by its code offset (VM-21): here ldc.i4 64
         // takes three bytes, pop one, and the br over 64 nops three.
         var body = new MethodBody(1);
         var end = new Label();

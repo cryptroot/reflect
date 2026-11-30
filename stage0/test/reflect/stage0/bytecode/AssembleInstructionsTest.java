@@ -189,18 +189,19 @@ public final class AssembleInstructionsTest {
         unassemblable(B + "call a.A::m(long)" + E,
                 "7:11: RFA0205: the module defines no method a.A::m with these parameter types");
         unassemblable(B + "call void a.A::m(int)" + E, "7:16: RFA0205: the module defines no method a.A::m with this signature");
-        unassemblable(B + "ldsfld other.C::s" + E, "7:8: RFA0101: a field of another module states its type (Q69)");
-        unassemblable(B + "call other.C::v()" + E, "7:6: RFA0101: a method of another module states its return type (Q69)");
+        unassemblable(B + "ldsfld other.C::s" + E, "7:8: RFA0101: a field of another module states its type (BC-08)");
+        unassemblable(B + "call other.C::v()" + E, "7:6: RFA0101: a method of another module states its return type (BC-08)");
         unassemblable(B + "call void other.C::v<1>()" + E,
                 "7:21: RFA0101: an instruction and a .methodspec give type arguments, not a count of type parameters"
-                + " (Q121)");
+                + " (bytecode.md §8.1)");
         unassemblable(B + "ldtype ref int" + E,
-                "7:8: RFA0301: BYREF stands only as a type that a signature lists, never in a TypeSpec (Q99)");
+                "7:8: RFA0301: BYREF stands only as a type that a signature lists, never in a TypeSpec"
+                + " (bytecode.md §3.1)");
         unassemblable(B + "call static void other.C::v(int...)" + E,
                 "7:27: RFA0301: the last parameter of a VARIADIC signature is an array (BC-03)");
         unassemblable(B + "ldsfld !!0 other.C::f" + E, "7:8: RFA0301: MVAR 0 names no type parameter of the method (BC-03)");
         unassemblable(B + "ldsfld int x.Y::f" + E,
-                "7:12: RFA0202: no required module holds the namespace x of x.Y; name its module in brackets (Q76)");
+                "7:12: RFA0202: no required module holds the namespace x of x.Y; name its module in brackets (BC-08)");
         String longest = "b".repeat(Limits.MAX_IDENTIFIER_BYTES + 1);
         unassemblable(B + "call void other.C::" + longest + "()" + E,
                 "7:20: RFA0302: an identifier of 65536 UTF-8 bytes exceeds the limit of 65535 (BC-21)");

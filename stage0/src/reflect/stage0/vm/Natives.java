@@ -25,9 +25,9 @@ final class Natives {
     private record Entry(String module, Native code) {
     }
 
-    // The text of a number is Java's (NUM-05, Q87), and the default text of an object the qualified name of its
-    // run-time type (MEM-07, Q103). The members of String compare and index UTF-16 code units (NUM-05, Q110). A
-    // class object gives the name of its type, the type argument of its class (Q123).
+    // The text of a number is Java's (NUM-05), and the default text of an object the qualified name of its
+    // run-time type (MEM-07). The members of String compare and index UTF-16 code units (NUM-05). A
+    // class object gives the name of its type, the type argument of its class (VM-34).
     private static final Map<String, Entry> TABLE = Map.ofEntries(
             Map.entry("reflect.core.String reflect.core.Object::toString()",
                     new Entry("reflect.core", (vm, arguments) -> vm.typeOf(arguments[0]).name())),
@@ -84,19 +84,19 @@ final class Natives {
         return entry == null || !entry.module().equals(module) ? null : entry.code();
     }
 
-    // String.valueOf(Object?): "null", or the toString() of the object (Q103).
+    // String.valueOf(Object?): "null", or the toString() of the object (MEM-07).
     private static @Nullable Object valueOf(Vm vm, Object[] arguments) {
         Object value = arguments[0];
         return value == null ? "null" : vm.text(value);
     }
 
-    // Class.get_name() and Class.toString(): the type of the class object as GEN-12 spells it (Q123).
+    // Class.get_name() and Class.toString(): the type of the class object as GEN-12 spells it (VM-34).
     private static @Nullable Object className(Vm vm, Object[] arguments) {
         return ((Instance) arguments[0]).type().arguments().get(0).name();
     }
 
     // String.charAt(int): the code unit at the index as a char, and outside the string an IndexOutOfBoundsException
-    // (Q110).
+    // (NUM-05).
     private static @Nullable Object charAt(Vm vm, Object[] arguments) {
         String text = (String) arguments[0];
         int index = (Integer) arguments[1];
@@ -108,7 +108,7 @@ final class Natives {
     }
 
     // Console.write(int, String) writes the UTF-8 bytes of the text to standard output (1) or standard
-    // error (2), as rfld does, since the charset of the container's terminal is ASCII (sketchpad D.5).
+    // error (2), as rfld does, since the charset of the container's terminal is ASCII (VM-38).
     private static @Nullable Object write(Vm vm, Object[] arguments) {
         int fd = (Integer) arguments[0];
         if (fd != 1 && fd != 2) {

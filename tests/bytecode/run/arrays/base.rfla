@@ -8,8 +8,8 @@
 .requires reflect.core
 .requires reflect.io
 
-// Every array type extends reflect.core.Array (NUL-07, Q106), so an array is an Object, whose toString() gives the
-// name of its array type (Q103). ceq.ref compares two arrays by identity (OPR-04).
+// Every array type extends reflect.core.Array (NUL-07, VM-32), so an array is an Object, whose toString() gives the
+// name of its array type (MEM-07). ceq.ref compares two arrays by identity (OPR-04).
 .class public final base.App {
     .method public static void main(reflect.core.String[] args) {
         .locals (int[] a)

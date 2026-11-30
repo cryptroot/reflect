@@ -1,5 +1,5 @@
 // References to the members of instantiations: MemberRef rows whose parents are TypeSpec rows of the
-// instantiations, with the signatures that the members declare (Q120, Q133), in the short and the full
+// instantiations, with the signatures that the members declare (bytecode.md §3.1), in the short and the full
 // form, in .override and in .memberref. The code of demo.Box names demo.Box<!0>, other code demo.Box<int>
 // and demo.Box<U>.
 .module demo 1.0.0

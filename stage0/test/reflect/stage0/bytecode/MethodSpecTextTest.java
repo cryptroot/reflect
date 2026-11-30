@@ -7,8 +7,8 @@ import static reflect.stage0.bytecode.TestModules.unassemblable;
 import static reflect.stage0.test.Assertions.assertEquals;
 import static reflect.stage0.test.Assertions.assertTrue;
 
-// The text of GENERIC methods (Q80, Q121): a count of type parameters names the method itself, type arguments name an
-// instantiation, and .methodspec declares an instantiation that no instruction names.
+// The text of GENERIC methods (BC-08, bytecode.md §3.1): a count of type parameters names the method itself, type
+// arguments name an instantiation, and .methodspec declares an instantiation that no instruction names.
 public final class MethodSpecTextTest {
     private static final TypeSig INT = new TypeSig.Primitive(SigCode.I32);
 
@@ -48,11 +48,11 @@ public final class MethodSpecTextTest {
 
     @Test
     public static void anOverrideWithTypeArgumentsIsRefused() {
-        // An .override names its method by the count of type parameters, as a .memberref does (Q121).
+        // An .override names its method by the count of type parameters, as a .memberref does (bytecode.md §3.1).
         unassemblable(".module m 0.0.0\n.requires other\n.class a.A {\n.method public void m() {\n"
                 + ".override other.X::speak<int>()\n}\n}\n",
                 "5:25: RFA0101: a .memberref or an .override names a method by the count of its type parameters, as in"
-                + " <1> (Q121)");
+                + " <1> (bytecode.md §8.1)");
     }
 
     @Test
@@ -62,7 +62,8 @@ public final class MethodSpecTextTest {
         unassemblable(".module m 0.0.0\n.requires reflect.core\n.class a.Util {\n"
                 + ".method public static void plain() {\n}\n}\n"
                 + ".methodspec static void a.Util::plain()\n",
-                "7:38: RFA0101: .methodspec gives the type arguments of a GENERIC method, as in <int> (Q121)");
+                "7:38: RFA0101: .methodspec gives the type arguments of a GENERIC method, as in <int>"
+                + " (bytecode.md §8.1)");
     }
 
     @Test
@@ -72,7 +73,7 @@ public final class MethodSpecTextTest {
                 + ".method public static U pick<U>(U first) {\n}\n}\n"
                 + ".methodspec static !!0 a.Util::pick<1>(!!0)\n",
                 "7:36: RFA0101: an instruction and a .methodspec give type arguments, not a count of type parameters"
-                + " (Q121)");
+                + " (bytecode.md §8.1)");
     }
 
     @Test
@@ -107,7 +108,8 @@ public final class MethodSpecTextTest {
 
     @Test
     public static void theShortFormComparesTheCountOfTypeParameters() throws Exception {
-        // pick<int>(int) names the GENERIC pick, not the plain pick(int) that has the same parameter types (Q121).
+        // pick<int>(int) names the GENERIC pick, not the plain pick(int) that has the same parameter types (bytecode.md
+        // §3.1).
         ModuleDef module = ModuleReader.read(assemble(".module m 0.0.0\n.requires reflect.core\n.class a.Util {\n"
                 + ".method public static void pick(int a) {\n}\n"
                 + ".method public static void pick<U>(int a) {\n}\n"
@@ -119,7 +121,7 @@ public final class MethodSpecTextTest {
 
     @Test
     public static void aCountOfZeroIsOutsideItsRange() {
-        // A count of type parameters is from 1 to 2^31 - 1, so that the count is an Int (Q121).
+        // A count of type parameters is from 1 to 2^31 - 1, so that the count is an Int (bytecode.md §3.1).
         unassemblable(".module m 0.0.0\n.requires reflect.core\n.memberref static void reflect.core.Lib::conv<0>()\n",
                 "3:47: RFA0103: 0 is outside the range of the count of type parameters, from 1 to 2147483647");
     }
@@ -151,7 +153,8 @@ public final class MethodSpecTextTest {
 
     @Test
     public static void aReferenceToATypeParameterNeedsACount() {
-        // !!0 names a type parameter of the method, and a .memberref without a count declares none (BC-03, Q121).
+        // !!0 names a type parameter of the method, and a .memberref without a count declares none (BC-03, bytecode.md
+        // §3.1).
         unassemblable(".module m 0.0.0\n.requires reflect.core\n.memberref static !!0 reflect.core.Lib::conv(!!0)\n",
                 "3:19: RFA0301: MVAR 0 names no type parameter of the method (BC-03)");
     }

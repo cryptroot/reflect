@@ -64,7 +64,7 @@ public final class MethodBody {
 
     /**
      * The code offset of each instruction, which the reader keeps, so that a stack trace can name the instruction
-     * where a frame stands (VM-21, Q117); none in a body that the reader did not give, since the writer lays out the
+     * where a frame stands (VM-21); none in a body that the reader did not give, since the writer lays out the
      * code itself.
      */
     public List<Integer> offsets() {

@@ -13,7 +13,7 @@
 .requires reflect.io
 
 // call.constrained calls a member of a type parameter's bound on the value that a pointer names, without
-// a box (BC-16, Q126). The pointer comes from ldarga or ldloca (Q68). The bound here is Comparable<T>.
+// a box (BC-16). The pointer comes from ldarga or ldloca (BC-04). The bound here is Comparable<T>.
 
 // VAR in an instance method: the item of the class is compared with the other, in the type argument of the class.
 .class public constrained.Holder<T> {
@@ -26,7 +26,7 @@
         stfld    !0 constrained.Holder<T>::item
         ret
     }
-    // Below zero, zero or above zero: the order of the item and the other (Q126).
+    // Below zero, zero or above zero: the order of the item and the other (BC-16).
     .method public int order(T other) {
         .locals (T held)
         ldarg    0
@@ -80,7 +80,7 @@
         call     static void reflect.io.Console::println(reflect.core.Object?)
         ret
     }
-    // The larger of a and b, by the order that Comparable<T> gives (Q126). The receiver is a pointer to a.
+    // The larger of a and b, by the order that Comparable<T> gives (BC-16). The receiver is a pointer to a.
     .method public static T max<T>(T a, T b) {
         ldarga   a
         ldarg    b
@@ -94,7 +94,7 @@
         ldarg    b
         ret
     }
-    // The pointer names b, so b is the receiver and the result is the order of b and a (Q68, Q126).
+    // The pointer names b, so b is the receiver and the result is the order of b and a (BC-04, BC-16).
     .method public static reflect.core.String second<T>(T a, T b) {
         ldarga   b
         ldarg    a
@@ -102,7 +102,7 @@
         call     static reflect.core.String reflect.core.String::valueOf(int)
         ret
     }
-    // A local is a slot too: the pointer from ldloca names it, and its value is the receiver (Q68, Q126).
+    // A local is a slot too: the pointer from ldloca names it, and its value is the receiver (BC-04, BC-16).
     .method public static reflect.core.String viaLocal<T>(T a) {
         .locals (T y, T x)
         ldarg    a
@@ -113,13 +113,13 @@
         call     static reflect.core.String reflect.core.String::valueOf(int)
         ret
     }
-    // An int is boxed for toString, as callvirt does on a box; a string is its own receiver (Q103, Q126).
+    // An int is boxed for toString, as callvirt does on a box; a string is its own receiver (MEM-07, BC-16).
     .method public static reflect.core.String text<T>(T a) {
         ldarga   a
         call.constrained T reflect.core.String reflect.core.Object::toString()
         ret
     }
-    // A null receiver throws NullPointerException, as callvirt does (BC-14, Q126).
+    // A null receiver throws NullPointerException, as callvirt does (BC-14, BC-16).
     .method public static void nulls() {
         .locals (reflect.core.String? missing)
     C0:

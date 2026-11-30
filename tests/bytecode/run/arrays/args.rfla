@@ -9,7 +9,7 @@
 .requires reflect.core
 .requires reflect.io
 
-// main receives its arguments as a reflect.core.String[] (Q111): the words of the args line, which spaces separate,
+// main receives its arguments as a reflect.core.String[] (VM-30): the words of the args line, which spaces separate,
 // so an argument is neither empty nor holds a space.
 .class public final args.App {
     .method public static void main(reflect.core.String[] args) {

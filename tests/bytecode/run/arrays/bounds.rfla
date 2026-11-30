@@ -7,9 +7,9 @@
 .requires reflect.core
 .requires reflect.io
 
-// ldelem and stelem check the index against the length of the array (BC-14, Q106): the indexes run from 0 to the
+// ldelem and stelem check the index against the length of the array (BC-14, VM-32): the indexes run from 0 to the
 // length minus 1, and the length itself throws IndexOutOfBoundsException. Until v0.0.8 the exception is a fault,
-// which ends the run with exit code 1 (Q89), so the line "after" does not print.
+// which ends the run with exit code 1 (VM-28), so the line "after" does not print.
 .class public final bounds.App {
     .method public static void main(reflect.core.String[] args) {
         .locals (int[] a)

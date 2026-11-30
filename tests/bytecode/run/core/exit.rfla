@@ -5,7 +5,7 @@
 .requires reflect.core
 .requires reflect.io
 
-// Runtime.exit ends the run at the call, with its argument as the exit code (README §6.2): no line
+// Runtime.exit ends the run at the call, with its argument as the exit code (VM-28): no line
 // after it prints, in quit or in main.
 .class public final exit.App {
     .method public static void main(reflect.core.String[] args) {

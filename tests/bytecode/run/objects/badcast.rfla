@@ -7,7 +7,7 @@
 
 // castclass of an object whose run-time type is not the type, nor a subtype of it, throws
 // ClassCastException (BC-14), its nullable form included. Until v0.0.8 the exception is a fault, which ends
-// the run with exit code 1 (Q89).
+// the run with exit code 1 (VM-28).
 .class public badcast.Animal {
     .method public void new() {
         ldarg    0
