@@ -7,17 +7,20 @@ emit and the VM (ARC-11). Conventions: [architecture.md](architecture.md) §0.
 
 ## 1. Overview
 
-- **BC-01 [Decided, Q08]** Bytecode is stack-based like CIL: compact, easy to emit and to verify.
+- **BC-01** Bytecode is stack-based like CIL: compact, easy to emit and to verify.
   The VM translates each method into a register form on first execution (vm.md §6); that form is
   also the baseline JIT's input (jit-aot.md §4).
-- **BC-10 [Proposed]** Everything is little-endian. Table columns have fixed widths (BC-11);
+- **BC-10** Everything is little-endian. Table columns have fixed widths (BC-11);
   integers in blobs and code use LEB128 (unsigned) or SLEB128 (signed); other fixed-width fields
-  are noted. Format versions change freely before v1.0; from v1.0 a minor version only adds.
-  Which versions a reader accepts: BC-20.
+  are noted. Format versions change freely before v1.0. Which versions a reader accepts: BC-20.
+  - [Proposed] From v1.0 a minor version only adds.
+
+  *Rationale:* A fixed-width row is read in place, and a later minor can append a column to it; a
+  LEB128 row would allow neither.
 
 ## 2. File layout
 
-- **BC-02 [Proposed]** A module file is a header, a section directory and the sections. This
+- **BC-02** A module file is a header, a section directory and the sections. This
   document describes format 0.1: formatMajor 0 and formatMinor 1.
 
   | Offset | Size | Header field | Content |
@@ -55,12 +58,14 @@ emit and the VM (ARC-11). Conventions: [architecture.md](architecture.md) §0.
   0, one zero byte, to its end. An entry is a ULEB128 length, then that many units: UTF-8 bytes in
   IDENTS, UTF-16LE code units of two bytes in LITERALS, bytes in BLOBS. Heaps are referenced by the byte offset of an
   entry's length from the start of the heap (BC-22); table rows by a **token**
-  `(table << 24) | row`, rows counted from 1, token 0 meaning none (CIL's scheme). The writer
-  deduplicates heap entries in the order of a canonical traversal, so equal inputs give equal
+  `(table << 24) | row`, rows counted from 1, token 0 meaning none (CIL's scheme). A token names an
+  existing row of a table that its column admits (§3.1), so its row number is at most the row
+  count of the table. The writer deduplicates heap entries in the order of a canonical traversal,
+  so equal inputs give equal
   bytes (BOOT-05). Ancillary sections sort last, so stripping them removes their directory
   entries and the end of the file.
 
-- **BC-20 [Decided, Q57]** Unknown content. An ancillary section is one a reader may skip: the
+- **BC-20** Unknown content. An ancillary section is one a reader may skip: the
   module means the same without it. Every other section is critical. A reader:
   1. rejects a format version it does not accept: before v1.0 (formatMajor 0), every formatMinor
      other than its own; from v1.0, a newer formatMinor;
@@ -77,7 +82,12 @@ emit and the VM (ARC-11). Conventions: [architecture.md](architecture.md) §0.
   files live in DEBUG, keyed by method token. Stripping DEBUG or moving a line therefore changes no
   critical byte.
 
-- **BC-22 [Decided, Q58]** Identity. contentHash is the SHA-256 of header bytes 4 to 27
+  A reader that rejects a module names the byte offset of the fault in its message, in the form
+  `offset 0x<HEX>: ` with uppercase hexadecimal digits.
+  *Rationale:* Without the two kinds of section, a minor version after v1.0 could not add a section
+  that older readers skip safely, nor a flag that they are sure to reject.
+
+- **BC-22** Identity. contentHash is the SHA-256 of header bytes 4 to 27
   (formatMajor, formatMinor, flags and reserved), followed by each critical section as its id
   (u32), its length (u32) and its bytes, in directory order. Every offset inside a section is
   relative to the start of the section it points into, so stripping an ancillary section, which
@@ -86,16 +96,19 @@ emit and the VM (ARC-11). Conventions: [architecture.md](architecture.md) §0.
   can sign it. Two builds that differ only in lines share one contentHash; the SHA-256 of each
   source file in DEBUG tells a debugger which source a DEBUG matches. A signature over contentHash
   does not cover DEBUG.
+  *Rationale:* If contentHash covered every section, stripping DEBUG or moving a line would change
+  the identity of a module, and a delta would lose its base.
 
-- **BC-24 [Proposed]** Canonical form. Each valid module has exactly one encoding, so the round
+- **BC-24** Canonical form. Each valid module has exactly one encoding, so the round
   trip of BC-08 is exact by construction. A module that breaks one of these rules is invalid, and
   a reader rejects it:
   1. LEB128 values are minimal and fit their field: no value has a redundant last byte, `<i8>` and
      the `Constant` value of a `long` or a `ulong` fit 64 bits, the `Constant` value of a smaller
-     integer or a `char` fits its type, that of an enum the backing type that it states (Q109), and
+     integer or a `char` fits its type, that of an enum the backing type that it states, and
      every other LEB128 value fits 32 bits. Since a branch offset spans other branches, a body can
      have more than one layout of minimal values; it takes the smallest, in which each branch is as
-     short as in any other.
+     short as in any other. The writer finds it by repeating the layout until no size changes;
+     sizes only grow, so the repetition ends at the smallest layout.
   2. Padding, `reserved` and every flag that the format does not define are zero.
   3. A section is present only when it has content, and the directory lists the sections by ID
      with no ID twice (BC-02). IDENTS, LITERALS, BLOBS and TABLES are always present, CODE when a
@@ -113,16 +126,22 @@ emit and the VM (ARC-11). Conventions: [architecture.md](architecture.md) §0.
      follow the orders of BC-18 and BC-19.
   8. Signatures follow BC-03: a primitive is its code, and `GENERIC` is set exactly when a method
      has type parameters, and a `MethodSpec` has one type argument per type parameter of its
-     method (Q121).
+     method.
   9. DEBUG lists methods by token, line entries by offset and locals by index, and each file that
      a line entry names once, in the order of first use.
   10. contentHash holds the value of BC-22, and no value exceeds a limit of BC-21.
 
+  The writer writes no module that breaks a constraint that §2 to §6 state on the header, the
+  tables, the signatures, the bodies and DEBUG, and the reader rejects such a module, with the
+  byte offset in its message (BC-20). Rules that describe behaviour (§5) and verification (§7)
+  are enforced when code runs and by the verifier: VM0 reports a violation that it meets while
+  linking as a `TypeLoadError`. A reader checks canonical form by writing the model it read
+  again and accepting the module only if the bytes are equal; it names the first byte that
+  differs, and leaves the kept sections out of the comparison.
+
 ## 3. Metadata tables
 
-- **BC-11 [Proposed; names, member signatures, `TypeSpec` and `Constant` rows, `MethodSpec` rows,
-  the names of type parameters, the rows of generic types and the members of instantiations Decided,
-  Q83, Q85, Q98, Q99, Q109, Q120, Q121, Q130, Q132, Q133]** Tables, their IDs and their main
+- **BC-11** Tables, their IDs and their main
   columns, sorted by the key in parentheses; a table without a key keeps its rows in runs by owner
   (§3.1):
 
@@ -134,7 +153,7 @@ emit and the VM (ARC-11). Conventions: [architecture.md](architecture.md) §0.
   | `04` | `Service` (service) | kind `provides`/`uses`, service type, provider types |
   | `05` | `TypeDef` (namespace, name, enclosing type) | name, namespace, kind (class, interface, struct, ref struct, record, record struct, enum, annotation), modifiers, base type, enum backing type, enclosing type, first field, first method, first generic parameter |
   | `06` | `TypeRef` (scope, namespace, name) | resolution scope (module reference or enclosing type reference), namespace, name |
-  | `07` | `TypeSpec` (signature) | signature blob: primitives, nullable types, arrays, instantiations, type parameters, intersections, pointers (Q99) |
+  | `07` | `TypeSpec` (signature) | signature blob: primitives, nullable types, arrays, instantiations, type parameters, intersections, pointers |
   | `08` | `Field` | flags (visibility, static, final, const, backing field), name, type signature |
   | `09` | `Method` | flags (visibility, static, virtual, abstract, final, constructor, native, extern, unsafe, mutating, const, precompile, synthesized), name, method signature, code offset, first parameter, first generic parameter |
   | `0A` | `Param` | flags (`scoped`, extension `this`), name; `ref`, `in` and `out` are in the parameter's type, and variadic in the method signature (BC-03) |
@@ -143,12 +162,12 @@ emit and the VM (ARC-11). Conventions: [architecture.md](architecture.md) §0.
   | `0D` | `InterfaceImpl` (class, interface) | class, interface type |
   | `0E` | `Override` (class, overridden method) | class, implementing method, overridden method (instance, static or constructor slot) |
   | `0F` | `MemberRef` (parent, name, signature) | parent type, name, signature |
-  | `10` | `MethodSpec` (method, instantiation) | method, instantiation blob (Q121) |
+  | `10` | `MethodSpec` (method, instantiation) | method, instantiation blob |
   | `11` | `Property` (owner, name) | owner, name, type, flags |
   | `12` | `Event` (owner, name) | owner, name, type, flags |
   | `13` | `Accessor` (owner) | property, event or indexer; kind `get`/`set`/`add`/`remove`; method |
   | `14` | `Annotation` (target) | target token, annotation type, value blob, retention |
-  | `15` | `Constant` (field) | `const` field, value blob (primitives, strings, enums, class references, read-only arrays) (Q98) |
+  | `15` | `Constant` (field) | `const` field, value blob (primitives, strings, enums, class references, read-only arrays) |
   | `16` | `Provenance` (member) | generated member, generator type (`generatedBy`, ex §6.7) |
   | `17` | `TupleNames` (owner) | signature owner, element names blob |
 
@@ -157,28 +176,43 @@ emit and the VM (ARC-11). Conventions: [architecture.md](architecture.md) §0.
   formatMinor; TABLES states it, and the reader checks it. A later minor may append columns to a
   table. A reader treats the columns appended since a module's minor as zero, and the zero value
   of an appended column means what modules meant before it existed (a variance column's 0 is
-  invariant).
+  invariant). Because TABLES states every row size, a tool skips a table that it does not know.
+  LEB128 stays in blobs and code.
+  *Rationale:* LEB128 rows would lose random access and leave no way to append a column.
+  - [Proposed] The tables `Service`, `Property`, `Event`, `Accessor`, `Annotation`, `Provenance`
+    and `TupleNames` have an ID but no layout. Each gets its layout in the version that first
+    needs it; until then a reader rejects it as unknown (BC-20).
 
-- **BC-12 [Proposed; slots Decided, Q97]** Overrides are explicit rows: the compiler records which slot
+- **BC-26 [Open]** No rule rejects a cycle of base types, such as `a.A extends a.B` and
+  `a.B extends a.A`: the writer and the reader check the kind and the flags of a base of the
+  module, but not the chain, and VM0 loads each base before its class, so it recurses until its
+  stack overflows, and reports `reflect.core.StackOverflowError`. The JVM throws
+  `ClassCircularityError`. Settle before v0.1, where `rflc0` writes modules: a rule of BC-11 for
+  bases of the module, and a `TypeLoadError` for a cycle through another module. Settling it and
+  VM-26 removes the paths that VM0 has to the fault of the JVM's own stack (BOOT-04); a test
+  reaches that fault through such a cycle.
+
+- **BC-12** Overrides are explicit rows: the compiler records which slot
   each `override` fills, so the VM builds vtables and static dispatch tables without matching names at
   link time. Each `VIRTUAL` or `ABSTRACT` instance method starts a slot, unless an `Override` row of
   its class names a method of a base class; then it fills that method's slot, and a class method
   fills at most one such slot. A class has one row per interface method that one of its methods
   implements (MEM-03), and an interface method that overrides a method of a superinterface has one
   too. A row names the method that source overrides, an override included, as BC-09 assumes, and
-  `callvirt` of a class method takes the slot from the vtable of the receiver's class (Q97). Loading
+  `callvirt` of a class method takes the slot from the vtable of the receiver's class. Loading
   checks each row: the method that it names exists in a supertype, is a `VIRTUAL` or `ABSTRACT`
   instance method that is not `FINAL`, and has the parameter types of the override (MEM-02). A
-  violation, such as a row whose overridden method no longer exists, is a link error
+  violation, such as a row whose overridden method is not in any supertype, is a link error
   (`TypeLoadError`).
   Return types are covariant (MEM-02). An override that returns a reference subtype of the base's
-  return type fills the base slot itself, so explicit rows need no bridge for it. When the return
-  type needs boxing or nullable wrapping, the row names the synthesized bridge that converts the
-  result, and that bridge fills the base slot; the override keeps a slot of its own, which a
-  subclass may override with the same type. Loading checks that an override's return type converts
-  without a bridge to the return type of the method it replaces in the slot, the nearest one in its
-  base classes, so a module compiled against an older base cannot widen it, and an implementation's
-  to that of the interface method that its row names; otherwise `TypeLoadError`.
+  return type fills the base slot itself, so explicit rows need no bridge for it. Loading checks
+  that an override's return type converts without a bridge to the return type of the method it
+  replaces in the slot, the nearest one in its base classes, so a module compiled against an older
+  base cannot widen it, and an implementation's to that of the interface method that its row
+  names; otherwise `TypeLoadError`.
+  - [Proposed] When the return type needs boxing or nullable wrapping, the row names the
+    synthesized bridge that converts the result, and that bridge fills the base slot; the override
+    keeps a slot of its own, which a subclass may override with the same type.
 - **BC-13 [Proposed]** Annotations with retention `SOURCE` are not written; `CLASS` ones are
   written but invisible to run-time reflection; `RUNTIME` ones are visible (META-01).
 
@@ -189,7 +223,7 @@ in ID order, its ID, its row count and its row size, all u32. The rows of each t
 directory order without padding. A table is present when it has at least one row, and rows are
 numbered from 1.
 
-The layouts below cover the tables that v0.0.x uses. The other tables get theirs with the stage
+The layouts below cover the tables that format 0.1 uses. The other tables get theirs in the version
 that first needs them; until then a reader rejects them as unknown (BC-20). Each column is a
 u32, in the order given:
 
@@ -200,7 +234,7 @@ u32, in the order given:
 | `Module` | `minor` | version minor |
 | `Module` | `patch` | version patch |
 | `Module` | `flags` | no flag is defined yet |
-| `Module` | `main` | `TypeDef` row of the descriptor's `main` class (VM-12), a type without type parameters (Q132), or 0 |
+| `Module` | `main` | `TypeDef` row of the descriptor's `main` class (VM-12), a type without type parameters, or 0 |
 | `ModuleRef` | `name` | IDENTS offset of a required module |
 | `ModuleRef` | `flags` | `ModuleRef` flags |
 | `Export` | `namespace` | IDENTS offset, not 0, since no module exports the global namespace (MOD-01) |
@@ -219,7 +253,7 @@ u32, in the order given:
 | `TypeRef` | `scope` | token of a `ModuleRef` row, or of the `TypeRef` row of the enclosing type |
 | `TypeRef` | `namespace` | IDENTS offset, 0 for a nested type |
 | `TypeRef` | `name` | IDENTS offset |
-| `TypeSpec` | `signature` | BLOBS offset of a bare type (BC-03) that no `TypeDef` or `TypeRef` row is (Q99) |
+| `TypeSpec` | `signature` | BLOBS offset of a bare type (BC-03) that no `TypeDef` or `TypeRef` row is |
 | `Field` | `flags` | visibility and `Field` flags |
 | `Field` | `name` | IDENTS offset |
 | `Field` | `signature` | BLOBS offset of a `FIELD` signature |
@@ -240,14 +274,14 @@ u32, in the order given:
 | `InterfaceImpl` | `class` | `TypeDef` row |
 | `InterfaceImpl` | `interface` | token of a `TypeDef` row of an interface or an annotation type, or of a `TypeRef` or `TypeSpec` row |
 | `Override` | `class` | `TypeDef` row |
-| `Override` | `implementation` | `Method` row of the method, or of its bridge, that fills the slot: a `VIRTUAL` or `ABSTRACT` instance method of the class (Q97) |
-| `Override` | `overridden` | token of the `Method` row of another type, or of the `MemberRef` row with a `METHOD` signature, whose slot it fills (Q97) |
+| `Override` | `implementation` | `Method` row of the method, or of its bridge, that fills the slot: a `VIRTUAL` or `ABSTRACT` instance method of the class |
+| `Override` | `overridden` | token of the `Method` row of another type, or of the `MemberRef` row with a `METHOD` signature, whose slot it fills |
 | `MemberRef` | `parent` | token of a `TypeRef` or `TypeSpec` row |
 | `MemberRef` | `name` | IDENTS offset |
 | `MemberRef` | `signature` | BLOBS offset of a `FIELD` or `METHOD` signature |
-| `MethodSpec` | `method` | token of a `Method` or `MemberRef` row of a `GENERIC` method (Q121) |
-| `MethodSpec` | `instantiation` | BLOBS offset of an `INSTANTIATION` signature, with one type argument per type parameter of the method (BC-03, Q121) |
-| `Constant` | `field` | `Field` row of a `const` field (Q98) |
+| `MethodSpec` | `method` | token of a `Method` or `MemberRef` row of a `GENERIC` method |
+| `MethodSpec` | `instantiation` | BLOBS offset of an `INSTANTIATION` signature, with one type argument per type parameter of the method (BC-03) |
+| `Constant` | `field` | `Field` row of a `const` field |
 | `Constant` | `value` | BLOBS offset of the value |
 
 - IDENTS offset 0 holds the empty identifier. A type in the global namespace and a nested type
@@ -255,11 +289,11 @@ u32, in the order given:
 - A class or a class record with base 0 extends `reflect.core.Object`; only `reflect.core.Object`
   of module `reflect.core`, an interface, an annotation type and a value type have no base class.
   `InterfaceImpl` rows list the interfaces that an interface extends, or that a class or a struct
-  implements (Q96). Only a class or a class record has a base type, and its base is a class that is
+  implements. Only a class or a class record has a base type, and its base is a class that is
   neither `FINAL` nor a record: a reader checks a base that the module defines, and a VM one of
   another module when it loads the type, as it checks that an `InterfaceImpl` row of another module
-  names an interface (Q96).
-- Each name has the form that `.rfla` spells (Q83): the name of a type, a field, a method, a
+  names an interface.
+- Each name has the form that `.rfla` spells: the name of a type, a field, a method, a
   parameter, a type parameter, a `MemberRef` and a local in DEBUG is an `Ident` of §8.1, and a
   module name, a namespace and the target of an `Export` row are a `QName`. Only a namespace, the
   name of a parameter and the target of an `Export` row may be empty: the global namespace, a
@@ -274,29 +308,30 @@ u32, in the order given:
 - A `GenericParam` row holds the token of the owner whose run holds it and its position in that
   run, so the rows are sorted by their key; `VAR n` and `MVAR n` name the type parameter at
   position n (BC-03). No two type parameters of one owner share a name, and one of a method may
-  share a name with one of its type, which it hides in `.rfla` (Q130). The `GenericConstraint` rows
+  share a name with one of its type, which it hides in `.rfla`. The `GenericConstraint` rows
   of a type parameter list each of its bounds once.
-- A reference names a member by its type, its name and its signature (Q69), so no two `Field` rows
-  of a type have the same name and type, and no two `Method` rows the same name and signature
-  (Q85). Overloads, and fields of one name with other types, stay valid, as in CIL.
+- A reference names a member by its type, its name and its signature, so no two `Field` rows
+  of a type have the same name and type, and no two `Method` rows the same name and signature.
+  Overloads, and fields of one name with other types, stay valid, as in CIL.
 - A `MemberRef` row whose parent is the `TypeSpec` row of an instantiation of a type of the module
   names a `Field` row of that type with its name and type, or a `Method` row with its name and
-  signature, which the reader checks (Q133). A VM finds a member of a type of another module when it
+  signature, which the reader checks. A member that the type inherits is named through the type
+  that declares it. A VM finds a member of a type of another module when it
   links the reference (VM-16).
 - A token names a type by name through its `TypeDef` or `TypeRef` row, and any other type through
   the `TypeSpec` row of that type, so each type has one token (BC-24). A `TypeSpec` row holds a
-  primitive (Q81), a nullable type, an array, an instantiation, a type parameter, an intersection or
-  a pointer, never a type by name, `VOID`, a wildcard or `BYREF` (Q99).
-- The `TypeDef` row of a type with type parameters names no instantiation (Q120), so no instruction,
+  primitive, a nullable type, an array, an instantiation, a type parameter, an intersection or
+  a pointer, never a type by name, `VOID`, a wildcard or `BYREF`.
+- The `TypeDef` row of a type with type parameters names no instantiation, so no instruction,
   region, stack map frame, base type, interface or bound names it, and no instruction or `Override`
   row names a `Field` or `Method` row of the type. Code names the type through the `TypeSpec` row of
   an instantiation, `Box<!0>` in the code of `Box` itself and `Box<int>` elsewhere, and its members
   through `MemberRef` rows whose parent is that `TypeSpec` row. The `main` class has no type
-  parameters, since VM-12 runs `main` without type arguments (Q132). A VM rejects the `TypeRef` row
+  parameters, since VM-12 runs `main` without type arguments. A VM rejects the `TypeRef` row
   of a generic type of another module where a use names it, when it loads the type (VM-13).
-- A `MethodSpec` row names a `Method` or `MemberRef` row of a `GENERIC` method (Q121). A row for a
+- A `MethodSpec` row names a `Method` or `MemberRef` row of a `GENERIC` method. A row for a
   member of a type with type parameters is valid while no use names it. An instruction that names
-  the row is refused, as if it named the member (Q120). An `Override` row never names a `MethodSpec`
+  the row is refused, as if it named the member. An `Override` row never names a `MethodSpec`
   row (BC-11).
 - Keys compare column by column: identifiers by their UTF-8 bytes, signatures by their bytes, and
   the other columns as unsigned numbers.
@@ -304,22 +339,22 @@ u32, in the order given:
   flag, and a static initializer also has `STATIC`. Both words are reserved in source, so no
   method name can clash with them.
 - A method has a body unless it is `ABSTRACT`, `NATIVE` or `EXTERN`.
-- A field has a `Constant` row exactly when it is `CONST` (Q98). The value blob holds the value in the
+- A field has a `Constant` row exactly when it is `CONST`. The value blob holds the value in the
   encoding of the field's type: `BOOLEAN` as one byte, 0 or 1; signed integers as SLEB128; unsigned
   integers and `CHAR` as ULEB128; `F32` and `F64` as their IEEE 754 bit patterns;
   `reflect.core.String` as a ULEB128 offset into LITERALS; an enum as the signature code of its
   backing type, `I8` to `U64`, in one byte, then the value in the encoding of that type, as CIL's
-  `Constant` table states the type of an enum's value (Q109). An integer or a `char` lies in the
+  `Constant` table states the type of an enum's value. An integer or a `char` lies in the
   range of its type, and the value of an enum in that of its code. A reader so decodes the value of
   an enum of another module, whose backing type it does not know: for an enum of the module the code
   is its backing type, and a VM checks that the type of another module is an enum with that backing
-  type when `ldconst` links (Q109). A `Constant` holds a primitive, a `reflect.core.String` or an
-  enum; class references and read-only arrays come with the stage that first needs them.
+  type when `ldconst` links. A `Constant` holds a primitive, a `reflect.core.String` or an
+  enum. [Proposed] Class references and read-only arrays come with the version that first needs
+  them.
 
 Flags and kinds of the columns follow. A flag that the table does not list is zero (BC-20).
 `TypeDef`, `Field` and `Method` flags hold at most one visibility flag; with none, the member is
-package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` and `UNSEALED`
-(Q95).
+package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` and `UNSEALED`.
 
 | Column | Value | Name | Meaning |
 |---|---|---|---|
@@ -340,7 +375,7 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
 | `TypeDef` flags | `40` | `UNSEALED` | `unsealed` |
 | `Field` flags | `08` | `STATIC` | `static` |
 | `Field` flags | `10` | `FINAL` | `final` (BC-23) |
-| `Field` flags | `20` | `CONST` | `const`, which is also `STATIC` and has a `Constant` row (Q98) |
+| `Field` flags | `20` | `CONST` | `const`, which is also `STATIC` and has a `Constant` row |
 | `Field` flags | `40` | `BACKING` | backing field of a property (MEM-13) |
 | `Method` flags | `0008` | `STATIC` | `static` |
 | `Method` flags | `0010` | `VIRTUAL` | `virtual` |
@@ -366,8 +401,7 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
 
 ## 4. Signatures
 
-- **BC-03 [Proposed; primitives in tokens, `BYREF` and the scope of `TypeSpec` and `MethodSpec` rows
-  Decided, Q81, Q84, Q120, Q121]** A type signature is a code byte followed by its operands. A
+- **BC-03** A type signature is a code byte followed by its operands. A
   signature in BLOBS starts with its kind, `FIELD`, `METHOD`, `LOCALS` or `INSTANTIATION`; a
   `TypeSpec` blob is a bare type. `<tok>` is a ULEB128 token of a `TypeDef` or `TypeRef` row; `<n>`
   and `<count>` are ULEB128.
@@ -401,7 +435,7 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
   | `20` | `FIELD` | field signature | type |
   | `21` | `METHOD` | method signature | METHOD flags, `<count>` type parameters if `GENERIC`, `<count>` parameters, return type, parameter types |
   | `22` | `LOCALS` | local variable signature | `<count>`, the types |
-  | `23` | `INSTANTIATION` | type arguments of a `MethodSpec`, one per type parameter of its method (Q121) | `<count>`, the types |
+  | `23` | `INSTANTIATION` | type arguments of a `MethodSpec`, one per type parameter of its method | `<count>`, the types |
 
   | BYREF kind | Name | Meaning |
   |---|---|---|
@@ -423,7 +457,7 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
 
   A kind byte and the flags byte are one byte each. In a signature a primitive is always its code,
   never `VALUETYPE` of its struct: `reflect.core.Int32` is `I32`. A token may name the struct's own
-  `TypeDef` or `TypeRef` row, which `.rfla` writes in brackets (BC-08, Q81). A nullable value type
+  `TypeDef` or `TypeRef` row, which `.rfla` writes in brackets (BC-08). A nullable value type
   is an instantiation of the nullable wrapper; a tuple is an instantiation of `TupleN` with names in
   `TupleNames`. `scoped` is a parameter flag and `ref struct` a type flag. A signature also
   follows these rules:
@@ -431,6 +465,8 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
   - `VOID` appears only as a return type, and `WILDCARD` only as a type argument.
   - `CLASS` names a reference type: a class, an interface, a record or an annotation type.
     `VALUETYPE` names a value type: a struct, a ref struct, a record struct or an enum (TYP-01).
+    The writer and the reader check the kind for a type of the module. Whether a VM checks it
+    for a type of another module is open: VM-25 (vm.md).
   - `GENERICINST` has at least one type argument, and for a type that the module defines, one per
     type parameter. A type of the module with type parameters stands only in a `GENERICINST`, so
     `CLASS` or `VALUETYPE` alone never names it. A VM checks both for a type of another module when
@@ -444,13 +480,14 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
     pointers, references, wildcards and intersections have no nullable form (TYP-01).
   - `VAR` names a type parameter of the type that declares the member, and `MVAR` one of the
     method. In a `MemberRef`, `MVAR` names one of its own `GENERIC` count, and `VAR` is not
-    checked, since the parent's type parameters are declared in another module (Q74).
+    checked, since the parent's type parameters are declared in another module.
   - A `TypeSpec` row serves every type and method that names it, and so does the `TypeSpec`
     parent of a `MemberRef` row, so each use checks their `VAR` and `MVAR` against the type
     parameters in its scope: those of the type for a base type, an interface, a bound of a type
     parameter of the type and an `Override` row, and those of the type and the method for a bound
-    of a type parameter of the method and for the instructions, regions and frames of a body. A row
-    that nothing names has no scope (Q120).
+    of a type parameter of the method and for the instructions, regions and frames of a body, and
+    so does the `MethodSpec` row of an instruction. A row
+    that nothing names has no scope.
   - The last parameter of a `VARIADIC` signature is an `ARRAY` (MEM-10).
   - The signature of a `Method` row has `STATIC` exactly when the row has it, `GENERIC` exactly
     when the method has `GenericParam` rows, with one type parameter per row (BC-24), and one
@@ -460,39 +497,41 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
     named type of a `GENERICINST` keeps the depth of the instantiation. `int[][]` has depth 3,
     and BC-21 limits the depth to 255.
   - `BYREF` has depth 1: it stands only as a type that a signature lists, that of a field, a
-    parameter, a return value or a local, never inside another type, as in CIL (Q84). An array, a
+    parameter, a return value or a local, never inside another type, as in CIL. An array, a
     pointer, a type argument, a bound and a `BYREF` hold no `BYREF`, so `.rfla` spells every type. A
-    type argument of a `MethodSpec` is never a `BYREF`, and it holds none (BC-03).
+    type argument of a `MethodSpec` is never a `BYREF`, and it holds none.
 
 ## 5. Instruction set
 
-- **BC-04 [Proposed; encoding Decided, Q67, Q68; shift counts and NaN Decided, Q91, Q92; small
-  fields Decided, Q104; `ldconst` Decided, Q98, Q109; arrays Decided, Q106; enums and boxes Decided,
-  Q107, Q108; type parameters Decided, Q124; wildcards Decided, Q125; `throw`, `rethrow`, `leave`
-  and `endfinally` Decided, Q116; `MethodSpec` operands Decided, Q121]** Opcodes are one byte;
+- **BC-04** Opcodes are one byte;
   `0xFE` prefixes a second byte. Arithmetic is typed like the JVM's, so the interpreter never
   inspects stack types;
   `boolean`, `byte`, `short` and `char` values widen to `i32` on the stack and narrow with `conv` on
   store, and unsigned values share the slots of their signed widths. A field of type `boolean`,
   `byte`, `ubyte`, `short`, `ushort` or `char` keeps the low 8 or 16 bits of the `i32` that `stfld`
   or `stsfld` stores, and `ldfld` and `ldsfld` widen them by the field's type: `byte` and `short`
-  sign-extend, the others zero-extend (Q104). An array keeps its elements in the storage kind of its
+  sign-extend, the others zero-extend. An array keeps its elements in the storage kind of its
   element type, which `ldelem.k` and `stelem.k` name: `i8` for `boolean`, `byte` and `ubyte`, `i16`
   for `short`, `ushort` and `char`, the width of the other primitives, and `ref` for references. A
   store keeps the low 8 or 16 bits of an `i32`, as a field does, and `ldelem.i8`, `ldelem.u8`,
-  `ldelem.i16` and `ldelem.u16` widen them by their suffix (Q106). An enum value is its backing
+  `ldelem.i16` and `ldelem.u16` widen them by their suffix. A `ldelem.k` or `stelem.k` of another
+  storage kind than the array's is code that the verifier rejects (BC-07), and VM0 stops at it. An
+  enum value is its backing
   integer (DAT-05), on the stack and in a field, a local or an array element, which keeps it as one
   of the backing type does: the arrays of an enum take the storage kind of its backing type, as an
-  array type of their own (Q107). `box` and `unbox` name a primitive, its struct or an enum: a box
-  keeps the value as a field of that type does, and `unbox` gives it back widened by the type
-  (Q107). A type parameter names its type argument, so `box` leaves a reference, and `unbox` casts
-  one (Q124). The nullable form (`!0?`, `!!0?`) leaves null too, and `unbox` passes it (NUL-05). An
+  array type of their own. `box` and `unbox` name a primitive, its struct, an enum or a type
+  parameter. For a primitive, its struct or an enum, a box
+  keeps the value as a field of that type does, and `unbox` gives it back widened by the type;
+  any other type that is not a value type is a `TypeLoadError` when the instruction links, and a
+  struct that is not a primitive waits for v0.4. A type parameter names its type argument, so
+  `box` leaves a reference, and `unbox` casts one: the cast `(T) o` of source is `unbox !!0` (CIL's
+  `unbox.any`). The nullable form (`!0?`, `!!0?`) leaves null too, and `unbox` passes it (NUL-05). An
   instruction exists only where it changes the result: equality and stores ignore signedness
   (`ceq.i32` serves `u32`, `stelem.i8` serves `u8`), and conversions exist only where bits change.
   Other pairs compose: a `double` narrows to `byte` through `conv.f64.i32` then
   `conv.i32.i8`, which gives Java's result, 44 for `(byte) 300.0` (NUM-03). Float arithmetic and the
   conversions between `f32` and `f64` give the canonical NaN of NUM-04 for every NaN result, and
-  `neg` changes only the sign bit (MA-01, Q92). Operands: `<tok>` is a ULEB128 token, `<n>` a
+  `neg` changes only the sign bit (MA-01). Operands: `<tok>` is a ULEB128 token, `<n>` a
   ULEB128 index, `<str>` a ULEB128 offset into LITERALS, `<i4>` and `<i8>` SLEB128 constants,
   `<r4>` and `<r8>` IEEE 754 bit patterns of 4 and 8 bytes, `<off>` an SLEB128 branch offset from
   the next instruction; `switch` takes a ULEB128 count, then that many `<off>`, each from the
@@ -500,60 +539,75 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
   first unless it is static; `ldloc`, `stloc` and `ldloca` name a local of its `LOCALS` signature. A
   `<tok>` names a field, a method or a type, as §8.1 gives for each instruction: a field is a
   `Field` row or a `MemberRef` with a `FIELD` signature, a method a `Method` row that is not
-  `GENERIC`, a `MemberRef` with a `METHOD` signature that is not `GENERIC`, or a `MethodSpec` row
-  (Q121), and a type a `TypeDef`, `TypeRef` or `TypeSpec` row. Suffix sets: `t` is one of `i32 i64
+  `GENERIC`, a `MemberRef` with a `METHOD` signature that is not `GENERIC`, or a `MethodSpec` row,
+  and a type a `TypeDef`, `TypeRef` or `TypeSpec` row. Suffix sets: `t` is one of `i32 i64
   f32 f64`, `u` adds `u32 u64`, `k` is a storage kind, `i8 u8 i16 u16 i32 i64 f32 f64 ref` for loads
   and `i8 i16 i32 i64 f32 f64 ref` for stores.
   The opcode table (§5.1) lists every instruction; an opcode it does not list is invalid, and the
   free places in each range let the family grow. Debuggers write `breakpoint` into loaded code; a
   module never contains it.
+  *Rationale:* `unbox` accepts a box of exactly its type, unlike CIL's `unbox` of an enum, which
+  accepts a box of the backing type, so a box keeps its own type. A `static final` field stays a
+  run-time constant (META-07), which is why only a `const` field has a `Constant` row and `ldconst`.
 
   | Family | Opcodes | Instructions and stack effect |
   |---|---|---|
-  | constants, stack | `00`-`0F` | `nop`; `ldnull` → null; `ldc.i4 <i4>`, `ldc.i8 <i8>`, `ldc.r4 <r4>`, `ldc.r8 <r8>` → value; `ldstr <str>` → `String`; `ldtype <tok>` → `Class<T>`; `ldconst <tok>` → constant of a `const` field, an enum's as its backing integer (Q109), no active use of its class (Q98); `dup`; `pop` |
+  | constants, stack | `00`-`0F` | `nop`; `ldnull` → null; `ldc.i4 <i4>`, `ldc.i8 <i8>`, `ldc.r4 <r4>`, `ldc.r8 <r8>` → value; `ldstr <str>` → `String`; `ldtype <tok>` → `Class<T>`; `ldconst <tok>` → constant of a `const` field, an enum's as its backing integer, no active use of its class; a field that is not `const` is a `TypeLoadError` when the instruction links; `dup`; `pop` |
   | locals | `10`-`17` | `ldarg <n>`, `starg <n>`, `ldarga <n>`, `ldloc <n>`, `stloc <n>`, `ldloca <n>` |
-  | arithmetic | `18`-`47` | `add.t sub.t mul.t` (integers wrap); `div` and `rem` over `t` and `u` (integer division by zero throws); `neg.t`; `and or xor not` over `i32 i64`; `shl`, `shr` (arithmetic), `shr.un` (logical) over `i32 i64`, with an `i32` count masked to 5 or 6 bits, the width of the value (Q91) |
+  | arithmetic | `18`-`47` | `add.t sub.t mul.t` (integers wrap); `div` and `rem` over `t` and `u` (integer division by zero throws); `neg.t`; `and or xor not` over `i32 i64`; `shl`, `shr` (arithmetic), `shr.un` (logical) over `i32 i64`, with an `i32` count masked to 5 or 6 bits, the width of the value |
   | comparison | `48`-`67` | `ceq.t`; `clt cle cgt cge` over `t` and `u` → `i32` 0 or 1 (floats per IEEE); `ceq.ref` identity, or class and contents for two boxes without identity (DAT-09) |
   | conversion | `68`-`87` | `conv.<from>.<to>` from `i32 u32 i64 u64 f32 f64` where bits change (wrapping, float to integer saturating) |
-  | control | `88`-`B7` | `br <off>`; `brtrue`, `brfalse`, `brnull`, `brnonnull` `<off>`; fused `beq.t bne.t`, and `blt ble bgt bge` over `t` and `u`, `<off>`; `switch <count> <off>...`; `leave <off>` (empties the stack, ends each `catch` handler that holds it but not its target, runs innermost first the `finally` handler of each region whose `try` holds it but not its target, and goes to the target, Q116); `endfinally` (empties the stack, and resumes the `leave` or the exception that started its `finally` handler, Q116); `ret` |
-  | objects | `B8`-`C7` | `newobj <tok>` (args → object); `newobj.svirt <tok>` (class, args → object, virtual constructor of the class); `ldfld <tok>`; `stfld <tok>`; `ldflda <tok>`; `ldsfld`, `stsfld`, `ldsflda <tok>` (a static field that is not `const`, Q98); `getclass` (object → `Class<?>`); `instanceof <tok>` (false for null; a box is an instance of its value type, of the interfaces of that type and of `Object`, Q108; a type parameter tests its type argument, Q124; a type with wildcards admits an instance whose type arguments fit each wildcard, TYP-02, Q125); `castclass <tok>` (of a reference type, or a type parameter that names one, Q124; of a type with wildcards, which checks each argument as `instanceof` does, Q125; a value type is a link error, Q108); `checkalive` (object → object, DAT-08) |
-  | value types | `C8`-`CF` | `box <tok>` (value → box, whose run-time type is the enum or the struct of the primitive that `<tok>` names, TYP-03, Q107; a type parameter boxes its type argument, and leaves a reference or null, Q124); `unbox <tok>` (box of exactly that type → a copy of its value, never a reference into the box, DAT-09, Q107; a type parameter casts a reference, and its nullable form passes null, Q124); `ldobj`, `stobj`, `cpobj`, `initobj <tok>`; `sizeof <tok>` → `i32` |
-  | arrays | `D0`-`E7` | `newarr <tok>` (length → array of the element type that `<tok>` names, each element at its zero value, of an array type that extends `reflect.core.Array`, NUL-07, Q106); `ldlen` → `i32`; `ldelem.k`, or `ldelem <tok>` for structs and type parameters; `stelem.k`, `stelem <tok>` for structs and type parameters; `ldelema <tok>` |
+  | control | `88`-`B7` | `br <off>`; `brtrue`, `brfalse`, `brnull`, `brnonnull` `<off>`; fused `beq.t bne.t`, and `blt ble bgt bge` over `t` and `u`, `<off>`; `switch <count> <off>...`; `leave <off>` (empties the stack, ends each `catch` handler that holds it but not its target, runs innermost first the `finally` handler of each region whose `try` holds it but not its target, and goes to the target); `endfinally` (empties the stack, and resumes the `leave` or the exception that started its `finally` handler); `ret` |
+  | objects | `B8`-`C7` | `newobj <tok>` (args → object); `newobj.svirt <tok>` (class, args → object, virtual constructor of the class); `ldfld <tok>`; `stfld <tok>`; `ldflda <tok>`; `ldsfld`, `stsfld`, `ldsflda <tok>` (a static field that is not `const`; a `const` field is a `TypeLoadError` when the instruction links); `getclass` (object → `Class<?>`); `instanceof <tok>` (false for null; a box is an instance of its value type, of the interfaces of that type and of `Object`; a type parameter tests its type argument; a type with wildcards admits an instance whose type arguments fit each wildcard, TYP-02, and a value type is a subtype only of itself, so `List<int>` is a `List<?>` but not a `List<? extends Object?>`); `castclass <tok>` (of a reference type, or a type parameter that names one; of a type with wildcards, which checks each argument as `instanceof` does; a value type is a link error); `checkalive` (object → object, DAT-08) |
+  | value types | `C8`-`CF` | `box <tok>` (value → box, whose run-time type is the enum or the struct of the primitive that `<tok>` names, TYP-03; a type parameter boxes its type argument, and leaves a reference or null); `unbox <tok>` (box of exactly that type → a copy of its value, never a reference into the box, DAT-09; a type parameter casts a reference, and its nullable form passes null); `ldobj`, `stobj`, `cpobj`, `initobj <tok>`; `sizeof <tok>` → `i32` |
+  | arrays | `D0`-`E7` | `newarr <tok>` (length → array of the element type that `<tok>` names, each element at its zero value, of an array type that extends `reflect.core.Array`, NUL-07); `ldlen` → `i32`; `ldelem.k`, or `ldelem <tok>` for structs and type parameters; `stelem.k`, `stelem <tok>` for structs and type parameters; `ldelema <tok>` |
   | calls | `E8`-`EF` | `call <tok>`; `call.recv <tok>`; `callvirt <tok>`; `call.svirt <tok>`; `call.constrained <tok> <tok>`; `ldrecv` → `Class<?>` |
-  | exceptions | `F0`-`F3` | `throw` (`Throwable` →; throws it, or `NullPointerException` for null, Q116); `rethrow` (throws again the exception of the innermost `catch` handler that holds it, Q116) |
+  | exceptions | `F0`-`F3` | `throw` (`Throwable` →; throws it, or `NullPointerException` for null); `rethrow` (throws again the exception of the innermost `catch` handler that holds it) |
   | checked arithmetic | `FE 00`-`FE 1F` | `add.ovf sub.ovf mul.ovf` over `i32 i64 u32 u64`; `div.ovf` and `neg.ovf` over `i32 i64`; overflow throws `ArithmeticException` (NUM-03) |
   | checked conversion | `FE 20`-`FE 3F` | `conv.ovf.<from>.<to>` where a value can fail to fit; throws `ArithmeticException` instead of wrapping or saturating |
   | references | `FE 40`-`FE 5F` | `ldind.k`, `stind.k`, `ldind <tok>`, `stind <tok>` through `ref` values and pointers |
   | unsafe only | `FE 60`-`FE 6F` | `localloc` (size → pointer); `ptradd <tok>`, `ptrdiff <tok>` (scaled by the element size); `conv.ptr.i64`, `conv.i64.ptr`; `syscall <n> <n>`, the call number and the argument count (UNS-04) |
   | reserved | `FF` | `breakpoint` for debuggers |
 
-- **BC-14 [Proposed; `call` Decided, Q100; array checks Decided, Q106; `unbox` Decided, Q107;
-  `throw` Decided, Q116; wildcards Decided, Q125]**
-  Checks performed by instructions: every dereference checks null (`NullPointerException`), and so
+  - [Proposed] Checked arithmetic and conversion, `ldind`, `stind` and the unsafe family, `call.recv`,
+    `call.svirt`, `ldrecv`, `newobj.svirt`, `ldflda`, `ldsflda`, `ldelema`, `checkalive`, and the
+    value-type instructions other than `box` and `unbox` have the effects that the table gives, but
+    no implementation runs them: VM0 stops at an instruction that the R0 column of §5.1 does not
+    mark (VM-29).
+
+- **BC-14** Checks performed by instructions: every dereference checks null
+  (`NullPointerException`), and so
   does `call` of an instance method with its receiver, before the method runs, as the JVM's
-  `invokespecial` does (Q100), and `throw` with its exception, as the JVM's `athrow` does (Q116);
+  `invokespecial` does, and `throw` with its exception, as the JVM's `athrow` does;
   `ldelem`, `stelem` and `ldelema` then check the index against the
   length of the array (`IndexOutOfBoundsException`), and `newarr` throws
-  `NegativeArraySizeException` for a negative length, as the JVM does (Q106); `unbox` throws
-  `ClassCastException` for a reference that is not a box of exactly its type (Q107), and a type
-  parameter that names a reference casts it as `castclass` does (Q124); `stfld`,
-  `stsfld`, `stelem`, `stobj` and `stind` of references run the write barrier (memory.md §5); a
+  `NegativeArraySizeException` for a negative length, as the JVM does; `unbox` throws
+  `ClassCastException` for a reference that is not a box of exactly its type, and a type
+  parameter that names a reference casts it as `castclass` does; a
   reference `stelem` checks no element type, since arrays are invariant (NUL-07); `castclass` throws
   `ClassCastException`, or `NullPointerException` for null to a non-null type (NUL-05), and a type
-  with wildcards checks each argument as `instanceof` does (Q125); `checkalive` throws
-  `ObjectDestroyedException`.
-- **BC-15 [Proposed; class objects Decided, Q123]** A class handle on the stack is a `Class<T>`
+  with wildcards checks each argument as `instanceof` does; `checkalive` throws
+  `ObjectDestroyedException`. VM0 stops (exit code 2) at a closed type with a wildcard outside a
+  type test; member access through a wildcard type waits for v0.1.
+  - [Proposed] `stfld`, `stsfld`, `stelem`, `stobj` and `stind` of references run the write
+    barrier (memory.md §5).
+- **BC-15** A class handle on the stack is a `Class<T>`
   reference, whose `T` is its type. Every run-time type owns its `Class<T>` object from creation, so
   `ldtype`, `getclass` and `ldrecv` never allocate, and two loads give one object; VM0 makes it at
   the first `ldtype` or `getclass` of the type. `T?` has a class object of its own, whose run-time
   type is `Class<T?>`, a primitive shares the one of its struct (NUM-01), and `getclass` of a box
-  gives the one of its value type (Q123).
-- **BC-05 [Proposed; `R` in the frames of VM0 Decided, Q105]** Receivers (SVD-09): `call C::m` on
-  a static passes `C` as `R`; `call.recv C::m` pops a class handle (a subtype of `C`) and passes it;
-  `call.svirt C::m` pops one and dispatches through it; `ldrecv` pushes the current frame's `R`. VM0
-  records `R` in each frame of a static method and reads VAR there through it. Calls to
-  `reflect.vm.Magic` methods are intrinsics of the AOT compiler (BOOT-08), not instructions. ex
-  §11.1, revised:
+  gives the one of its value type. VM0 requires the class `reflect.core.Class<T>`, as it requires
+  `reflect.core.Object`. `ldtype` of a generic definition waits for reflection (v0.5).
+- **BC-05** Receivers (SVD-09): `call C::m` on
+  a static passes `C` as `R`. Every frame of VM0 holds the type of its method as `R`, and VM0 reads
+  VAR there through it, so the caches of a method hold for each of its frames. Calls to
+  `reflect.vm.Magic` methods are intrinsics of the AOT compiler (BOOT-08), not instructions.
+  - [Proposed] `call.recv C::m` pops a class handle (a subtype of `C`) and passes it as `R`;
+    `call.svirt C::m` pops one and dispatches through it; `ldrecv` pushes the current frame's `R`.
+    These instructions are outside R0, and a frame that they give another `R` needs caches of its
+    own.
+
+  ex §11.1:
 
   ```text
   .method public static reflect.core.String describe()
@@ -571,31 +625,35 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
       call.recv   demo.kinds.Kind::describe()  // k.describe(): R = run-time class of k
   ```
 
-- **BC-16 [Proposed; `call.constrained` Decided, Q126]** `call.constrained T m` calls the member
+- **BC-16** `call.constrained T m` calls the member
   `m` of a type parameter's bound without a box. The receiver is a pointer that `ldarga` or
-  `ldloca` makes (Q68). Only `call.constrained` takes such a pointer. Any other instruction that
+  `ldloca` makes. Only `call.constrained` takes such a pointer in R0. Any other instruction that
   takes it stops VM0. The call runs the first rule that applies to the value of `T`:
   1. Reference type: `m` runs as `callvirt` runs it. A null receiver throws
-     `NullPointerException` (BC-14, Q126).
+     `NullPointerException` (BC-14).
   2. Value type with an own method `m`: the own method runs, with the value as its receiver. An
-     own method is one that an override row names `m` (BC-11, Q126).
-  3. Any other value type: the value is boxed, and `m` runs on the box as `callvirt` runs it (Q108).
+     own method is one that an override row names `m` (BC-11).
+  3. Any other value type: the value is boxed, and `m` runs on the box as `callvirt` runs it. Until
+     v0.4, `callvirt` on a box runs the method of `reflect.core.Object`, and an interface call on
+     a box stops VM0 (VM-33).
 
   Example: in `max<T>(T a, T b)`, the instructions `ldarga a`, `ldarg b` and
   `call.constrained T int reflect.core.Comparable<T>::compareTo(!0)` call `Int32.compareTo` for `int`
   (rule 2), and `String.compareTo` for `reflect.core.String` (rule 1). A struct that is not a
   primitive stops VM0 before v0.4. The signature spells `!0`, the parameter of `Comparable`, because
-  the signature is the one that the member declares (Q131).
+  the signature is the one that the member declares.
 
 ### 5.1 Opcode table
 
 Every instruction of BC-04 with its opcode and operands. A two-byte opcode shows both bytes. `R0`
 marks the instructions that R0 code needs (BOOT-02), which VM0 implements. Stack gives the values
-that the instruction pops, then the values that it pushes (Q77). A number counts values; `args`
+that the instruction pops, then the values that it pushes. A number counts values; `args`
 are the arguments of the method that the operand names, its parameters after `this` unless its
 signature is `STATIC`; `params` are its parameters; `result` is 1 when it returns a value and 0
 for `void`; `class` is a class handle; `return` is 1 when the method that holds the instruction
-returns a value; `all` is every value on the stack; `n` is the second operand.
+returns a value; `all` is every value on the stack; `n` is the second operand. The document test
+compares this table, the tables of §2 to §6 and the limits of §10 with the constants of stage0, in
+both directions.
 
 | Opcode | Instruction | Operands | Stack | R0 |
 |---|---|---|---|---|
@@ -865,7 +923,7 @@ returns a value; `all` is every value on the stack; `n` is the second operand.
 
 ## 6. Method bodies
 
-- **BC-17 [Proposed; locals Decided, Q91]** A body in the CODE section holds: maximum stack depth, the local variable
+- **BC-17** A body in the CODE section holds: maximum stack depth, the local variable
   signature (a blob), the instruction bytes, exception regions and stack maps. Its line table and
   local names are in DEBUG, keyed by the method's token, so a body never refers to DEBUG (BC-20).
   The bodies follow one another in the order of their `Method` rows from CODE offset 0, without
@@ -885,9 +943,9 @@ returns a value; `all` is every value on the stack; `n` is the second operand.
 
   A local holds the zero value of its type, 0, 0.0 or null, until the first store to it, as CIL's
   `localsinit` gives: a frame of BC-19 gives each local a verification type, and has none for an
-  unset local (Q91).
+  unset local.
 
-- **BC-18 [Proposed; the search Decided, Q115; control Decided, Q116]** An exception region is
+- **BC-18** An exception region is
   `(kind, tryStart, tryEnd, handlerStart, handlerEnd, type)` with kind `catch` or `finally`;
   multi-catch writes one region per type; the type token may name a `TypeSpec` of `VAR` or `MVAR`,
   resolved through the frame's type context (ex §11.2).
@@ -895,10 +953,12 @@ returns a value; `all` is every value on the stack; `n` is the second operand.
   not overlap its own `try`, and any two tries and handlers of a body are disjoint or one holds the
   other. Regions are ordered innermost first: by `tryEnd` ascending, then `tryStart` descending,
   then `handlerStart`, `handlerEnd` and `type` ascending, so the regions of a multi-catch, which
-  share their `try` and handler, have one order. The search takes one pass, as on the JVM (Q115):
+  share their `try` and handler, have one order. The search takes one pass, as on the JVM:
   an exception goes to the first region, in this order, whose `try` holds the instruction where the
   exception occurs and that is a `finally`, or a `catch` of a supertype of the exception's run-time
-  type, whose type links when an exception first reaches the region (VM-16). A `catch` handler
+  type, whose type links when an exception first reaches the region (VM-16). A catch type that
+  fails to link gives a `TypeLoadError`, which replaces the exception, and the search goes on at
+  the next region. A `catch` handler
   starts with the exception alone on the stack. A `finally` handler starts with an empty stack, and
   its `endfinally` resumes the search at the next region, so a `finally` runs even when nothing
   catches the exception (EXC-07). Without such a region, the exception leaves the
@@ -906,7 +966,12 @@ returns a value; `all` is every value on the stack; `n` is the second operand.
   the `leave` that the handler runs for. Control leaves a `try` or a `catch` handler only by
   `leave`, `throw`, `rethrow` or an exception, and a `finally` handler only by `endfinally`, `throw`
   or an exception; a handler starts only through its region, and `ret` stands outside every `try`
-  and handler (Q116).
+  and handler. The verifier checks the places of `ret` and `rethrow` and the entry of handlers
+  (BC-07). VM0 stops (exit code 2) at an `endfinally` outside a running `finally` handler, a
+  `rethrow` outside a `catch` handler that caught, a `leave` out of a running `finally` handler, a
+  `ret` inside a `try` or a handler, and a `throw` of a value that is not a `Throwable`. Source
+  `return`, `break` and `continue` cannot leave a `finally` block (EXC-07), which binds `rflc0`
+  from v0.1.
 
   | Region field | Encoding | Content |
   |---|---|---|
@@ -922,12 +987,14 @@ returns a value; `all` is every value on the stack; `n` is the second operand.
   | `00` | `CATCH` | `catch` of `type` and its subtypes |
   | `01` | `FINALLY` | `finally`, which runs on every exit (EXC-07) |
 
-- **BC-19 [Proposed]** Stack maps record the verification type of every argument, local and
+- **BC-19** Stack maps record the verification type of every argument, local and
   stack slot at each branch target and handler start (the JVM's `StackMapTable`). Verification
   types: `i32`, `i64`, `f32`, `f64`, `null`, reference to `T`, uninitialized object of class `C`
   (before its constructor runs), `ref T` and `ref readonly T` (DAT-02), pointer, struct `S`,
   `Class<T>`. A body has at most one frame per offset, in offset order. A frame lists one
-  verification type per argument and local, and at most `maxStack` on the stack:
+  verification type per argument and local, and at most `maxStack` on the stack. `rfla` stores the
+  frames of `.stackmap` as written and computes none; VM0 does not read them.
+  *Rationale:* Only the register form (VM-05) and the verifier (BC-07) read stack maps.
 
   | Frame field | Encoding | Content |
   |---|---|---|
@@ -955,6 +1022,9 @@ returns a value; `all` is every value on the stack; `n` is the second operand.
   | `0B` | `STRUCT` | `<tok>`, the struct |
   | `0C` | `CLASS` | `<tok>`, `T` of `Class<T>` |
 
+  - [Proposed] `rflc0` writes stack maps from v0.1, and `rfla` computes them before `rfl` runs
+    hand-written tests (v0.6).
+
 ### 6.1 DEBUG layout
 
 DEBUG (BC-02) holds no offset into another section, so a tool can strip it or keep it apart
@@ -975,9 +1045,8 @@ DEBUG (BC-02) holds no offset into another section, so a tool can strip it or ke
   length and UTF-8 bytes, by increasing index. A name is not empty, and BC-21 limits its length as
   that of an identifier.
 
-The [debugging and profiling proposal](proposals/debugging-and-profiling.md) builds on this
-layout with separately versioned ancillary metadata and native PC maps. It does not change
-format 0.1 DEBUG or permit `breakpoint` in a serialized module.
+See also: [Debugging and Performance Profiling](proposals/debugging-and-profiling.md), an
+unscheduled proposal that is not part of the language.
 
 ## 7. Verification
 
@@ -1000,17 +1069,18 @@ format 0.1 DEBUG or permit `breakpoint` in a serialized module.
   rule as on the JVM. Code that `rflc` writes always verifies; the VM verifies every module that is
   not part of a trusted release (the stdlib and the toolchain).
 
-- **BC-23 [Decided, Q60]** Final fields stay final:
+- **BC-23** Final fields stay final:
   - `stfld` of a final instance field occurs only in a constructor of the field's declaring type,
     and its target is that constructor's `this`; `stsfld` of a static final occurs only in the
     static initializer of its declaring type; no instruction stores a `const` field;
   - a class constructor runs only on a new object: through `newobj`, `newobj.svirt`, or a call
-    from a constructor of the class or of a subclass on its own `this`;
+    from a constructor of the class or of a subclass on its own `this`; no bytecode runs a class
+    constructor again on a finished object;
   - outside those initializers, `ldflda` and `ldsflda` of a final field give a `ref readonly`, so
     no store and no `mutating` call changes a final struct in place (DAT-02);
   - a violation is a link error, `TypeLoadError` at the use (VM-13): VM0 checks the method when
-    the instruction links and the target when it runs; the verifier checks both before the method
-    runs.
+    the instruction links and the target when it runs.
+  - [Proposed] The verifier checks both before the method runs (BC-07).
 
   Once set, a final never changes: the JIT and AOT may fold a static final after its class is
   initialized, and an instance final after its object's constructor returns (JIT-08). Reflection
@@ -1018,27 +1088,30 @@ format 0.1 DEBUG or permit `breakpoint` in a serialized module.
 
 ## 8. Assembly syntax
 
-- **BC-08 [Proposed; references, regions, module scopes, `@` and declared rows Decided, Q69, Q71,
-  Q76, Q78, Q80, Q81, Q82, Q99, Q131; generic methods Decided, Q121]** `.rfla` maps one-to-one to
+- **BC-08** `.rfla` maps one-to-one to
   the binary, so `rfld` then `rfla` reproduces a module byte for byte (ex §12.2). Directives:
   `.module name version`, `.main`, `.requires`, `.exports`, `.opens`, `.unsafe`, `.source`,
   `.class`, `.field`, `.method`, `.property`, `.event`, `.override`, `.annotation`, `.locals`,
   `.maxstack`, `.try`, `.catch`, `.finally`, `.line`, `.stackmap`, `.typeref`, `.typespec`,
   `.memberref`, `.methodspec`, `.section`; labels end in `:`; type names use the canonical
   spelling (GEN-12), with `!0` and `!!0` for type parameters, and `@` before a name makes it a
-  name, never a word of the grammar (Q82).
+  name, never a word of the grammar.
   `.main` names the descriptor's `main` class (VM-12), and `.unsafe` sets the header flag `UNSAFE`.
-  A reference to another module states the signature that its row holds (Q69), so `rfla` reads no
+  A reference to another module states the signature that its row holds, so `rfla` reads no
   other module. A type of another module belongs to the required module whose name is its
   namespace or the longest prefix of it at a dot; otherwise the text names the module in brackets,
-  `[reflect.core]reflect.meta.Type` (Q76). Brackets also name the struct of a primitive, whose name
-  alone is the primitive, and brackets that hold the module's own name name a type of the module
-  (Q81). A token names any type that no `TypeDef` or `TypeRef` row is, such as `int` or
-  `reflect.core.Object?`, through the `TypeSpec` row of that type (Q99). `rfld` prints a `TypeRef`,
-  `TypeSpec` or `MemberRef` row that nothing else names as `.typeref`, `.typespec` or `.memberref`
-  (Q80, Q99), and a section it cannot print as directives, such as an unknown ancillary section
+  `[reflect.core]reflect.meta.Type`. Brackets also name the struct of a primitive, whose name
+  alone is the primitive, and brackets that hold the module's own name name a type of the module.
+  A token names any type that no `TypeDef` or `TypeRef` row is, such as `int` or
+  `reflect.core.Object?`, through the `TypeSpec` row of that type. `rfld` prints a `TypeRef`,
+  `TypeSpec` or `MemberRef` row that nothing else names as `.typeref`, `.typespec` or `.memberref`,
+  and a section it cannot print as directives, such as an unknown ancillary section
   (BC-20), as `.section <id> hex "..."`, so the round trip covers them too. §8.1 gives the grammar;
-  `.property`, `.event` and `.annotation` join it with their tables.
+  `.property`, `.event` and `.annotation` join it with their tables. A value type of the module
+  may be written without `valuetype`, since `rfla` takes the kind from its `TypeDef` row; a type
+  of another module is a value type only with `valuetype`.
+  *Rationale:* Without the full form, `rfla` cannot tell an enum of another module from a class,
+  because it reads no other module.
 
   ```text
   .module demo 0.1.0
@@ -1153,64 +1226,72 @@ HexDigits    = HexDigit+ ;
 
 - An `@` before an `Ident` or a `QName` makes it a name, never a quoted word of the grammar, as in
   C#: `.class @record {` declares a type named `record`, `.requires @static` requires a module
-  named `static`, and `@nop` is no instruction (Q82).
+  named `static`, and `@nop` is no instruction.
 - A `Class` inside another declares a nested type and names only itself. Elsewhere a nested type
   follows its enclosing type after `/` (GEN-12).
 - A name alone, without `valuetype`, brackets, a namespace or type arguments, resolves to a type
   parameter in scope before a type: one of the method whose text it stands in, then one of its type.
-  A nested type has type parameters of its own only. A primitive keyword means its struct (Q52). The
+  A nested type has type parameters of its own only. A primitive keyword means its struct. The
   signature of a `FieldRef` or a `MethodRef`, its field type, return type and parameter types, is the
   one that the member declares, whose `!n` and `!!n` name the type parameters of the member's own
   type and method, so the name of a type parameter in scope is an error there; the type that holds
-  the member keeps the names (Q131).
-  `valuetype` marks a value type (Q69).
+  the member keeps the names. A `TypeVar` is `!` or `!!` and digits only, so `!!K` is invalid.
+  `valuetype` marks a value type.
 - `TypeParams` declare the type parameters of a `.class` or a `.method` in order, so `!n` and
   `!!n` name them by position. After `extends`, `class` or `struct` gives the kind and comes
   first; each type after it is a bound, one `GenericConstraint` row each (GEN-01). No two type
-  parameters of one owner share a name (Q130). The return type of a method may name the type
+  parameters of one owner share a name. The return type of a method may name the type
   parameters that follow its name.
 - A type that the module does not define belongs to the required module whose name equals its
   namespace or is the longest prefix of it at a dot. `ModuleScope` names a required module
-  instead, and `rfld` prints it only where that rule gives another module (Q76). With the module's
+  instead, and `rfld` prints it only where that rule gives another module. With the module's
   own name, `ModuleScope` names a type of the module, since a module does not require itself
   (MOD-03).
 - Without brackets the struct of a primitive is the primitive, which a token names through a
-  `TypeSpec` row (Q99); in brackets it is the struct's own row: `[reflect.core]reflect.core.Int32`
-  is the `TypeRef` row, and in module `reflect.core` the `TypeDef` row (Q81). A signature names the
+  `TypeSpec` row; in brackets it is the struct's own row: `[reflect.core]reflect.core.Int32`
+  is the `TypeRef` row, and in module `reflect.core` the `TypeDef` row. A signature names the
   primitive by its code (BC-03).
 - The short form of `FieldRef` and `MethodRef`, without the leading field type, `static` or
   return type, refers only to a member of a type of the module being assembled, or of an
-  instantiation of one, and `rfld` always prints the full form (Q69). A reference to a member of an
-  instantiation, in either form, is a `MemberRef` row with the signature that the member declares
-  (Q120, Q133). `TypeArgs` after a method name instantiate it (a `MethodSpec`), and `...` after its
-  types marks a variadic method (MEM-10, Q78). `Count` after a method name in a `.memberref` or an
-  `.override` gives the count of type parameters of the `GENERIC` method itself, as in `<1>` (Q121).
+  instantiation of one, and `rfld` always prints the full form. A reference to a member of an
+  instantiation, in either form, is a `MemberRef` row with the signature that the member declares.
+  `TypeArgs` after a method name instantiate it (a `MethodSpec`), and `...` after its
+  types marks a variadic method (MEM-10). `Count` after a method name in a `.memberref` or an
+  `.override` gives the count of type parameters of the `GENERIC` method itself, as in `<1>`.
 - `.override` in a method makes the method fill the slot of the method it names (BC-12).
 - `.typeref` declares the `TypeRef` row of a type of another module, `.typespec` the `TypeSpec` row
-  of a type that no `TypeDef` or `TypeRef` row is (Q99), and `.memberref` the `MemberRef` row of a
+  of a type that no `TypeDef` or `TypeRef` row is, and `.memberref` the `MemberRef` row of a
   member of another module or of an instantiation, in the full form; a `MethodRef` has `static` or
   parentheses after its name. `.methodspec` gives the `MethodSpec` row of an instantiation of a
-  `GENERIC` method, whose `MethodRef` has `TypeArgs`, one per type parameter (Q121). Rows that a
+  `GENERIC` method, whose `MethodRef` has `TypeArgs`, one per type parameter. Rows that a
   column, a signature, an instruction or a `MethodSpec` row names need no directive, and gain
-  nothing by one; `rfld` writes the directives only for the other rows (Q80).
+  nothing by one; `rfld` writes the directives only for the other rows.
 - A `Method` named `new` is a constructor and one named `static` a static initializer, so both
   get the `CONSTRUCTOR` flag (§3.1). Only the last `Param` takes `...`, which makes the method
   variadic (MEM-10). A method without a body holds no `BodyItem` but `.override`.
 - A `Label` names the offset of the instruction that follows it. `Region` lines may appear
-  anywhere in a body (Q71).
+  anywhere in a body, and `.rfla` writes regions in this label form, with no block form.
+  *Rationale:* A block form would force a handler to follow its `try`, so a module with handlers
+  elsewhere could not round-trip.
 - `.locals` gives the types of the locals and, in DEBUG, their names; an `Index` names an
   argument or a local by number or by name. `.maxstack` sets the maximum stack depth; without it,
-  `rfla` computes the depth from the Stack column of §5.1 along every path through the code, where a
-  catch handler starts with its exception on the stack (Q77).
+  `rfla` computes the depth from the Stack column of §5.1 along every path through the code. The
+  first instruction has depth 0, a `catch` handler starts at 1, with its exception on the stack,
+  and a `finally` handler at 0. `leave` empties the stack. `br`, `leave`, `ret`, `throw`,
+  `rethrow` and `endfinally` have no fall-through. Two paths into one instruction must bring equal
+  depths, and no instruction may pop more than the stack holds; otherwise `rfla` reports `RFA0304`.
+  Unreachable instructions do not count. `rflc0` (v0.1) and the verifier (v0.7) apply the same
+  effects.
 - `.source` declares a source file and its SHA-256. `.line` with a path starts lines in that
   file; without one, it continues the file of the method's previous `.line`. A `.line` and a
-  `.stackmap` describe the instruction that follows them.
+  `.stackmap` describe the instruction that follows them. `rfla` stores the frames of `.stackmap`
+  as written and computes none (BC-19).
 - `.section` holds an unknown ancillary section, with its ID in hexadecimal (BC-20).
 - A `Field` has `=` and a `Constant` exactly when it is `const`, and its type decides how the
-  `Constant` is read (Q98): `true` or `false` for a `boolean`, an `Int` in the range of an integer
+  `Constant` is read: `true` or `false` for a `boolean`, an `Int` in the range of an integer
   type or a `char`, a `Real` for a `float` or a `double`, a `String` for a `reflect.core.String`,
   and for an enum its backing type, an integer type by keyword or by its struct, then an `Int` in
-  the range of that type (Q109). The operand kind of an instruction decides how an operand is read.
+  the range of that type. The operand kind of an instruction decides how an operand is read.
 - `Real` gives a decimal value rounded to the nearest float, `inf`, `-inf`, or with `bits` the
   exact IEEE 754 bit pattern, which covers NaN payloads.
 - `String` holds UTF-16 code units; `\u` gives one code unit, so an unpaired surrogate can be
@@ -1233,18 +1314,20 @@ The operands of an instruction follow its operand kind in §5.1:
 | `<tok> <tok>` | `Type`, then `MethodRef` |
 | `<n> <n>` | `Int`, then `Int` |
 
-An instruction names a `GENERIC` method only through a `MethodSpec` row (Q121), so a `MethodRef`
+An instruction names a `GENERIC` method only through a `MethodSpec` row, so a `MethodRef`
 operand names one only with `TypeArgs`. A `.memberref` or an `.override` names the `GENERIC` method
-itself with `Count`, and never with `TypeArgs` (Q121). A `.methodspec` takes `TypeArgs` only, and it
-needs them (RFA0101, Q121).
+itself with `Count`, and never with `TypeArgs`. A `.methodspec` takes `TypeArgs` only, and it
+needs them (RFA0101).
 
 ### 8.2 Diagnostics
 
-`rfla` reports the first defect that it finds and writes no module (Q79). A diagnostic has a code,
+`rfla` reports the first defect that it finds and writes no module. A diagnostic has a code,
 and the line and column where the defect starts, which count code points from 1; a tab is one
 column. The codes are grouped by hundreds: `RFA00xx` for the characters of the text, `RFA01xx` for
 its syntax, `RFA02xx` for names and `RFA03xx` for content. Tests match the code and the position
-(TST-01), so a code keeps its meaning. Two rows with one key break BC-24, so two `.requires` of one
+(TST-01), so a code keeps its meaning. `rfla` is a lexer and a recursive-descent parser over the
+grammar of §8.1. The document test compares the names in the table below with the codes that
+`rfla` declares. Two rows with one key break BC-24, so two `.requires` of one
 module are `RFA0301`, and the message names the rule.
 
 | Code | Name | Defect |
@@ -1257,7 +1340,7 @@ module are `RFA0301`, and the message names the rule.
 | `RFA0103` | `RANGE` | a number outside the range of its place |
 | `RFA0104` | `REPEATED` | a word or a directive twice where one is allowed |
 | `RFA0201` | `NO_TYPE` | a name of a type that the module does not define, where it must |
-| `RFA0202` | `NO_MODULE` | a type of another module whose namespace names no required module (Q76) |
+| `RFA0202` | `NO_MODULE` | a type of another module whose namespace names no required module |
 | `RFA0203` | `NOT_REQUIRED` | a module in brackets that the module does not require |
 | `RFA0204` | `NO_INSTRUCTION` | a mnemonic that no instruction of §5.1 has |
 | `RFA0205` | `NO_MEMBER` | a field or method that the module does not define, where it must |
@@ -1266,12 +1349,12 @@ module are `RFA0301`, and the message names the rule.
 | `RFA0208` | `NO_SOURCE` | a `.line` whose file no `.source` declares, or that names no file and follows no `.line` of its method |
 | `RFA0301` | `FORMAT` | content that breaks a rule of the format, which the message names |
 | `RFA0302` | `LIMIT` | content over a limit of BC-21 |
-| `RFA0303` | `LATER` | syntax whose table arrives in a later stage, which the message names |
-| `RFA0304` | `STACK` | a stack depth that `rfla` cannot compute: two paths that bring one instruction different depths, or an instruction that pops more values than the stack holds (Q77) |
+| `RFA0303` | `LATER` | reserved: syntax whose table a later version adds; `rfla` never raises it |
+| `RFA0304` | `STACK` | a stack depth that `rfla` cannot compute: two paths that bring one instruction different depths, or an instruction that pops more values than the stack holds |
 
 ### 8.3 Canonical text
 
-- **BC-25 [Decided, Q52, Q86, Q97, Q98, Q99, Q109, Q121]** `rfld` prints the canonical text of a module:
+- **BC-25** `rfld` prints the canonical text of a module:
   the text that `rfla` assembles back to the same bytes (BC-08), and that `rfld` then prints again
   unchanged. Lines end in LF, each level of nesting indents by four spaces, and `rfld` prints no
   comments.
@@ -1280,35 +1363,37 @@ module are `RFA0301`, and the message names the rule.
      type follows in `TypeDef` row order after one blank line, with its `.field` and `.method` rows
      in row order, then its nested types in row order. A `.class` and a `.method` with type
      parameters list them after their name, each with `extends`, the word of its kind and its bounds
-     in row order, joined by `&`, when it has a kind or a bound (Q52). After one more blank line come
+     in row order, joined by `&`, when it has a kind or a bound. After one more blank line come
      `.typeref` per `TypeRef` row that no column, signature, `TypeSpec` row, instruction,
      `MethodSpec` row or other `TypeRef` row names, `.typespec` per `TypeSpec` row that no column,
-     instruction, region or stack map frame names (Q99), `.memberref` per `MemberRef` row that no
-     instruction, `Override` row or `MethodSpec` row names (Q80), `.methodspec` per `MethodSpec`
-     row that no instruction names, in row order (Q121), `.source` per source file in the order of
+     instruction, region or stack map frame names, `.memberref` per `MemberRef` row that no
+     instruction, `Override` row or `MethodSpec` row names, `.methodspec` per `MethodSpec`
+     row that no instruction names, in row order, `.source` per source file in the order of
      DEBUG, which is the order of first use, and `.section` per section kept as bytes, by ID.
   2. A token names a type by its qualified name (GEN-12), with its module in brackets where the name
      alone means another row, the primitive or a type parameter: where the prefix rule of BC-08
      gives another module or none, where the module defines a top-level type of that name, before
      the struct of a primitive, and before a type of the module in the global namespace whose name a
-     type parameter in scope has (Q52). The module's own name stands in brackets before its own
-     struct (Q81). A token of a `TypeSpec` row names the row's type as a signature spells it (item
-     5), `valuetype` included (Q99).
-  3. `@` comes before a type name or a module name that is a quoted word of §8.1 (Q82); nested type
+     type parameter in scope has. The module's own name stands in brackets before its own
+     struct. A token of a `TypeSpec` row names the row's type as a signature spells it (item
+     5), `valuetype` included.
+  3. `@` comes before a type name or a module name that is a quoted word of §8.1; nested type
      names after `/`, namespaces, member names, parameter names and local names follow a type or a
      `/`, and the name of a type parameter follows `<` or `,` where it is declared, so they need
-     none.
+     none. The document test compares the quoted words that `rfld` knows with the grammar.
+     *Rationale:* `record`, `scoped` and `sealed` are contextual keywords, and `annotation` and
+     `i32` are not keywords of the source, so valid source yields such names.
   4. Flags and kinds are words, in the order of their bits; `CONSTRUCTOR` has none, since the name
      `new` or `static` gives it. Versions are three unsigned decimal numbers; `.section` IDs are
      uppercase hexadecimal after `0x`, and hex strings are pairs of uppercase hexadecimal digits.
-  5. A signature spells a primitive by its struct (Q52), and `void` as `void`. It puts `valuetype`
+  5. A signature spells a primitive by its struct, and `void` as `void`. It puts `valuetype`
      before each value type, the module's own too; the token of a `TypeDef` or `TypeRef` row holds
      no such bit, so it has none. `...` follows the type of the last parameter of a variadic method,
      and `!n` and `!!n` name type parameters by number.
-  6. A reference to a field or a method takes its full form (Q69): the field's type, or `static` and
+  6. A reference to a field or a method takes its full form: the field's type, or `static` and
      the return type, before the type that holds it.
   7. The braces of a method start with one `.override` per `Override` row of the method, in row
-     order (Q97). A body follows them with `.maxstack`, then `.locals` with the names that DEBUG
+     order. A body follows them with `.maxstack` in every body, then `.locals` with the names that DEBUG
      holds, when the body has locals. The labels `L0`, `L1` and so on mark the branch targets, the
      switch targets and the bounds of regions, numbered in code order; the label of the end of the
      code follows the last instruction. Before an instruction come its label, its `.line` and its
@@ -1316,14 +1401,16 @@ module are `RFA0301`, and the message names the rule.
      method's previous `.line`. The `.try` lines follow the code, in the order of BC-18.
   8. An operand takes the form that the binary holds. Arguments and locals go by number. `Int`
      operands of `<i4>` and `<i8>` are signed decimal numbers, and the other numbers are unsigned. A
-     float is the shortest decimal that reads back to the same value, `inf`, `-inf`, or `bits` and
-     its bit pattern when it is a NaN. A string writes printable ASCII as it is, escapes `"`, `\`,
+     float is the shortest decimal that reads back to the same bits, which keeps `-0.0`, in the
+     form of Java's `Float.toString` and `Double.toString` (`100.0`, `1.0E10`), `inf`, `-inf`, or
+     `bits` and its bit pattern as uppercase hexadecimal after `0x` when it is a NaN, as in
+     `bits 0x7FC00001`. A string writes printable ASCII as it is, escapes `"`, `\`,
      tab, LF, CR and NUL by §8.1, and writes each other code unit as `\u` with four uppercase
      hexadecimal digits. The `.field` of a `const` field ends with `=` and the value of its
-     `Constant` row (Q98): `true` or `false` for a `boolean`, a signed decimal number for a signed
+     `Constant` row: `true` or `false` for a `boolean`, a signed decimal number for a signed
      type, an unsigned decimal number for an unsigned type and a `char`, a float or a string in the
      form of an operand, and for an enum the backing type that the row states, by its struct as a
-     signature spells it, then the number of that type, as `= reflect.core.Int32 1` (Q109).
+     signature spells it, then the number of that type, as `= reflect.core.Int32 1`.
 
 ## 9. Binary compatibility
 
@@ -1331,20 +1418,20 @@ module are `RFA0301`, and the message names the rule.
   turns into a direct call when the target is not virtual; otherwise a library that later makes a
   method `virtual` would leave old callers bypassing overrides. Calls within a module use `call`
   for non-virtual targets.
-- **BC-09 [Proposed]** Compatible changes: adding types, members, interfaces with default
-  methods; making a class non-final (BC-05); making a method virtual (BC-06); adding an
-  annotation. Breaking changes: removing or renaming members, changing signatures or nullability,
-  adding a `static abstract` or an abstract member, sealing a class, removing an override that a
-  subclass's `Override` row names, narrowing the return type of a member that a subclass in
-  another module overrides with a wider one (BC-12), changing a struct's layout that unsafe code
-  depends on.
+- **BC-09** Narrowing the return type of a member that a subclass in another module overrides
+  with a wider one is a breaking change: the subclass fails the load check of BC-12.
+  - [Proposed] Compatible changes: adding types, members, interfaces with default
+    methods; making a class non-final (BC-05); making a method virtual (BC-06); adding an
+    annotation. Breaking changes: removing or renaming members, changing signatures or nullability,
+    adding a `static abstract` or an abstract member, sealing a class, removing an override that a
+    subclass's `Override` row names, changing a struct's layout that unsafe code depends on.
 
 ## 10. Limits
 
-- **BC-21 [Decided, Q59]** Limits of the format. The writer and `rfla` report a diagnostic
+- **BC-21** Limits of the format. The writer and `rfla` report a diagnostic
   instead of writing a module that exceeds one, and every reader rejects such a module, so all
-  tools accept the same modules. A tier may still decline to compile a large method and leave it
-  to the interpreter.
+  tools accept the same modules and none writes a truncated module. A tier may still decline to
+  compile a large method and leave it to the interpreter.
 
   | Item | Limit |
   |---|---|
