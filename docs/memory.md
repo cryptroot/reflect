@@ -4,14 +4,19 @@ How `rfl` allocates and reclaims memory: the first collector, the hooks that let
 move objects, finalization, weak references and destructible objects. Object layout:
 [vm.md](vm.md) §3. Conventions: [architecture.md](architecture.md) §0.
 
-The [debugging and profiling proposal](proposals/debugging-and-profiling.md) extends the
-diagnostics direction with allocation sampling, phase/pause attribution, lazy-sweep costs
-and opt-in heap snapshots; these are not current collector guarantees.
+See also: [Debugging and Performance Profiling](proposals/debugging-and-profiling.md), an
+unscheduled proposal that is not part of the language.
 
-- **GC-01 [Decided, Q05, Q06]** Memory safety comes from tracing collection plus C# 11 ref safety
-  (DAT-03); `Borrow` types are evaluated after v1.0. The first collector is non-moving,
-  stop-the-world mark-sweep, simple and proven; later collectors must fit without changing
-  compiled code or the bytecode (§5, §9).
+- **GC-01** Memory safety comes from tracing collection plus C# 11 ref safety (DAT-03); `Borrow`
+  types are evaluated after v1.0, and the evaluation does not commit the language to adding them.
+  The first collector is non-moving, stop-the-world mark-sweep, simple and proven; later
+  collectors must fit without changing compiled code or the bytecode (§5, §9).
+
+  *Rationale:* The first collector is simple, and every hook that a moving, generational
+  collector needs is present from the first day (GC-02), so the later collectors replace it
+  without a redesign. Design goal 6 preferred a Rust-like ownership model and no collector if
+  that were feasible; the tracing collector with ref safety is kept, and borrow checking stays
+  open for evaluation.
 
 ## 1. Heap organization and allocation
 
@@ -32,7 +37,7 @@ and opt-in heap snapshots; these are not current collector guarantees.
 
 - Every object starts with its `Class<T>` pointer, which gives its size and how many references
   it starts with (references come first, vm.md §3); arrays add their length and element kind.
-- Header bits used now: mark, finalizable, finalized; the destroyed bits are not the collector's.
+- Header bits in use: mark, finalizable, finalized; the destroyed bits are not the collector's.
   Bits reserved for later: age, forwarded, pinned, remembered (§5).
 
 ## 3. The first collector
@@ -58,14 +63,15 @@ and opt-in heap snapshots; these are not current collector guarantees.
   compiled frames (maps recorded by the compiler at every safepoint), statics of initialized
   types, VM handles, interned strings, the finalization queue, `Class<T>` objects and constants of
   compiled code.
-- **GC-13 [Proposed]** Safepoints are allocation sites, calls, loop back-edges and method entries.
-  While single-threaded, a collection starts only at an allocation or `GC.collect()`, but the polls
-  at back-edges and entries exist from day one (CON-02) so threads and incremental collection fit
-  later. `@Uninterruptible` VM code has no safepoints and therefore needs no maps (BOOT-08).
+- **GC-13** The collector is designed for threads, which arrive after v1.0 (CON-01): the safepoint
+  polls of GC-02 exist from day one (CON-02), so threads and incremental collection fit later.
+  - [Proposed] Safepoints are allocation sites, calls, loop back-edges and method entries. While
+    single-threaded, a collection starts only at an allocation or `GC.collect()`.
+    `@Uninterruptible` VM code has no safepoints and therefore needs no maps (BOOT-08).
 
 ## 5. Hooks for later collectors
 
-- **GC-02 [Decided, Q06]** Present from day one, even where the first collector ignores them:
+- **GC-02** Present from day one, even where the first collector ignores them:
   1. **Precise roots only**; no conservative stack scanning.
   2. **A write barrier on every reference store** (`stfld`, `stsfld`, `stelem`, struct copies
      containing references, stores through `ref`; BC-14), called with the object and the address
@@ -83,7 +89,7 @@ and opt-in heap snapshots; these are not current collector guarantees.
 
 ## 6. Finalization
 
-- **GC-04 [Decided, Q29]** Objects of classes with a finalizer `~C()` are flagged at allocation
+- **GC-04** Objects of classes with a finalizer `~C()` are flagged at allocation
   (ex §7.5). When marking finds a flagged object unreachable, it is kept alive with everything it
   reaches and queued in allocation order. Finalizers run only at defined points, never inside
   arbitrary code:
@@ -99,18 +105,18 @@ and opt-in heap snapshots; these are not current collector guarantees.
 
 ## 7. Weak references
 
-- **GC-05 [Decided, Q23]** `reflect.core` provides `WeakReference<T extends class>`, cleared when
+- **GC-05** `reflect.core` provides `WeakReference<T extends class>`, cleared when
   its referent is only weakly reachable, before finalization runs (Java's order), and a weak-keyed
   table with ephemeron semantics: a value stays alive only while its key is reachable, even when
   the value refers back to the key. A box without identity as referent or key throws
-  `IllegalArgumentException` (DAT-09, Q61). Marking settles ephemerons by iterating to a
+  `IllegalArgumentException` (DAT-09). Marking settles ephemerons by iterating to a
   fixpoint. The VM uses them for hot-reload field storage (vm.md §11), reflection caches and
   interned strings of unloadable layers; the library builds the weak-listener wrapper on them
   (MEM-16).
 
 ## 8. Destructible objects
 
-- **GC-06 [Decided]** A destroyed object is an ordinary object to the collector; only its header
+- **GC-06** A destroyed object is an ordinary object to the collector; only its header
   bits differ (DAT-08). A `Destructible` class that owns native resources releases them in
   `onDestroy()` and keeps a finalizer as a safety net (ex §9.6).
 

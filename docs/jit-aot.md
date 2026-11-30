@@ -4,15 +4,17 @@ How Reflect becomes machine code without external tools: one x86-64 backend in `
 of time for the VM and applications and at run time by the VM's JIT. Conventions:
 [architecture.md](architecture.md) §0.
 
-The [debugging and profiling proposal](proposals/debugging-and-profiling.md) describes shared
-native maps, release-build profiling, optimizer feedback and AOT PGO. It leaves the baseline
-tier policy and mixed-mode AOT defaults below unchanged.
+See also: [Debugging and Performance Profiling](proposals/debugging-and-profiling.md), an
+unscheduled proposal that is not part of the language.
 
 ## 1. Backend
 
-- **JIT-01 [Decided, Q01, Q04]** `rflc` contains the only native backend: x86-64, writing machine
-  code and ELF files itself, with no external assembler or linker. It is a library
-  (`reflect.compiler.backend`) that `rflc aot` uses and that the VM links for its JIT.
+- **JIT-01** `rflc` contains the only native backend: x86-64, writing machine code and ELF files
+  itself, with no external assembler or linker. It is a library (`reflect.compiler.backend`) that
+  `rflc aot` uses and that the VM links for its JIT.
+
+  *Rationale:* No external toolchain has to be maintained; the backend may be slow at first if
+  that avoids technical debt.
 - **JIT-08 [Proposed]** Two code generators share the backend's assembler, frame layout and stack
   maps:
   - the **optimizing compiler**: register-form input converted to SSA, inlining (guided by
@@ -44,15 +46,19 @@ flowchart LR
 
 ## 3. Tiers
 
-- **JIT-02 [Decided, Q17]** Execution tiers:
+- **JIT-02** Execution tiers:
   - tier 0, the interpreter (vm.md §6), for cold code, static initializers, debugging, hot reload
     and `--interpret`;
-  - tier 1, the baseline JIT, compiling each method at its first call (the .NET model; proposal
-    item 4's "lazy, on first use");
+  - tier 1, the baseline JIT, compiling each method at its first call (the .NET model; design
+    goal 4: lazy, on first use);
   - tier 2, after v1.0: the optimizing compiler at run time with profiles from tier 1, speculative
     devirtualization and deoptimization (§9).
-- **JIT-03 [Decided, Q17]** `@Precompile` requests eager compilation: at module load under the
-  JIT, always under the AOT compiler.
+
+  The VM is single-threaded until after v1.0 (CON-01), and the JIT is designed for threads: its
+  compiled code has safepoints with stack maps (JIT-13), and its class-initialization checks
+  follow the states of VM-07, which record the running thread.
+- **JIT-03** `@Precompile` requests eager compilation: at module load under the JIT, always under
+  the AOT compiler.
 
 ## 4. Baseline JIT: copy and patch
 
@@ -72,15 +78,16 @@ flowchart LR
 - **JIT-05 [Proposed]** Compiled Reflect code uses its own convention: arguments in registers then
   on the stack, the receiver class `R` (SVD-09) and the method-instantiation dictionary in
   dedicated registers, so implicit receivers cost nothing. The syscall convention appears only at
-  `extern` boundaries; System V arrives with C library calls after v1.0 (Q28).
+  `extern` boundaries; System V arrives with C library calls after v1.0, which wait for Reflect's
+  own dynamic loader (UNS-04).
 - **JIT-13 [Proposed]** Frames keep a frame pointer chain so the collector, exceptions and
   `Magic.framePointer()` (BOOT-08) can walk compiled frames; each return address keys a stack map
   and an unwind entry. Adapters convert between interpreted and compiled frames (vm.md §6).
 
 ## 6. Ahead-of-time compilation
 
-- **JIT-04 [Decided, Q43]** `rflc aot --out app module...` builds a mixed-mode executable for
-  applications in v1.0, with the machinery that builds `rfl` itself:
+- **JIT-04** `rflc aot --out app module...` builds a mixed-mode executable for applications in
+  v1.0, with the machinery that builds `rfl` itself:
   - the runtime, the boot image and the application's modules compiled by the optimizing
     compiler;
   - generic instantiations found by analysis are compiled; others run as shared code with
