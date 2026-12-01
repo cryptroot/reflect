@@ -3,8 +3,8 @@ import Reflect.Core.Typing
 /-!
 # FR-core: checked examples
 
-Small class tables that pin the override rule of `Typing.lean` to MEM-02 (Q66): an override may
-return a subtype of the inherited result type, and never a wider one. `lake build` checks them.
+Small class tables that pin the override rule of `Typing.lean` to MEM-02: an override may return a
+subtype of the inherited result type, and never a wider one. `lake build` checks them.
 -/
 
 namespace Reflect.Core.Examples

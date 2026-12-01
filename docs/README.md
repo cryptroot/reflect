@@ -8,12 +8,12 @@ the group that matches the question; each document states its own scope in its f
 ## Reading the documents
 
 Every rule has an ID such as `ARC-01`, which never changes meaning and is never reused. A rule
-without a tag is normative. A rule tagged **[Proposed]** is a recommendation that stands unless
-someone objects. A rule tagged **[Details proposed]** is normative in substance; the details it
-gives (exact forms, names, signatures, lowering) are proposed, except those that the tag names.
-A rule tagged **[Open]** needs a decision. A paragraph that starts with
-*Rationale:* or *Note:* is not normative. The full conventions are in
-[architecture.md](architecture.md) §0.
+without a tag is normative. A rule tagged **[Proposed]** is a non-normative default
+recommendation; an objection suspends that default until the issue is resolved. A rule tagged
+**[Details proposed]** is normative in substance. Its exact forms, names, signatures and lowering
+are proposed defaults, except for details named in the tag. A rule tagged **[Open]** has no resolved
+normative rule. A paragraph that starts with *Rationale:* or *Note:* is not normative. The full
+conventions are in [architecture.md](architecture.md) §0.
 
 ## The language
 

@@ -763,10 +763,10 @@ static access has a **receiver class** `R`, and virtual statics dispatch on it.
   references differ and their static types admit boxes (`Object`, interfaces, type parameters).
   `==` can also tell whether a box's private fields equal those of a value the caller can build,
   such as `default(S)`.
-  *Rationale:* Boxes compare by bit pattern, not as `equals` does, because `equals`
-  canonicalizes NaN (NUM-04): two NaNs with different bits would be equal, and sharing such boxes
-  would change the bits a program reads. Boxes without identity let the VM cache, share and remove
-  them.
+  *Rationale:* Box identity uses the stored bit pattern. The proposed rule for `equals` in NUM-04
+  canonicalises NaN, so value equality and box identity remain distinct. Boxes with different NaN
+  encodings therefore cannot be shared, while boxes with identical encodings may be cached, shared
+  and removed by escape analysis.
 
 ## 12. Exceptions (EXC)
 

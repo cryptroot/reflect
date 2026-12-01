@@ -16,34 +16,32 @@ backend or bootstrap dependency.
 
 ## 0. Reading an entry
 
-- An entry names what it keeps possible, then gives *Today* (what the rules say now),
+- An unresolved entry names what it keeps possible, then gives *Today* (what the rules say now),
   *Precedent* (what other systems gained or lost) and *Step* (the decision that keeps it
   possible).
 - Judgements: **want** (plan for it; the step is cheap), **keep open** (Reflect may never use it;
   the step only avoids ruling it out) and **avoid** (rule it out on purpose).
 - *Decide by* is the first stage that builds on the choice. Formats change freely before v1.0;
   afterwards most changes break (BC-09, BC-10).
-- An entry never redefines another area's rule. Once an entry is accepted, the owning rule
-  changes and the entry records where it went (*Went to*); its *Today* then records the rules as
-  they were before the decision.
-- Q57 to Q62 are in Batch 6 of v0.0.x/sketchpad.md. The other entries
-  wait for the stage that first needs them.
+- An entry never redefines another area's rule. Once an entry is resolved, the owning rule is
+  normative and this document records it through *Went to*. Historical questions and intermediate
+  wording do not form part of the reference.
 
 ## 1. Summary
 
-| ID | Keeps possible | Judgement | Decide by | Question |
+| ID | Keeps possible | Judgement | Decide by | Owner |
 |---|---|---|---|---|
-| HR-01 | new sections and flags without breaking older readers | want | v0.0.1 | Q57 |
-| HR-02 | stripped debug data, signatures, stable deltas and build caches | want | v0.0.2 | Q58 |
-| HR-03 | random access to rows; columns added later | want | v0.0.1 | Q59 |
-| HR-04 | large generated code without silent overflow | want | v0.0.1 | Q59 |
+| HR-01 | new sections and flags without breaking older readers | want | v0.0.1 | BC-20, BC-02 |
+| HR-02 | stripped debug data, signatures, stable deltas and build caches | want | v0.0.2 | BC-22 |
+| HR-03 | random access to rows; columns added later | want | v0.0.1 | BC-10, BC-11 |
+| HR-04 | large generated code without silent overflow | want | v0.0.1 | BC-21 |
 | HR-05 | version diagnostics and a later compatibility policy | keep open | v1.0 | - |
 | HR-06 | experimental features | want | v1.0 | - |
 | HR-07 | unsafe modules on other architectures | want | v0.6 | - |
 | HR-08 | build-time initialization that preserves behavior | want; `beforefieldinit`: avoid | v0.6 | - |
-| HR-09 | folding final fields | want | v0.0.6 | Q60 |
-| HR-10 | caching and eliminating boxes | want | v0.0.6 | Q61 |
-| HR-11 | no store checks, no null hole in arrays | avoid covariance | v0.0.7 | Q62 |
+| HR-09 | folding final fields | want | v0.0.6 | BC-23 |
+| HR-10 | caching and eliminating boxes | want | v0.0.6 | DAT-09 |
+| HR-11 | no store checks, no null hole in arrays | avoid covariance | v0.0.7 | NUL-07 |
 | HR-12 | seeded or faster hashing | want | v0.1 | - |
 | HR-13 | better lowerings without recompiling | want | v0.1 | - |
 | HR-14 | changing constants safely | want | v0.1 | - |
@@ -59,63 +57,28 @@ backend or bootstrap dependency.
 
 ## 2. Module format
 
-- **HR-01 [Decided, Q57]** Unknown content: a later minor version can add sections and flags
-  without breaking older readers, and older readers can't misread them.
-  - *Went to:* BC-20 (reader actions, version acceptance, no source positions in critical
-    content), BC-02 (section numbers, DEBUG at `0x80000001`), BC-17 (no DEBUG index in a body),
-    BC-08 (`.section`), VM-21, IC-12; [bytecode.md](bytecode.md).
-  - *Today:* BC-02 defines seven sections, two flag bits and 16 reserved zero bytes; from v1.0 a
-    minor version only adds (BC-10). No rule says what a reader does with a section or flag it
-    doesn't know.
-  - *Precedent:* PNG marks each chunk critical or ancillary, and safe or unsafe to copy, by bits
-    of its type; decoders skip unknown ancillary chunks. Wasm skips custom sections; the JVM
-    ignores unknown attributes (JVMS §4.7.1).
-  - *Step:* bit 31 of a section ID marks the section ancillary. Readers reject a newer
-    formatMinor, an unknown critical section and an unknown flag bit, as the canonical form
-    already rejects non-zero reserved bytes, and skip an unknown ancillary section. The model
-    keeps skipped sections as opaque bytes, so the v0.0.2 rewrite check still holds and tools
-    copy them unchanged. The writer stamps the lowest formatMinor its content needs. DEBUG
-    becomes ancillary. An ancillary section that describes critical content starts with that
-    content's hash (HR-02), so a reader detects a stale copy and a side file finds its module.
-  - Readers must reject unknown flags: if they ignored them, no later flag could carry a meaning
-    that older readers must not miss.
-- **HR-02 [Decided, Q58]** Identity that survives stripping: debug data can be removed or kept
-  apart, modules can be signed, and deltas and build caches stay valid.
-  - *Went to:* BC-22 (hash input, section-relative offsets, source hashes in DEBUG), BC-02
-    (`reserved` before `sectionCount`), CMP-04 (build code by whole-file hash), REFL-07;
-    [bytecode.md](bytecode.md).
-  - *Today:* contentHash is the "SHA-256 of all sections, in directory order" (BC-02). A delta
-    names its base by it (REFL-07) and incremental builds key on it (CMP-04), so stripping DEBUG
-    or moving a line changes the module's identity and the keys of every module that reads it.
-  - *Precedent:* Authenticode hashes a PE file without its certificate table; GNU build IDs and
-    PDB GUIDs tie separated debug data to its binary.
-  - *Step:* the hash covers formatMajor, formatMinor, flags, and each critical section as (ID,
-    length, bytes) in directory order. A stripped module keeps its identity, so deltas still
-    apply; an edit that only moves lines keeps its dependents' caches; a signature section can
-    sign the hash.
-- **HR-03 [Decided, Q59]** Fixed-width rows: any row can be read without decoding the rows
-  before it, and a later minor version can append columns.
-  - *Went to:* BC-10, BC-11 (widths, row sizes, appended columns), BC-02 (TABLES), VM-09,
-    VM-13; [bytecode.md](bytecode.md).
-  - *Today:* TABLES holds a row count per table, then the rows (BC-02); integers in variable
-    positions use LEB128 (BC-10); tables are decoded on demand (VM-13).
-  - *Precedent:* ECMA-335 tables have fixed-width rows (§II.24.2.6); ELF states its entry sizes
-    (`e_phentsize`, `e_shentsize`) so entries can grow.
-  - *Step:* columns have fixed widths; heap offsets, tokens and row numbers are u32. TABLES gives
-    the row count and row size of each table. The row size follows from the table and the
-    formatMinor, so the canonical form stays unique. In a module of an earlier minor, a reader
-    treats the columns appended since as zero, for example a later variance column in
-    GenericParam. LEB128 stays in blobs and code.
-- **HR-04 [Decided, Q59]** Stated limits: generated code that is too large fails with a
-  diagnostic, never with a truncated module.
-  - *Went to:* BC-21, which readers enforce too, with signature depth and identifier length
-    added; [bytecode.md](bytecode.md).
-  - *Today:* tokens hold 24-bit row numbers (BC-02); no rule states the other limits.
-  - *Precedent:* the JVM limits a method to 64 KiB of code, a class to 65,535 constant-pool
-    entries and a method to 255 parameter slots; generated code meets "code too large".
-  - *Step:* bytecode.md lists every limit (rows 2^24−1, heap and section sizes, code length,
-    locals, stack depth, parameters, exception regions), chosen generously. The writer and
-    `rfla` report a diagnostic instead of writing a truncated module.
+- **HR-01** Unknown content: a later minor version can add sections and flags without breaking
+  older readers, and older readers cannot misread them.
+  - *Went to:* BC-20, BC-02, BC-17, BC-08 and VM-21.
+  - *Resolution:* readers reject unsupported versions and unknown critical content or flags;
+    they skip unknown ancillary sections and preserve their bytes for a round trip. Bit 31 marks
+    an ancillary section, and critical content contains no source positions.
+- **HR-02** Identity that survives stripping: debug data can be removed or stored separately
+  without changing the identity used by deltas and build caches.
+  - *Went to:* BC-22, BC-02, CMP-04 and REFL-07.
+  - *Resolution:* `contentHash` covers the header identity fields and critical sections in
+    directory order. It excludes ancillary content such as DEBUG, so stripping DEBUG or moving a
+    source line preserves the module's identity.
+- **HR-03** Fixed-width rows: a reader can access a row without decoding earlier rows, and a
+  later minor version can append columns.
+  - *Went to:* BC-10, BC-11, BC-02, VM-09 and VM-13.
+  - *Resolution:* table columns and rows have fixed widths. The table directory records each row
+    count and row size, so readers can determine the applicable layout and access rows directly.
+- **HR-04** Stated limits: generated code that exceeds a format limit fails with a diagnostic and
+  never produces a truncated module.
+  - *Went to:* BC-21.
+  - *Resolution:* bytecode.md states every limit. Writers, `rfla` and readers enforce the same
+    limits and reject data that exceeds them.
 - **HR-05 [Proposed]** Recorded versions: diagnostics can name the version a module was compiled
   against, and a compatibility policy can come later.
   - *Today:* `Module` has a version (BLD-01), but `ModuleRef` holds only a name and flags
@@ -166,68 +129,25 @@ backend or bootstrap dependency.
     the tier, against JIT-07 and TST-08. Without the freedom to run early, relaxed timing only
     moves checks: an instance method could run before its class is initialized, so its static
     accesses would need checks.
-- **HR-09 [Decided, Q60]** Final fields stay final: once a final field is set, the JIT and AOT
-  can treat its value as a constant.
-  - *Went to:* BC-23, which adds that the target is the constructor's own `this`, that a class
-    constructor runs only on a new object, that `ldflda` of a final gives `ref readonly`, and that
-    nothing stores a `const`; BC-07, VM-16, MEM-05, REFL-03, REFL-07, EXC-05, JIT-08, TXN-13;
-    [vm.md](vm.md) §2.
-  - *Today:* loading checks `final` classes and methods (VM-13, v0.0.6 commit 7), but no rule
-    says which code may store to a final field. Reflection reaches the private members of an
-    opened namespace (REFL-03).
-  - *Precedent:* in class files of version 53 (JDK 9) and later, only the class's own
-    initializers may store to its final fields. HotSpot still can't trust instance finals by
-    default (`TrustFinalNonStaticFields`), because reflection and deserialization may change
-    them; JEP 500 (JDK 26) starts to close that. .NET Core 3.0 throws when
-    `FieldInfo.SetValue` writes an initialized static readonly field.
-  - *Step:* `stfld` on a final field only in a constructor of the declaring type, `stsfld` on a
-    static final only in its static initializer. VM0 checks this at load from v0.0.6, the
-    verifier later (BC-07). `Field.set` on a final throws `IllegalAccessException` even with
-    `opens` (v0.5), and hot reload never changes a final (REFL-07). Java's exception exists for
-    deserialization, which Reflect doesn't build in. v1 has no `with` expressions and no `init`
-    accessors (STM-05, MEM-12); either would need its own rule for writing finals.
-- **HR-10 [Decided, Q61]** Boxes without identity: the VM can cache boxes, share equal ones and
-  remove them after escape analysis.
-  - *Went to:* DAT-09, which compares primitive fields by bit pattern rather than as `equals`
-    does, since `equals` treats NaNs with different bits as equal and sharing them would change
-    the bits a program reads; BC-04, OPR-04, MEM-07, DAT-01, DAT-02, VM-02, GC-05, REFL-03,
-    ex §8.5; [vm.md](vm.md) §14. Q65 then exempted box-mutable
-    types, such as the struct iterators: their boxes are ordinary objects (DAT-09). Primitives,
-    enums, tuples and every other value type keep boxes without identity.
-  - *Today:* a value type converted to `Object` or an interface is boxed (DAT-01), and a box is
-    a header and the value (VM-02). `ceq.ref` and Object-typed `==` compare identity (BC-04,
-    OPR-04), and ex §8.5 calls `referenceEquals` "identity, always". So a program can tell two
-    boxes of one value apart and hold one weakly (GC-05).
-  - *Precedent:* Java caches `Integer` boxes from −128 to 127 (JLS §5.1.7), so `==` on boxes
-    depends on the value; JEP 390 warns about synchronizing on value-based classes; JEP 401
-    compares value objects by substitutability.
-  - *Step:* `ceq.ref` on two boxes compares class and contents: primitives as `equals` does
-    (NUM-04), struct fields recursively. A box has no identity hash; hashing one hashes its
-    value. Constructing a `WeakReference` to a box throws; locking already needs `Lockable`
-    (CON-04). Boxes stay immutable: `unbox` copies, reflection can't set a box's fields, and
-    either a `mutating` method can't implement an interface member or calling one through a box
-    is an error (decide by v0.4). The cost is a slow path when two references differ and their
-    static types admit boxes. The comment "identity, always" in ex §8.5 changes.
-- **HR-11 [Decided, Q62]** Invariant reference arrays: a reference store needs no type or
-  nullability check.
-  - *Went to:* NUL-07, TYP-02, NUL-01, NUL-05, MEM-10 (an array passed to `Object?...` becomes
-    one element, with a warning), EXC-05, BC-04, BC-07, BC-14, ex §2.10 and §7.8;
-    [vm.md](vm.md) §14. Correction to the *Step*: a read-only
-    covariant view is a new type and changes no program, but making arrays covariant later would
-    change what existing array casts and type tests return (`o instanceof Shape[]` on a
-    `Square[]`), in compiled modules too.
-  - *Today:* reference arrays are covariant, nullability included (NUL-07, ex §2.10), so a
-    reference `stelem` checks the element type and nullability and throws
-    `ArrayStoreException` (BC-14, NUL-05, EXC-05, ex §7.8). A span needs the exact element type
-    (NUL-07), which `ldelema` checks (BC-04).
-  - *Precedent:* Java 1.0 made arrays covariant because, without generics, a method that sorts
-    or copies any array had to take `Object[]`; C# copied it. Both check every reference store.
-    Kotlin and Scala arrays are invariant.
-  - *Step:* reference arrays are invariant. Covariant use goes through generic methods
-    (`<T extends Shape> void draw(T[] shapes)`), the `Array` base class (ex §2.10) and, later, a
-    read-only covariant view such as Kotlin's `Array<out T>`. Adding covariance later is
-    compatible and removing it breaks programs, so decide by v0.0.7 commit 2. This reopens a
-    decided rule: ex §2.10 and §7.8, NUL-05, NUL-07, BC-14 and EXC-05 change.
+- **HR-09** Final fields stay final: after construction, the JIT and AOT can treat a final value
+  as constant.
+  - *Went to:* BC-23, BC-07, VM-16, MEM-05, REFL-03, REFL-07, EXC-05 and JIT-08.
+  - *Resolution:* an instance final is stored only in a constructor of its declaring type through
+    the constructor's `this`; a static final is stored only in the declaring type's static
+    initializer. No instruction stores a `const`. Other access treats an address of a final as
+    read-only, and reflection and hot reload preserve the rule.
+- **HR-10** Boxes without identity: the VM can cache, share and remove boxes after escape analysis.
+  - *Went to:* DAT-09, BC-04, OPR-04, MEM-07, DAT-01, DAT-02, VM-02, GC-05 and REFL-03.
+  - *Resolution:* boxes of primitives, enums and ordinary value types compare by class and
+    contents, have no identity hash, and cannot be weak referents. Box-mutable types are an
+    explicit exception; their boxes have ordinary object identity and mutability.
+- **HR-11** Invariant reference arrays: a reference store needs no element-type or nullability
+  check.
+  - *Went to:* NUL-07, TYP-02, NUL-01, NUL-05, MEM-10, EXC-05, BC-04, BC-07 and BC-14.
+  - *Resolution:* array types are invariant, including nullability. A covariant use is expressed
+    through a generic method, the `Array` base class or a separate read-only view. A later change to
+    array covariance would change existing casts and type tests, so it is not a compatible widening
+    of this rule.
 
 ## 4. Compiler and library
 
@@ -403,16 +323,16 @@ Decisions that close a door or carry a cost, kept on purpose.
 |---|---|---|---|
 | strict IEEE | NUM-04, JIT-07 | no FMA contraction or reassociation; Java chose the same (JEP 306) | `Math.fma`, explicit vectors |
 | little-endian, 8-byte pointers | BC-10, UNS-05 | no big-endian or 32-bit targets | 64-bit Wasm (memory64) |
-| no libc | UNS-04 (Q28) | no C libraries before v1.0 | Reflect's own dynamic loader after v1.0 |
+| no libc | UNS-04 | no C libraries before v1.0 | Reflect's own dynamic loader after v1.0 |
 | no `setAccessible` | REFL-03 | frameworks need `opens` | `opens` |
-| finalizers | GC-04 (Q29) | collector work and ordering rules; Java deprecated them (JEP 421) | - |
+| finalizers | GC-04 | collector work and ordering rules; Java deprecated them (JEP 421) | - |
 | exact lazy initialization | VM-07 | checks in compiled code | HR-08 |
 | one thread | CON-01 | no parallelism | HR-19, HR-22 |
 | `int` array lengths | VM-02 | at most 2^31−1 elements | HR-18's 8-byte slot |
 | no default parameters | MEM-11 | more overloads | HR-14, if they come |
 | no `invokedynamic` | FUN-06 | lowerings fixed at compile time | HR-13 |
 | stack traces at construction | EXC-06 | every exception walks the stack | - |
-| final means final | BC-23 (Q60) | no reflective writes to finals; frameworks build objects through constructors | - |
-| hot reload without null safety | REFL-07 (Q64) | a non-null field added by a delta is `null` in older objects | initial values carried in the delta |
-| boxes without identity | DAT-09 (Q61) | a slow path in `ceq.ref`; no weak references to boxes; box-mutable types excepted (Q65) | - |
-| invariant arrays | NUL-07 (Q62) | a `Square[]` is no `Shape[]`; an array passed to `Object?...` becomes one element | generic methods; a read-only covariant view (covariant arrays would change existing type tests) |
+| final means final | BC-23 | no reflective writes to finals; frameworks build objects through constructors | - |
+| hot reload without null safety | REFL-07 | a non-null field added by a delta is `null` in older objects | initial values carried in the delta |
+| boxes without identity | DAT-09 | a slow path in `ceq.ref`; no weak references to boxes; box-mutable types excepted | - |
+| invariant arrays | NUL-07 | a `Square[]` is no `Shape[]`; an array passed to `Object?...` becomes one element | generic methods; a read-only covariant view (covariant arrays would change existing type tests) |

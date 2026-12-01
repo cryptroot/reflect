@@ -13,8 +13,7 @@ unscheduled proposal that is not part of the language.
   itself, with no external assembler or linker. It is a library (`reflect.compiler.backend`) that
   `rflc aot` uses and that the VM links for its JIT.
 
-  *Rationale:* No external toolchain has to be maintained; the backend may be slow at first if
-  that avoids technical debt.
+  *Rationale:* The compiler has no external assembler or linker to install, update or release.
 - **JIT-08 [Proposed]** Two code generators share the backend's assembler, frame layout and stack
   maps:
   - the **optimizing compiler**: register-form input converted to SSA, inlining (guided by

@@ -339,8 +339,7 @@ differs from `rfl`.
 
 VM0 is the Java implementation of this machine in stage0 (`reflect.stage0.vm`), run as `vm0 run`.
 It runs the instructions of R0 (bytecode.md §5.1) from `.rflc` modules, and reads the modules, the
-module path and the `reflect.core` and `reflect.io` classes that the program names. A feature of
-this document that VM0 does not run is marked in the rule that states it.
+module path and the `reflect.core` and `reflect.io` classes that the program names.
 
 - **VM-28** `vm0 run` ends with one of these exit codes:
   - the value that `main` returns, 0 when `main` returns `void`, or the argument of
@@ -370,7 +369,8 @@ this document that VM0 does not run is marked in the rule that states it.
     graph lacks (VM-31): `Throwable` and its fields, the exception classes and their
     constructors, and `Class<T>`;
   - an exception that VM0 fails to make;
-  - a failure inside VM0, printed as `vm0: VM0 failed: ` and the Java exception.
+  - an uncaught Java `RuntimeException` inside VM0, printed as `vm0: VM0 failed: ` followed by the
+    exception.
 
   A missing `reflect.core.Object`, `String`, `Array` or primitive struct is not a stop but a
   `TypeLoadError` that the program can catch at the use that needs it.

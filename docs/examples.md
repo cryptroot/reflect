@@ -694,8 +694,8 @@ public abstract class Array {                                 // every array typ
 
 ### 2.11 Native methods
 
-Natives are declared in Reflect; only the stdlib has them in v0.
-Natives will be supported to extend functionality to outside libraries, such as OS-specific operations.
+A native method is declared in Reflect and supplied by the runtime. Only trusted standard-library
+modules may declare native methods (UNS-03).
 
 ```reflect
 // file: stdlib/reflect.core/Natives.rfl
@@ -721,11 +721,11 @@ public final class Console {
 ```
 
 ```reflect
-// rejected only for v0
+// rejected
 namespace demo.basics;
 
 final class Fast {
-    static native int popcount(int x);     // error: native methods belong to the stdlib for v0
+    static native int popcount(int x);     // error: only trusted standard-library modules may declare natives (UNS-03)
 }
 ```
 
@@ -1718,7 +1718,8 @@ public final class ModelDemo {
 
 ### 5.4 What the generator adds
 
-`rflc --emit-generated` prints the members that `ObservableGenerator`  adds to `Model`. The `import` lines are an assumption, see [reflection §3, META-04](reflection.md#3-generators-and-templates).
+`rflc --emit-generated` writes the members that `ObservableGenerator` adds to `Model` (META-04).
+The generated file does not depend on the imports of the target source file (META-06).
 
 ```reflect
 // file: demo/model/Model.g.rfl
@@ -1823,7 +1824,7 @@ import reflect.meta;
 @Target({ ElementType.FIELD, ElementType.PROPERTY })   // PROPERTY is a Reflect addition
 @GeneratedBy(ObservableGenerator.class)                // annotation → generator binding
 public @interface Observable {
-    boolean classWide() default true;                  // Java element syntax
+    boolean classWide() default true;                  // [Proposed] META-11
 }
 ```
 
@@ -1865,14 +1866,14 @@ import reflect.observable;
 import static reflect.io.Console;
 
 public partial class Document {
-    @Observable(classWide = false)
+    @Observable(classWide = false)                       // [Proposed] META-11
     public String title = "untitled";
 
     public static void main(String[] args) {
         Property title = Document.class.getProperty("title")!;
-        Observable? o = title.getAnnotation<Observable>();   // reified type argument; a proxy
+        Observable? o = title.getAnnotation<Observable>();   // generated instance (META-03)
         println(o != null && o.classWide());                 // prints: false
-        println(title.hasAnnotation<Observable>());          // prints: true (metadata only, no proxy)
+        println(title.hasAnnotation<Observable>());          // prints: true (no annotation instance)
     }
 }
 ```
@@ -1908,7 +1909,9 @@ public partial class Local {
 
 ### 6.3 Writing a generator
 
-Quasi-quotes with typed splices [Proposed shape].
+META-05 defines quasi-quotes with typed splices. The generator API remains [Details proposed]
+under META-04. Its `classWide` extension is [Proposed] in META-11, and quote lowering is [Proposed]
+in REFL-12.
 
 ```reflect
 // file: stdlib/reflect.observable/ObservableGenerator.rfl
@@ -1929,7 +1932,7 @@ public final class ObservableGenerator implements ClassGenerator<Observable> {
             Name name = Name.of(f.name);
             Name event = Name.of(f.name + "Changed");
             Name constant = Name.of(Names.upperSnake(f.name) + "_PROPERTY");
-            Template<Stmt> raise = m.annotation.classWide()
+            Template<Stmt> raise = m.annotation.classWide()  // [Proposed] META-11
                 ? quote stmt {
                     try {
                         ${event}(change);
@@ -2777,7 +2780,8 @@ boolean same = new Point(1, 2) == new Point(1, 2);   // error: struct without `o
 
 ### 8.6 Custom operators after v1
 
-Swift-style operator and precedence-group declarations; syntax and placement are open for discussion.
+[Proposed] Custom operators after v1 use Swift-style operator and precedence-group declarations.
+Their declaration syntax and placement remain unspecified.
 
 ```reflect
 // future: after v1; `infix`, `prefix`, `postfix`, `precedence` are reserved now
@@ -2797,7 +2801,8 @@ var active = source |> filter(isActive) |> sortBy(name);
 
 User value types plus C# 11 ref safety instead of a borrow checker.
 
-An explicit set of `Borrow` types (treated differently by the compiler) might be added for extra safety in some circumstances, this is open to discussion.
+[Proposed] A set of `Borrow` types could add compiler-recognised safety guarantees. DAT-03 does not
+commit these types to the language.
 
 ```reflect
 // file: demo/data/Point.rfl
@@ -3088,15 +3093,16 @@ disambiguation ([grammar §4](grammar.md#4-ambiguities-and-how-they-are-resolved
 
 ### 9.6 Destructible objects
 
-Uses one flag bit in the object header to indicate existence.
+DAT-08 uses two VM header bits, `destroying` and `destroyed`. The `destroying` bit is set when
+`destroy()` starts, and the `destroyed` bit is set in its `finally` block. A destroyed object is
+still an `Object`; destruction is not the same state as `null`.
 
-`Destructible`s are still `Object`s.
+The protected final `destroy()` method runs `onDestroy()`, raises the `destroying` event, and then
+sets `destroyed`. Another call to `destroy()` during that sequence returns without doing more work.
 
-Explicitly not the same as `null`.
-
-Order: the onDestroy() hook runs, then a destroying event is raised, then the flag is set in a finally. Other objects can still query it during the hook, and calling destroy again from inside the hook does nothing.
-
-Access to destruction may be permitted via a static method on `Object` such as Unity's `Object.Destroy()`. Open for discussion, a closed implementation is shown below.
+[Proposed] A static method such as `Object.destroy(x)` could provide another way to request
+destruction. The baseline rule grants that control to each subclass through `destroy()`; the example
+below uses that baseline rule.
 
 ```reflect
 // file: stdlib/reflect.core/Destructible.rfl
@@ -3481,7 +3487,7 @@ private void raise_clicked(ClickEvent e) {
 ```
 
 ```reflect
-// lowered: Captures.main from §7.2 [P shape]
+// lowered: Captures.main from §7.2 [Proposed]
 final class main$Counter { int counter; }    // captured and mutated: moved to a heap display
 final class main$Loop { int i; }             // classic for: one display outside the loop
 final class main$Each { int x; }             // enhanced for: a fresh display per iteration
@@ -3611,7 +3617,7 @@ public final class LexerTests {
 
 Paths are illustrative.
 
-Command-line may change, depending on implementation review. This is open for discussion.
+[Proposed] The command-line syntax remains provisional and may change after implementation review.
 
 ```text
 $ rflc build --module-path stdlib/out --out out demo

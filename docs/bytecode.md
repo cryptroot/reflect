@@ -206,10 +206,11 @@ emit and the VM (ARC-11). Conventions: [architecture.md](architecture.md) §0.
   (`TypeLoadError`).
   Return types are covariant (MEM-02). An override that returns a reference subtype of the base's
   return type fills the base slot itself, so explicit rows need no bridge for it. Loading checks
-  that an override's return type converts without a bridge to the return type of the method it
-  replaces in the slot, the nearest one in its base classes, so a module compiled against an older
-  base cannot widen it, and an implementation's to that of the interface method that its row
-  names; otherwise `TypeLoadError`.
+  that a class override's return type converts without a bridge to that of the method whose slot it
+  replaces. This is the nearest method in its base classes, so a module compiled against an older
+  base cannot widen the return type. Loading also checks that an implementation's return type
+  converts without a bridge to that of the interface method that its row names. A failed check is a
+  `TypeLoadError`.
   - [Proposed] When the return type needs boxing or nullable wrapping, the row names the
     synthesized bridge that converts the result, and that bridge fills the base slot; the override
     keeps a slot of its own, which a subclass may override with the same type.
@@ -592,11 +593,12 @@ package-private (MOD-08). `TypeDef` flags hold at most one of `FINAL`, `SEALED` 
   - [Proposed] `stfld`, `stsfld`, `stelem`, `stobj` and `stind` of references run the write
     barrier (memory.md §5).
 - **BC-15** A class handle on the stack is a `Class<T>`
-  reference, whose `T` is its type. Every run-time type owns its `Class<T>` object from creation, so
-  `ldtype`, `getclass` and `ldrecv` never allocate, and two loads give one object; VM0 makes it at
-  the first `ldtype` or `getclass` of the type. `T?` has a class object of its own, whose run-time
-  type is `Class<T?>`, a primitive shares the one of its struct (NUM-01), and `getclass` of a box
-  gives the one of its value type. VM0 requires the class `reflect.core.Class<T>`, as it requires
+  reference, whose `T` is its type. Each run-time type has one `Class<T>` object, so repeated
+  `ldtype`, `getclass` or `ldrecv` loads give the same object. The `rfl` run-time type owns this
+  object from creation, so these loads do not allocate. VM0 creates the object at the first `ldtype`
+  or `getclass` of the type and caches it. `T?` has a class object of its own, whose run-time type is
+  `Class<T?>`, a primitive shares the one of its struct (NUM-01), and `getclass` of a box gives the
+  one of its value type. VM0 requires the class `reflect.core.Class<T>`, as it requires
   `reflect.core.Object`. `ldtype` of a generic definition waits for reflection (v0.5).
 - **BC-05** Receivers (SVD-09): `call C::m` on
   a static passes `C` as `R`. Every frame of VM0 holds the type of its method as `R`, and VM0 reads
@@ -651,9 +653,7 @@ that the instruction pops, then the values that it pushes. A number counts value
 are the arguments of the method that the operand names, its parameters after `this` unless its
 signature is `STATIC`; `params` are its parameters; `result` is 1 when it returns a value and 0
 for `void`; `class` is a class handle; `return` is 1 when the method that holds the instruction
-returns a value; `all` is every value on the stack; `n` is the second operand. The document test
-compares this table, the tables of §2 to §6 and the limits of §10 with the constants of stage0, in
-both directions.
+returns a value; `all` is every value on the stack; `n` is the second operand.
 
 | Opcode | Instruction | Operands | Stack | R0 |
 |---|---|---|---|---|
@@ -1274,14 +1274,14 @@ HexDigits    = HexDigit+ ;
   *Rationale:* A block form would force a handler to follow its `try`, so a module with handlers
   elsewhere could not round-trip.
 - `.locals` gives the types of the locals and, in DEBUG, their names; an `Index` names an
-  argument or a local by number or by name. `.maxstack` sets the maximum stack depth; without it,
+  argument or a local by number or by name. `.maxstack` sets the maximum stack depth. Without it,
   `rfla` computes the depth from the Stack column of §5.1 along every path through the code. The
   first instruction has depth 0, a `catch` handler starts at 1, with its exception on the stack,
   and a `finally` handler at 0. `leave` empties the stack. `br`, `leave`, `ret`, `throw`,
-  `rethrow` and `endfinally` have no fall-through. Two paths into one instruction must bring equal
-  depths, and no instruction may pop more than the stack holds; otherwise `rfla` reports `RFA0304`.
-  Unreachable instructions do not count. `rflc0` (v0.1) and the verifier (v0.7) apply the same
-  effects.
+  `rethrow` and `endfinally` have no fall-through. During this computation, two paths into one
+  instruction must bring equal depths, and no instruction may pop more than the stack holds;
+  otherwise `rfla` reports `RFA0304`. Unreachable instructions do not count. `rflc0` (v0.1) and
+  the verifier (v0.7) apply the same stack effects.
 - `.source` declares a source file and its SHA-256. `.line` with a path starts lines in that
   file; without one, it continues the file of the method's previous `.line`. A `.line` and a
   `.stackmap` describe the instruction that follows them. `rfla` stores the frames of `.stackmap`
@@ -1324,11 +1324,9 @@ needs them (RFA0101).
 `rfla` reports the first defect that it finds and writes no module. A diagnostic has a code,
 and the line and column where the defect starts, which count code points from 1; a tab is one
 column. The codes are grouped by hundreds: `RFA00xx` for the characters of the text, `RFA01xx` for
-its syntax, `RFA02xx` for names and `RFA03xx` for content. Tests match the code and the position
-(TST-01), so a code keeps its meaning. `rfla` is a lexer and a recursive-descent parser over the
-grammar of §8.1. The document test compares the names in the table below with the codes that
-`rfla` declares. Two rows with one key break BC-24, so two `.requires` of one
-module are `RFA0301`, and the message names the rule.
+its syntax, `RFA02xx` for names and `RFA03xx` for content. Each diagnostic code has a stable meaning
+(TST-01). Two rows with one key break BC-24, so two `.requires` of one module are `RFA0301`, and the
+message names the rule.
 
 | Code | Name | Defect |
 |---|---|---|
@@ -1380,7 +1378,7 @@ module are `RFA0301`, and the message names the rule.
   3. `@` comes before a type name or a module name that is a quoted word of §8.1; nested type
      names after `/`, namespaces, member names, parameter names and local names follow a type or a
      `/`, and the name of a type parameter follows `<` or `,` where it is declared, so they need
-     none. The document test compares the quoted words that `rfld` knows with the grammar.
+     none.
      *Rationale:* `record`, `scoped` and `sealed` are contextual keywords, and `annotation` and
      `i32` are not keywords of the source, so valid source yields such names.
   4. Flags and kinds are words, in the order of their bits; `CONSTRUCTOR` has none, since the name

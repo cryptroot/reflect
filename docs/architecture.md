@@ -14,9 +14,9 @@ untagged rule is normative; a tag after the ID marks a rule that is not yet norm
 | Status | Meaning |
 |---|---|
 | untagged | normative: the language, the format, the tool or the process behaves as the rule states |
-| **[Proposed]** | recommendation that stands unless someone objects |
-| **[Details proposed]** | the substance of the rule is normative; the details it gives (exact forms, names, signatures, lowering) are proposed and stand unless someone objects, except the details the tag names, as in **[Details proposed, except unboxing and the class of a box]** |
-| **[Open]** | needs a decision |
+| **[Proposed]** | a non-normative default recommendation; an objection suspends that default until the issue is resolved |
+| **[Details proposed]** | a normative rule whose details (exact forms, names, signatures and lowering) are proposed defaults; an objection suspends the affected detail, except for details named in the tag as normative, as in **[Details proposed, except unboxing and the class of a box]** |
+| **[Open]** | a question without a resolved normative rule |
 
 A rule that mixes statuses states its normative clauses first and its proposed clauses in
 sub-bullets tagged `[Proposed]`. Paragraphs that begin with *Rationale:* or *Note:* are
@@ -53,6 +53,9 @@ non-normative. Rules and sections are cited by ID (`BC-04`) or by document and s
 
 ## 1. Components
 
+The component map describes the target architecture. It identifies later components by their
+roadmap stage; §3 states which target paths are not yet present in the current checkout.
+
 ```mermaid
 flowchart LR
     SRC[".rfl sources + module-info.rfl"] --> RFLC["rflc (Reflect)"]
@@ -68,7 +71,7 @@ flowchart LR
 
 | Component | Written in | Role | Detail |
 |---|---|---|---|
-| stage0 | Java 21 | `rflc0` compiler for R0, VM0 interpreter, transliterator; deleted at v0.6 | [bootstrapping.md](bootstrapping.md) |
+| stage0 | Java 21 | current bytecode library, VM0 and command tools; adds `rflc0` and the transliterator in later stages; deleted at v0.6 | [bootstrapping.md](bootstrapping.md) |
 | `rflc` | Reflect | compiler, generator host, x86-64 backend, AOT linker, delta builder | §4, [jit-aot.md](jit-aot.md) |
 | `rfl` | Reflect-S | launcher, loader, verifier, interpreter, JIT, collector, runtime services | [vm.md](vm.md), [memory.md](memory.md) |
 | `reflect.bytecode` | Reflect | module reader and writer, assembler, disassembler, verifier, shared by all tools | [bytecode.md](bytecode.md) |
@@ -149,6 +152,10 @@ rules in Lean (formal-model.md), and v1.0 contains only rules whose layer is pro
   layer is proven; drafts may run ahead.
 
 ## 3. Repository layout
+
+The current checkout contains `stage0/`, `tests/`, `formal/`, `editors/`, `docker/` and `docs/`.
+`workspace.rfl`, `compiler/`, `vm/`, `stdlib/` and `tools/` are target paths added by the stages in
+[roadmap.md](roadmap.md). The following tree shows the complete target layout.
 
 ```text
 .gitattributes line ends (LF for text files) and binary file types (.rflc, .jar)
@@ -328,11 +335,12 @@ finalizers, hot reload, dynamic layers) are Reflect-S code inside the same binar
   (`rfl` and the stdlib). Windows users run both through Docker. `reflect-build` holds the JDK,
   the toolchain of stage0 and the full Lean release in one image; if its size or build time
   becomes a problem, Lean moves to an image of its own.
-- **BLD-06** Every build, test and proof job runs in `reflect-build`, on Windows and
-  Linux hosts alike; a host needs only Docker and git (plus its standard shell): Docker Desktop
-  with Linux containers (WSL 2 backend), git and Windows PowerShell 5.1 or PowerShell 7 on
-  Windows; Docker Engine, git and a POSIX shell on Linux. A host needs no JDK and no Lean; an IDE
-  may use a host JDK to edit stage0, but only results from the container count. Only the image
+- **BLD-06** Every build, test and proof job exposed by `docker/ci.sh` runs in `reflect-build`,
+  on Windows and Linux hosts alike; a host needs only Docker and git (plus its standard shell):
+  Docker Desktop with Linux containers (WSL 2 backend), git and Windows PowerShell 5.1 or
+  PowerShell 7 on Windows; Docker Engine, git and a POSIX shell on Linux. A host needs no JDK and
+  no Lean; an IDE may use a host JDK to edit stage0, but only results from the container count.
+  The VS Code extension tests are a separate host Node.js workflow (development.md §1.5). Only the image
   build uses the network: jobs have no network access, so no job depends on a download. The host
   wrappers build the Dockerfile-hashed image on demand and run `docker/ci.sh`, the only CI entry
   point, shared by local development and CI. Jobs grow with the implementation: stage0 or seed
@@ -374,8 +382,8 @@ Procedures for these rules: [development.md](development.md).
 
 | Term | Meaning |
 |---|---|
-| stage0 | the Java 21 bootstrap: `rflc0`, VM0 and the transliterator (BOOT-01) |
-| `rflc0`, VM0 | stage0's compiler for R0 and its bytecode interpreter |
+| stage0 | the Java 21 bootstrap, currently VM0 and the bytecode command tools; `rflc0` and the transliterator are added in later stages (BOOT-01) |
+| `rflc0`, VM0 | the planned stage0 compiler for R0 and the current bytecode interpreter |
 | R0 | the subset stage0 accepts and `rflc` is first written in (BOOT-02) |
 | Reflect-S | ordinary Reflect as the VM's modules use it: `unsafe`, intrinsics and checked uninterruptible regions, compiled to machine code by `rflc` with no C step (BOOT-08) |
 | `rflc`, `rfl`, `rfla`, `rfld` | compiler, VM launcher, assembler, disassembler |

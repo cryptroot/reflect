@@ -7,8 +7,8 @@ BLD-13) and [roadmap.md](roadmap.md) (RM-04 to RM-07), and the test layout is in
 
 ## 1. Environment
 
-All build, test and proof jobs run in the Docker image `reflect-build` (BLD-06). A host needs
-only Docker, git and a shell:
+All jobs exposed by `docker/ci.sh` run in the Docker image `reflect-build` (BLD-06). For these
+jobs, a host needs only Docker, git and a shell:
 
 | Host | Needs |
 |---|---|
@@ -176,8 +176,11 @@ is committed to the branch; the branch and its stage tags keep the history.
 
 A short-lived stage branch exists only while two stages run in parallel (RM-06).
 
-The planning notes of a version live in `docs/v0.N.x/` while the branch exists (RM-05); before the
-squash, formalize their decided content into the reference documents and remove the folder.
+During development, a version branch keeps a plan in `docs/v0.N.x/README.md` and dated engineering
+records in `docs/v0.N.x/sketchpad.md` (RM-05). Dates use ISO 8601. Question identifiers form one
+sequence across version branches, so one identifier never names two questions. Before the squash,
+state every accepted rule, process decision and test obligation in its owning reference document,
+then remove `docs/v0.N.x/`. Keep undecided work in a proposal.
 
 ### 2.2 Commits
 

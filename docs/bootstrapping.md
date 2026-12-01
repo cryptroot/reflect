@@ -7,10 +7,11 @@ Conventions: [architecture.md](architecture.md) §0.
 
 ## 1. Constraints
 
-- **BOOT-01** Stage0 is Java 21+ and holds two programs: `rflc0`, a
-  compiler for R0, and VM0, a slow bytecode interpreter. No C or C++ appears at any stage; the
-  real VM is Reflect-S code that `rflc` compiles ahead of time to machine code (§7). Speed does
-  not matter in stage0; avoiding throwaway debt does.
+- **BOOT-01** Stage0 is the Java 21+ bootstrap boundary. The current implementation contains the
+  bytecode model, reader, writer, assembler and disassembler; VM0; and the `rfla`, `rfld`, `vm0`
+  and `test` commands. The R0 compiler `rflc0` is added at v0.1, and the transliterator at v0.2.
+  No C or C++ appears at any stage; the real VM is Reflect-S code that `rflc` compiles ahead of
+  time to machine code (§7). Speed does not matter in stage0; avoiding throwaway debt does.
 
   *Rationale:* Reflect needs no external toolchain to maintain, and stage0 may be very slow from
   the start if that avoids technical debt.

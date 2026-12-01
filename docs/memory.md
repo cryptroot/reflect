@@ -9,14 +9,14 @@ unscheduled proposal that is not part of the language.
 
 - **GC-01** Memory safety comes from tracing collection plus C# 11 ref safety (DAT-03); `Borrow`
   types are evaluated after v1.0, and the evaluation does not commit the language to adding them.
-  The first collector is non-moving, stop-the-world mark-sweep, simple and proven; later
-  collectors must fit without changing compiled code or the bytecode (§5, §9).
+  The first collector is non-moving, stop-the-world mark-sweep. Later collectors must fit without
+  changing compiled code or the bytecode (§5, §9).
 
-  *Rationale:* The first collector is simple, and every hook that a moving, generational
-  collector needs is present from the first day (GC-02), so the later collectors replace it
-  without a redesign. Design goal 6 preferred a Rust-like ownership model and no collector if
-  that were feasible; the tracing collector with ref safety is kept, and borrow checking stays
-  open for evaluation.
+  *Rationale:* A non-moving, stop-the-world mark-sweep collector keeps the initial implementation
+  small. GC-02 provides the hooks that moving and generational collectors need, so later collectors
+  can replace it without redesign. Design goal 6 preferred a Rust-like ownership model and no
+  collector if that were feasible; the tracing collector with ref safety is kept, and borrow
+  checking stays open for evaluation.
 
 ## 1. Heap organization and allocation
 

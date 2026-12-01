@@ -12,7 +12,7 @@ unit tests (§4) of stage0. Conventions: [architecture.md](architecture.md) §0.
 | unit (§4) | compiler, VM and library internals | VM0 or `rfl` |
 | bootstrap (§5) | fixpoint, identical output on VM0 and `rfl` | CI |
 | differential (§6) | interpreter, JIT and AOT agree | `rfl` |
-| bytecode (§7) | `rfla`/`rfld` round trips, verifier rejections | `rfl` |
+| bytecode (§7) | `rfla`/`rfld` round trips, R0 execution, and later verifier rejections | VM0 now; later `rfl` |
 | collector stress (§8) | precise maps, barriers, interior pointers | `rfl` |
 | fuzzing (§9) | random well-typed programs against the Lean oracle | CI, nightly |
 | examples (§10) | every example in examples.md | CI |
@@ -227,6 +227,10 @@ unit tests (§4) of stage0. Conventions: [architecture.md](architecture.md) §0.
 
 ## 11. Continuous integration
 
-- **TST-05** CI runs in the `reflect-build` image (BLD-05): build with the seed,
-  self-build and fixpoint, conformance in all tiers, differential and bytecode tests, examples,
-  and a separate job for `lake build` in `formal/`. Nightly jobs add stress modes and fuzzing.
+- **TST-05** The current repository check is `docker/ci.sh all` in `reflect-build` (BLD-09). It
+  builds stage0, runs the Java unit tests, runs the `.rfla` suite with `--cover-r0`, and builds the
+  Lean project. It stops at the first failure. The editor extension tests run separately on the
+  host as `npm test` ([development.md](development.md) §1.5). Later checks join the same entry
+  point when their components exist: bootstrap and fixpoint checks (TST-07), tier comparisons
+  (TST-08), verifier rejection files (TST-09), stress modes (TST-10), fuzzing (TST-11) and examples
+  (TST-12). BLD-12 governs a hosted runner.

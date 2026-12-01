@@ -17,12 +17,13 @@ draft). Conventions: [architecture.md](architecture.md) §0.
   branch and its stage tags keep the history of the stages.
   *Rationale:* One squashed commit per version keeps `main` lean; a merge commit per version was
   rejected.
-- **RM-05** A version branch may hold working notes in `docs/v0.N.x/` while the version is
-  developed: a plan `README.md` and a `sketchpad.md`. The README states the current plan and
-  changes with it. The sketchpad holds dated notes (dates in ISO 8601), decision history, open
-  questions and engineering issues; its questions are numbered in one sequence across versions,
-  so that no ID means two things. Before the branch is squashed into `main`, the decided content
-  of the notes is formalized into the reference documents, and the folder is removed.
+- **RM-05** A version branch keeps working material in `docs/v0.N.x/` during development.
+  `README.md` holds the current version description, engineering purpose and implementation plan.
+  `sketchpad.md` holds dated engineering records in ISO 8601 format, including decision history,
+  open questions and engineering issues. Question identifiers form one sequence across versions,
+  so one identifier never names two questions. Before the branch is squashed into `main`, every
+  accepted rule, process decision and test obligation is stated in its owning reference document.
+  Remove the version folder before the squash. Keep undecided work in a proposal.
 - **RM-06** A stage is a group of commits with one exit check. The numbers of the stages give
   their order. When the check passes, an annotated tag `v0.N.P` marks the last commit of the
   stage. A stage tag marks a stage, not a release (RM-01). A stage can merge with another, split
