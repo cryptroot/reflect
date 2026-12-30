@@ -1,0 +1,85 @@
+// expect-output: init Box
+// expect-output: Box<String>.count = 2
+// expect-output: init Box
+// expect-output: Box<String?>.count = 1
+// expect-output: init Box
+// expect-output: Box<int>.count = 0
+// expect-output: Box<String>.count = 2
+// expect-output: init Sub
+// expect-output: Sub<String?>.count = 0
+// expect-output: init Box
+// expect-output: init Sub
+// expect-output: Sub<long>.count = 0
+.module statics 0.0.0
+.main statics.App
+.requires reflect.core
+.requires reflect.io
+
+// Each instantiation is a run-time type of its own, its nullability included, with its own static fields
+// and its own initialization (GEN-02, VM-03, VM-07): Box<String>.count and Box<String?>.count are two
+// fields, and the static initializer of Box runs once for each instantiation, at its first use. The base
+// type of Sub<A> is Box<A>, which initializes first: Box<String?> has, and Box<long> has not.
+.class public statics.Box<T> {
+    .field public static int count
+    .method static void static() {
+        ldstr    "init Box"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}
+
+.class public statics.Sub<A> extends statics.Box<A> {
+    .field public static int count
+    .method static void static() {
+        ldstr    "init Sub"
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}
+
+.class public final statics.App {
+    .method public static void main(reflect.core.String[] args) {
+        call     static void statics.App::bumpString()
+        call     static void statics.App::bumpString()
+        ldstr    "Box<String>.count"
+        ldsfld   int statics.Box<reflect.core.String>::count
+        call     static void statics.App::show(reflect.core.String, int)
+        ldsfld   int statics.Box<reflect.core.String?>::count
+        ldc.i4   1
+        add.i32
+        stsfld   int statics.Box<reflect.core.String?>::count
+        ldstr    "Box<String?>.count"
+        ldsfld   int statics.Box<reflect.core.String?>::count
+        call     static void statics.App::show(reflect.core.String, int)
+        ldstr    "Box<int>.count"
+        ldsfld   int statics.Box<int>::count
+        call     static void statics.App::show(reflect.core.String, int)
+        ldstr    "Box<String>.count"
+        ldsfld   int statics.Box<reflect.core.String>::count
+        call     static void statics.App::show(reflect.core.String, int)
+        ldstr    "Sub<String?>.count"
+        ldsfld   int statics.Sub<reflect.core.String?>::count
+        call     static void statics.App::show(reflect.core.String, int)
+        ldstr    "Sub<long>.count"
+        ldsfld   int statics.Sub<long>::count
+        call     static void statics.App::show(reflect.core.String, int)
+        ret
+    }
+    .method static void bumpString() {
+        ldsfld   int statics.Box<reflect.core.String>::count
+        ldc.i4   1
+        add.i32
+        stsfld   int statics.Box<reflect.core.String>::count
+        ret
+    }
+    .method static void show(reflect.core.String label, int value) {
+        ldarg    label
+        ldstr    " = "
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        ldarg    value
+        call     static reflect.core.String reflect.core.String::valueOf(int)
+        call     static reflect.core.String reflect.core.String::concat(reflect.core.String, reflect.core.String)
+        call     static void reflect.io.Console::println(reflect.core.Object?)
+        ret
+    }
+}
